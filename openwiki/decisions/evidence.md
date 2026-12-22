@@ -10,7 +10,7 @@ Keep three boundaries.
 
 ## Team access today
 
-Open /studio directly. Use [Google sign-in](../../docs/setup.md#google-sign-in) or the installation’s editor key. Invited Google editors can approve a draft-only agent with OAuth. The separate /mcp agent key can read drafts and analytics and write drafts. It cannot publish. See [connection instructions](../../docs/setup.md#bring-your-own-agent). Neither key identifies individual colleagues. Do not distribute the owner's key to colleagues. Use a controlled agent connection operated by a designated editor. For read-only suggestions use the [public integration](../reference/suggestions.md).
+Open /studio directly. Use [Google sign-in](../../docs/setup.md#google-sign-in) or the installation’s editor key. The first configured Google address owns [invitations](../../docs/setup.md#invite-an-editor). Editors can approve a draft-only agent with OAuth. The separate /mcp agent key can read drafts and analytics and write drafts. It cannot publish. See [connection instructions](../../docs/setup.md#bring-your-own-agent). Neither key identifies individual colleagues. Do not distribute the owner's key to colleagues. Use a controlled agent connection operated by a designated editor. For read-only suggestions use the [public integration](../reference/suggestions.md).
 
 ## Proposed access model
 

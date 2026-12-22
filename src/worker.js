@@ -1,3 +1,5 @@
+import {branding} from './branding.js'
+import {database} from './store.js'
 import {membership,owner,team} from './team.js'
 import {betterAuth} from 'better-auth/minimal'
 import {OAuthProvider} from '@cloudflare/workers-oauth-provider'
@@ -36,8 +38,12 @@ async function login(req,env,path) {
   if (connect && (typeof connect!=='string' || !connect.startsWith('?') || connect.length>4096)) return error(400)
   if (invite && !/^[a-f0-9-]{36}$/.test(invite)) return error(400)
   const callbackURL = connect ? '/authorize'+connect : invite ? '/studio?invite='+invite : '/studio'
+  const retry = new URL('/studio',env.PUBLIC_ORIGIN)
+  retry.searchParams.set('error','google')
+  if (invite) retry.searchParams.set('invite',invite)
+  if (connect) retry.searchParams.set('connect',connect)
   return auth.handler(new Request(req.url,{method:'POST',headers:req.headers,
-    body:JSON.stringify({provider:'google',callbackURL,errorCallbackURL:'/studio?error=google',disableRedirect:true})}))
+    body:JSON.stringify({provider:'google',callbackURL,errorCallbackURL:retry.href,disableRedirect:true})}))
 }
 
 async function consent(req,env,email) {
@@ -119,7 +125,13 @@ export function worker(identify) {
       if (path==='/api/access') {
         const email = enabled && await identify(req,env)
         const editor = !!(email && await membership(env,email))
-        return Response.json({google:enabled,editor,owner:!!email && owner(env,email),email:email||null,denied:!!email && !editor},
+        const db = await database(env.DB)
+        const site = await branding(db,env)
+        const invite = new URL(req.url).searchParams.get('invite')
+        const pending = !!(email && invite && await db.prepare(
+          'SELECT id FROM team WHERE id=? AND email=? AND accepted IS NULL AND expires>?'
+        ).bind(invite,email,Date.now()).first())
+        return Response.json({site,pending,google:enabled,editor,owner:!!email && owner(env,email),email:email||null,denied:!!email && !editor},
           {headers:{'Cache-Control':'no-store'}})
       }
       if (!enabled) return app.fetch(req,env)

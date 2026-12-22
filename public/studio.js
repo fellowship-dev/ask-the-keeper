@@ -18,7 +18,7 @@ const copy = {
   remove:['Remove access','Quitar acceso'],revoke:['Cancel invitation','Cancelar invitación'],
   emailDraft:['Open email draft','Redactar correo'],
   ready:['Share the link with the invited person. No email has been sent.','Comparte el enlace con la persona invitada. Aún no se envió ningún correo.'],
-  removed:['Access updated.','Acceso actualizado.'],
+  accessUpdated:['Access updated.','Acceso actualizado.'],
   conflict:['Check existing invitations and editors. Reopen Team to refresh.','Revisa las invitaciones y los editores. Vuelve a abrir Equipo para actualizar.'],
   google:['Continue with Google','Continuar con Google'],
   restricted:['Use an invited Google account.','Usa una cuenta de Google invitada.'],
@@ -57,6 +57,7 @@ const copy = {
   verified:['Public article verified','Artículo público verificado'],
   failed:['Could not verify the public version. Reload to check again.','No pudimos verificar la versión pública. Recarga para volver a comprobar.'],
   offline:['Could not connect. Try again.','No pudimos conectar. Intenta de nuevo.'],
+  expiredSession:['Keep your changes here. Sign in again in another tab.','Conserva tus cambios aquí. Ingresa de nuevo en otra pestaña.'],
   denied:['Check your editor token.','Revisa tu clave de edición.'],
   stale:['Another edit was saved. Copy your changes before reloading.','Alguien guardó otros cambios. Copia tus cambios antes de recargar.'],
   missing:['Enter a question, answer and category.','Escribe una pregunta, una respuesta y una categoría.']
@@ -70,6 +71,11 @@ function localize(site) {
   language = site.locale?.startsWith('es') ? 1 : 0
   document.documentElement.lang = language ? 'es' : 'en'
   document.title = t('studio')
+  $('mark').hidden = !site.logo
+  if (site.logo) $('mark').src = site.logo
+  document.querySelector('.brand svg').toggleAttribute('hidden',!!site.logo)
+  $('name').hidden = !!(site.logo && site.wordmark)
+  $('mark').alt = $('name').hidden ? site.name : ''
   $('name').textContent = site.name || t('studio')
   document.querySelectorAll('[data-t]').forEach(el => el.textContent = t(el.dataset.t))
   $('filter').placeholder = t('filter')
@@ -92,7 +98,7 @@ async function request(path, body) {
   })
   const data = await response.json()
   if (!response.ok) throw Object.assign(new Error(response.status === 409 ? t('stale') :
-    [401,403].includes(response.status) ? t('denied') : data.error || t('offline')),{status:response.status})
+    [401,403].includes(response.status) ? t(token?'denied':'expiredSession') : data.error || t('offline')),{status:response.status})
   return data
 }
 async function run(task) {
@@ -229,24 +235,22 @@ $('join').onclick = () => run(async () => {
   }
 })
 async function start() {
-  const [siteData,state] = await Promise.all([request('/api/public').catch(()=>null),request('/api/access')])
-  if (siteData) localize(siteData.site)
+  const state = await request('/api/access'+(invite?'?invite='+encodeURIComponent(invite):''))
   access = state
-  if (state.editor) {
-    if (invite) history.replaceState(null,'','/studio')
-    return run(load)
-  }
+  localize(state.site)
+  if (state.editor && !invite) return run(load)
   if (!state.google) {
     $('welcome').hidden = true
     $('login').append($('localKey').content.cloneNode(true))
-    localize(siteData?.site || {locale:navigator.language})
+    localize(state.site)
   } else {
     $('google').hidden = false
     if (invite) {
       $('welcome').textContent = state.email ? t('joining')+' '+state.email : t('invited')
       if (state.email) {
-        $('join').hidden = false
-        $('google').classList.remove('primary')
+        $('join').hidden = !state.pending
+        if (!state.pending) $('welcome').textContent = state.email+' · '+t('unavailable')
+        $('google').classList.toggle('primary',!state.pending)
         $('google').textContent = t('switch')
       }
     } else if (state.denied || params.has('error')) {
@@ -276,8 +280,10 @@ $('agent').onclick = ()=>{
 async function copyValue(value,button,input) {
   try {
     await navigator.clipboard.writeText(value)
+    if (!button) return notice(t('copied'))
     button.textContent = t('copied')
   } catch {
+    if (!input) { $('check').textContent = value; return }
     input.hidden = false
     input.value = value
     input.select()
@@ -337,7 +343,7 @@ async function refreshTeam(data) {
     const {members} = await request('/api/team',data)
     $('members').replaceChildren(...members.map(memberRow))
     if (data?.action==='invite') $('address').value = ''
-    $('feedback').textContent = data?.action==='invite'?t('ready'):data?t('removed'):''
+    $('feedback').textContent = data?.action==='invite'?t('ready'):data?t('accessUpdated'):''
   } catch (err) {
     $('feedback').textContent = err.status===409?t('conflict'):t('offline')
   } finally {
@@ -424,8 +430,7 @@ $('publish').onclick = () => { $('review').close(); transition('publish') }
 $('withdraw').onclick = () => { if (confirm(t('withdraw'))) transition('unpublish') }
 $('copy').onclick = async () => {
   const url = $('live').href
-  try { await navigator.clipboard.writeText(url); notice(t('copied')) }
-  catch { $('check').textContent = url }
+  await copyValue(url)
 }
 
 for (const button of document.querySelectorAll('[data-format]')) {

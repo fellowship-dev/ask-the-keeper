@@ -122,3 +122,6 @@ article pre {white-space:pre-wrap}
   header button {padding-inline:.62rem}
   #login {padding:1.5rem;margin-top:9vh}
 }
+#mark {max-height:38px;max-width:158px;object-fit:contain}
+.intro {overflow-wrap:anywhere}
+@media(max-width:730px){.account {margin-left:auto}}
