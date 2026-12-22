@@ -297,3 +297,11 @@ test('ticket suggestions use only published versions, scoped and bounded', async
   for (let i=0;i<4;i++) await publish(await save(article))
   assert.equal((await ask(question)).articles.length,3)
 })
+
+test('conversation filler cannot turn one shared name into a recommendation', async t=>{
+  const {call,json,save,publish} = fixture(t)
+  await publish(await save({title:'La página de Puerto no carga',body:'Si te pide otra clave, busca el correo.'}))
+  const ask = async query=>(await json(call('/api/suggest',{query}))).articles
+  assert.deepEqual(await ask('Puerto me pide otra transferencia'),[])
+  assert.equal((await ask('Puerto me pide otra clave y tengo dudas')).length,1)
+})

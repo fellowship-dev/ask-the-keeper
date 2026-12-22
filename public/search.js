@@ -100,13 +100,15 @@ export function rank(articles, query = '', signals = {}) {
 
 // A support question often includes words the article never uses. Keep strict
 // search first, then require at least two independent clues for partial matches.
+const conversational = new Set('me my again please still another asks just want need otra otro otras otros vez pide quiero necesito favor todavia tengo hacer hago ayuda pueden podrias'.split(' '))
+
 export function suggest({articles,signals}, query, product) {
   const scope = product===undefined ? articles : articles.filter(a=>a.product===product)
   const terms = [...new Set(words(query).filter(t=>!noise.has(t)))].slice(0,16)
   if (!terms.length) return []
   const strict = rank(scope,query,signals)
   if (strict.length || terms.length<2) return strict.slice(0,3)
-  const clues = terms.map(term=>rank(scope,term,signals))
+  const clues = terms.filter(term=>!conversational.has(term)).map(term=>rank(scope,term,signals))
   const scores = new Map()
   for (const matches of clues) {
     matches.forEach((article,i)=>{
