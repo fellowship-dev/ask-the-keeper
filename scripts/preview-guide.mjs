@@ -5,6 +5,7 @@ import {dirname,join} from 'node:path'
 import assert from 'node:assert/strict'
 import {page} from '../src/pages.js'
 import {brandCSS} from '../src/branding.js'
+import {articleLinks} from './review-guides.mjs'
 import {capture} from './capture.mjs'
 
 const [, , file, output] = process.argv
@@ -65,9 +66,8 @@ try {
         }
       },undefined,{timeout:10000})
     }
-    const refs = await prose.locator('a').evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href')))
-    for (const href of refs.filter(h=>h.startsWith('/a/'))) {
-      assert(links.includes(href.split('#')[0]),'Unknown article link '+href)
+    for (const path of articleLinks(draft.body)) {
+      assert(links.includes(path),'Unknown article link '+path)
     }
     assert.deepEqual(errors,[])
     await capture(tab,join(output,width+'.jpg'))

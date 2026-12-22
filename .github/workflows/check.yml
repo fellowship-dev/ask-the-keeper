@@ -35,7 +35,7 @@ jobs:
           mkdir test-results/media
           cp test/preview.json test-results/
           if node scripts/preview-guide.mjs test-results/preview.json test-results/missing; then exit 1; fi
-          cp test-results/mobile-suggestions.jpg test-results/media/
+          cp test-results/result.png test-results/media/
           node scripts/preview-guide.mjs test-results/preview.json test-results/rendered
           node scripts/verify-link.mjs http://127.0.0.1:8787/a/change-sailing
           node .flowchad/flowchad/.flowchad/skills/flow-walk/scripts/flowfile.mjs .flowchad/mock/flows --check

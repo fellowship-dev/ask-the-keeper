@@ -70,8 +70,10 @@ async function reader(page, device) {
   await first.waitFor()
   assert.equal(await first.getAttribute('href'),'/a/change-sailing')
   await capture(page, device+'-suggestions')
-  if (device === 'mobile') await first.tap()
-  else {
+  if (device === 'mobile') {
+    await first.filter({hasText:'How do I change my sailing?'}).screenshot({path:'test-results/result.png'})
+    await first.tap()
+  } else {
     await input.press('ArrowDown')
     assert(await first.evaluate(el => el === document.activeElement))
     await page.keyboard.press('Enter')

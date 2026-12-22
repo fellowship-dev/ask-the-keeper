@@ -2,6 +2,11 @@ import {readFile} from 'node:fs/promises'
 import {pathToFileURL} from 'node:url'
 import {markup} from '../public/format.js'
 
+export function articleLinks(body) {
+  return [...new Set(Array.from(markup(body).matchAll(/href="(\/a\/[^"]*)"/g),
+    ([,href])=>new URL(href,'https://preview.invalid').pathname))]
+}
+
 // A tenant keeps this input in private storage. Emit only IDs and reasons.
 export function review({sources,guides}, {articles}) {
   const live = new Map(articles.map(a=>[a.slug,a]))
@@ -18,9 +23,10 @@ export function review({sources,guides}, {articles}) {
       else if (source.supersededBy) issue('superseded',id)
       else if (source.revision!==revision) issue('source-changed',id)
     }
-    for (const [,target] of markup(body).matchAll(/href="\/a\/([a-z0-9-]+)(?:#[^"]*)?"/g)) {
+    for (const path of articleLinks(body)) {
+      const target = path.slice(3)
       if (!live.has(target)) issue('broken-link',target)
-      else if (live.get(target).updated>updated) issue('review-link',target)
+      else if (live.get(target).updated>updated && entry?.reviewedLinks?.[target]!==live.get(target).updated) issue('review-link',target)
     }
   }
   for (const slug of Object.keys(guides)) {

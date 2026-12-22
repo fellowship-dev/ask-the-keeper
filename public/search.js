@@ -102,7 +102,7 @@ export function rank(articles, query = '', signals = {}) {
 // search first, then require at least two independent clues for partial matches.
 export function suggest({articles,signals}, query, product) {
   const scope = product===undefined ? articles : articles.filter(a=>a.product===product)
-  const terms = [...new Set(words(query).filter(t=>!noise.has(t) && t.length>2))].slice(0,16)
+  const terms = [...new Set(words(query).filter(t=>!noise.has(t)))].slice(0,16)
   if (!terms.length) return []
   const strict = rank(scope,query,signals)
   if (strict.length || terms.length<2) return strict.slice(0,3)
