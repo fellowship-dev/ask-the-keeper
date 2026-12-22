@@ -1,3 +1,4 @@
+import {team,pendingInvite,membership} from '../src/team.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
@@ -305,4 +306,28 @@ test('conversation filler cannot turn one shared name into a recommendation', as
   assert.deepEqual(await ask('Puerto me pide otra transferencia'),[])
   assert.equal((await ask('me pide otra vez quiero necesito favor todavia tengo hacer hago ayuda pueden podrias otro otras Puerto clave')).length,1)
   assert.equal((await ask('Puerto me pide otra clave y tengo dudas')).length,1)
+})
+
+test('Only the intended account can accept a current invitation, once',async t=>{
+  const {env,json} = fixture(t)
+  const origin = env.PUBLIC_ORIGIN = 'https://guides.example'
+  const owner = env.EDITOR_EMAILS = 'admin@example.org'
+  const email = 'guest@example.org'
+  const post = (user,data)=>team(new Request(origin+'/api/team',{method:'POST',
+    headers:{origin,'Content-Type':'application/json'},body:JSON.stringify(data)}),env,user)
+  const make = async ()=>(await json(post(owner,{action:'invite',email}))).members[0].id
+  let now = Date.now()
+  t.mock.method(Date,'now',()=>now)
+  const id = await make()
+  assert.equal(await pendingInvite(env.DB,id,email),true)
+  assert.equal(await pendingInvite(env.DB,id,owner),false)
+  assert.equal((await post(owner,{action:'invite',email})).status,409)
+  now += 7*86400000
+  assert.equal(await pendingInvite(env.DB,id,email),false)
+  assert.equal((await post(email,{action:'accept',id})).status,409)
+  const fresh = await make()
+  assert.notEqual(id,fresh)
+  assert.equal((await post(owner,{action:'remove',id:fresh,active:false})).status,200)
+  assert.equal((await post(email,{action:'accept',id:fresh})).status,409)
+  assert.equal(await membership(env,email),null)
 })

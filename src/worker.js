@@ -1,6 +1,6 @@
 import {branding} from './branding.js'
 import {database} from './store.js'
-import {membership,owner,team} from './team.js'
+import {membership,owner,team,pendingInvite} from './team.js'
 import {betterAuth} from 'better-auth/minimal'
 import {OAuthProvider} from '@cloudflare/workers-oauth-provider'
 import {escape} from '../public/format.js'
@@ -122,15 +122,16 @@ export function worker(identify) {
     const enabled = !!(origin===env.PUBLIC_ORIGIN && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET &&
       env.BETTER_AUTH_SECRET?.length>=32 && env.EDITOR_EMAILS && env.OAUTH_KV)
     try {
+      if (env.GOOGLE_CLIENT_ID && env.PUBLIC_ORIGIN && origin!==env.PUBLIC_ORIGIN && path==='/studio') {
+        return Response.redirect(env.PUBLIC_ORIGIN+'/studio'+new URL(req.url).search,302)
+      }
       if (path==='/api/access') {
         const email = enabled && await identify(req,env)
         const editor = !!(email && await membership(env,email))
         const db = await database(env.DB)
         const site = await branding(db,env)
         const invite = new URL(req.url).searchParams.get('invite')
-        const pending = !!(email && invite && await db.prepare(
-          'SELECT id FROM team WHERE id=? AND email=? AND accepted IS NULL AND expires>?'
-        ).bind(invite,email,Date.now()).first())
+        const pending = await pendingInvite(db,invite,email)
         return Response.json({site,pending,google:enabled,editor,owner:!!email && owner(env,email),email:email||null,denied:!!email && !editor},
           {headers:{'Cache-Control':'no-store'}})
       }

@@ -17,6 +17,12 @@ export async function membership(env,email) {
   return row?.id || null
 }
 
+const eligible = 'id=? AND email=? AND accepted IS NULL AND expires>?'
+export async function pendingInvite(db,id,email) {
+  return !!(email && id && await db.prepare('SELECT id FROM team WHERE '+eligible)
+    .bind(id,email,Date.now()).first())
+}
+
 export async function team(req,env,email) {
   const reply = (body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}})
   const fail = status=>reply({error:'Unavailable'},status)
@@ -29,7 +35,7 @@ export async function team(req,env,email) {
   const now = Date.now()
   const db = await database(env.DB)
   if (data.action==='accept') {
-    const result = await db.prepare('UPDATE team SET accepted=? WHERE id=? AND email=? AND accepted IS NULL AND expires>?')
+    const result = await db.prepare('UPDATE team SET accepted=? WHERE '+eligible)
       .bind(now,data.id,email,now).run()
     return result.meta.changes ? reply({joined:true}) : fail(409)
   }

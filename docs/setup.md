@@ -27,7 +27,7 @@ The screenshots use fictional test data. Each installation starts empty. This is
 
 ## Bring your own agent
 
-Choose **Settings → Connect an agent → Copy MCP address**. For Google sign-in add `https://YOUR-WORKER/mcp` to a Streamable HTTP client that supports OAuth and dynamic registration. Omit custom headers. Start a connection, sign in if prompted, check the return host, and allow only the app you just opened. Ask for a list of tools. Expect search, usefulness_report, list_drafts and save_draft. Reconnect after 30 days at the latest. A client name alone does not prove who operates it.
+When signed in with Google, choose **Settings → Connect an agent → Copy MCP address**. Add `https://YOUR-WORKER/mcp` to a Streamable HTTP client that supports OAuth and dynamic registration. Omit custom headers. Start a connection, sign in if prompted, check the return host, and allow only the app you just opened. Ask for a list of tools. Expect search, usefulness_report, list_drafts and save_draft. Reconnect after 30 days at the latest. A client name alone does not prove who operates it.
 
 For a key-based connection, connect a client supporting Streamable HTTP and custom bearer headers to https://YOUR-WORKER/mcp. Supply AGENT_TOKEN from your client's secret storage as an Authorization bearer token. Only connect a trusted agent. It can read and replace every draft. It cannot publish.
 
