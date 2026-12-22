@@ -79,5 +79,3 @@ article pre {white-space:pre-wrap}
 }
 
 @media(max-width:730px){ #message:not(:empty) {position:static} }
-
-article img,article video,#reviewBody img,#reviewBody video {display:block;max-width:100%;height:auto;border-radius:12px;margin:20px auto}

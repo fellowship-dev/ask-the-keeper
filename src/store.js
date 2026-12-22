@@ -25,7 +25,9 @@ export async function database(db) {
         PRIMARY KEY (article, voter))`),
       db.prepare(`CREATE TABLE IF NOT EXISTS activity (
         day TEXT NOT NULL, event TEXT NOT NULL, dimension TEXT NOT NULL,
-        total INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (day,event,dimension)) WITHOUT ROWID`)
+        total INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (day,event,dimension)) WITHOUT ROWID`),
+      db.prepare(`CREATE INDEX IF NOT EXISTS feedback_totals
+        ON activity(event,dimension,total) WHERE event IN ('yes','no')`)
     ])
     initialized.add(db)
   }

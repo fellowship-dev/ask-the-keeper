@@ -75,7 +75,7 @@ export async function report(db,days=7) {
     notes:[
       'Anonymous browser events, not unique visitors or prevented tickets. Repeat visits and votes count. Earlier cookie-based votes are excluded.',
       'Searches settle after 1.5 seconds or on submission or selection. Topic labels are estimates. Miss and first-open rates divide by all searches.',
-      'A read means 15 visible seconds with the guide on screen. Read rate divides by views. Helpful rate divides yes votes by all votes.',
+      'A read means 15 seconds with the tab visible and guide open. Read rate divides by views. Helpful rate divides yes votes by all votes.',
       'Rates are fractions or null without a denominator. Lost events, bots or date boundaries may distort them. Daily rows omit inactive dates.'
     ]
   }

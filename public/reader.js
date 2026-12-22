@@ -227,6 +227,8 @@ function page() {
   const current = items.find(item => '/a/' + encodeURIComponent(item.slug) === location.pathname)
   const heading = home ? get('label').textContent : current?.title || t('Guide unavailable', 'Guía no disponible')
   document.title = heading + ' · ' + site.name
+  const canonical = document.querySelector('link[rel="canonical"]')
+  if (canonical) canonical.href = new URL(location.pathname,canonical.href).href
   if (home) directory(items)
   else article(current, items)
   suggest(restored)
