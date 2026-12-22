@@ -38,12 +38,16 @@ try {
   const page = await ctx.newPage()
   page.setDefaultTimeout(6000)
   await page.setExtraHTTPHeaders(user)
-  await page.route(redirect_uri+'*',route=>route.fulfill({body:'Complete'}))
+  await page.route(url=>url.origin==='http://127.0.0.1:6543',route=>route.fulfill({body:'Complete'}))
   for (const action of ['Cancel','Allow access']) {
     await page.goto(url)
+    const returned = page.waitForResponse(r=>r.url()===base+'/authorize' && r.request().method()==='POST')
     await page.getByText(action,{exact:true}).click()
-    await page.waitForURL(redirect_uri+'*')
-    const params = new URL(page.url()).searchParams
+    const res = await returned
+    assert.equal(res.status(),302)
+    const target = new URL(res.headers().location)
+    assert.equal(target.origin+target.pathname,redirect_uri)
+    const params = target.searchParams
     assert.equal(params.get('state'),'ferry')
     if (action==='Cancel') { assert.equal(params.get('error'),'access_denied'); continue }
     const token = await api.post('/oauth/token',{form:{client_id,redirect_uri,resource,code_verifier,

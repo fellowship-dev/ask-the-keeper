@@ -10,8 +10,8 @@ Keep three boundaries.
 
 ## Team access today
 
-Open /studio directly. It uses the installation's editor key. The separate /mcp agent key can read drafts and analytics and write drafts. It cannot publish. See [connection instructions](../../docs/setup.md#bring-your-own-agent). Neither key identifies individual colleagues. Do not distribute the owner's key to colleagues. Use a controlled agent connection operated by a designated editor until individual access is available. For read-only suggestions use the [public integration](../reference/suggestions.md).
+Open /studio directly. Use [Google sign-in](../../docs/setup.md#google-sign-in) or the installation’s editor key. Invited Google editors can approve a draft-only agent with OAuth. The separate /mcp agent key can read drafts and analytics and write drafts. It cannot publish. See [connection instructions](../../docs/setup.md#bring-your-own-agent). Neither key identifies individual colleagues. Do not distribute the owner's key to colleagues. Use a controlled agent connection operated by a designated editor. For read-only suggestions use the [public integration](../reference/suggestions.md).
 
 ## Proposed access model
 
-Keep anonymous reading and simple owner setup. Add verified Google sign-in with explicit invitations, scoped OAuth grants for agents and separate author, reviewer and owner permissions. A verified email domain can restrict eligibility. It cannot confer publication authority by itself. Record actor, tenant, action and revision. Test revocation, an unauthorized second tenant and a draft-only author before enabling shared access. Preserve the owner recovery path.
+Keep anonymous reading and simple owner setup. Extend the exact Google address list with separate author, reviewer and owner permissions. A verified email domain can restrict eligibility. It cannot confer publication authority by itself. Record actor, tenant, action and revision. Test revocation, an unauthorized second tenant and a draft-only author before enabling shared access. Preserve the owner recovery path.
