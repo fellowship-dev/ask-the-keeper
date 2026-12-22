@@ -31,14 +31,15 @@ async function route(req,env) {
   const read = req.method==='GET'
   const publicOrigin = env.PUBLIC_ORIGIN ? new URL(env.PUBLIC_ORIGIN).origin : url.origin
   const readerPath = path==='/' || path.startsWith('/a/') || path==='/sitemap.xml' || path==='/robots.txt'
-  if ((read || req.method==='HEAD') && (readerPath || path==='/studio') &&
+  const pageRead = read || req.method==='HEAD'
+  if (pageRead && (readerPath || path==='/studio') &&
       url.hostname===env.LEGACY_HOST && publicOrigin!==url.origin) {
     return Response.redirect(publicOrigin + path + url.search, 301)
   }
   if (read && (path==='/brand/logo.png' || path==='/brand/favicon.png')) return brandImage(await database(env.DB),path)
   if (read && path==='/brand.css') return brandCSS(await branding(await database(env.DB),env))
-  if (read && path==='/studio') return env.ASSETS.fetch(new Request(new URL('/studio.html',url)))
-  if (read && readerPath) {
+  if (pageRead && path==='/studio') return env.ASSETS.fetch(new Request(new URL('/studio.html',url)))
+  if (pageRead && readerPath) {
     const articles = path==='/robots.txt' ? [] : (await published(await database(env.DB))).articles
     if (path==='/sitemap.xml' || path==='/robots.txt') return discovery(path,publicOrigin,articles)
     const site = await branding(env.DB,env)
@@ -73,7 +74,7 @@ export default {
       res = e instanceof Problem ? Response.json({error:e.message},{status:e.status}) :
         Response.json({error:'Service temporarily unavailable.'},{status:500})
     }
-    const out = new Response(res.body,res)
+    const out = new Response(req.method==='HEAD' ? null : res.body,res)
     out.headers.set('Cache-Control','no-store')
     out.headers.set('X-Content-Type-Options','nosniff')
     if (/^\/(studio|api|mcp)\b/.test(new URL(req.url).pathname)) out.headers.set('X-Robots-Tag','noindex')

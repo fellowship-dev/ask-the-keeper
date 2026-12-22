@@ -245,6 +245,13 @@ test('legacy reader URLs move while clients keep their original API endpoint', a
   assert.equal((await call('/mcp',{})).status,401)
   assert.equal((await worker.fetch(new Request(env.PUBLIC_ORIGIN+'/'),env)).status,200)
   assert.equal((await worker.fetch(new Request('https://fallback.example/'),env)).status,200)
+  for (const path of ['/','/studio','/sitemap.xml','/robots.txt']) {
+    const from=await worker.fetch(new Request('https://guides.example'+path,{method:'HEAD'}),env)
+    assert.equal(from.status,301)
+    const to=await worker.fetch(new Request(from.headers.get('Location'),{method:'HEAD'}),env)
+    assert.equal(to.status,200)
+    assert.equal(to.body,null)
+  }
   delete env.PUBLIC_ORIGIN
   assert.equal((await call('/')).status,200)
 })
