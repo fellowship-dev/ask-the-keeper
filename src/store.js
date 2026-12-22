@@ -22,7 +22,12 @@ export async function database(db) {
         live TEXT, liveVersion INTEGER, published INTEGER)`),
       db.prepare(`CREATE TABLE IF NOT EXISTS votes (
         article TEXT NOT NULL, voter TEXT NOT NULL, helpful INTEGER NOT NULL,
-        PRIMARY KEY (article, voter))`)
+        PRIMARY KEY (article, voter))`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS activity (
+        day TEXT NOT NULL, event TEXT NOT NULL, dimension TEXT NOT NULL,
+        total INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (day,event,dimension)) WITHOUT ROWID`),
+      db.prepare(`CREATE INDEX IF NOT EXISTS feedback_totals
+        ON activity(event,dimension,total) WHERE event IN ('yes','no')`)
     ])
     initialized.add(db)
   }
@@ -36,8 +41,14 @@ export async function drafts(db) {
 
 export async function published(db) {
   const {results} = await db.prepare(`SELECT a.id, a.slug, a.live, a.published AS updated,
-      COALESCE(SUM(v.helpful),0) AS yes, COUNT(v.voter)-COALESCE(SUM(v.helpful),0) AS no
+      COALESCE(SUM(v.helpful),0)+COALESCE(f.yes,0) AS yes,
+      COUNT(v.voter)-COALESCE(SUM(v.helpful),0)+COALESCE(f.no,0) AS no
     FROM answers a LEFT JOIN votes v ON a.id=v.article
+    LEFT JOIN (
+      SELECT dimension, SUM(CASE WHEN event='yes' THEN total ELSE 0 END) AS yes,
+        SUM(CASE WHEN event='no' THEN total ELSE 0 END) AS no
+      FROM activity WHERE event IN ('yes','no') GROUP BY dimension
+    ) f ON f.dimension=a.id
     WHERE a.live IS NOT NULL GROUP BY a.id ORDER BY a.published DESC, a.id`).all()
   const signals = Object.create(null)
   const articles = results.map(({live,yes,no,...row}) => {

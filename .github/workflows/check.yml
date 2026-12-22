@@ -13,6 +13,12 @@ jobs:
           node-version: 24
       - run: npm install
       - run: npm test
+      - run: ./node_modules/.bin/wrangler deploy --dry-run --outdir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: worker
+          path: dist/worker.js
+          if-no-files-found: error
       - run: ./node_modules/.bin/playwright install --with-deps chromium --only-shell
       - run: |
           export EDITOR_TOKEN=$(openssl rand -hex 32)

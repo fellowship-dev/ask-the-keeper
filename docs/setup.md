@@ -17,6 +17,7 @@ Connect a client supporting Streamable HTTP and custom bearer headers to https:/
 
 > Search for how to change a sailing. If no guide covers it, ask me for the approved policy and save a draft for review. Never invent a fee.
 
+- **usefulness_report** accepts an optional integer days from 1 through 90 (default 7). It returns daily totals in UTC, misses by topic, result opens, views, reads, copies and helpful votes by guide. Ask your agent “Which guides received negative votes this week, and which topics had unsuccessful searches?”
 - **search** takes a query and returns up to five published answers with links.
 - **list_drafts** returns every draft including IDs and versions.
 - **save_draft** takes title, body, category and keywords. Pass both id and version for a complete replacement. Read again on a conflict. Omitted category or keywords become empty.
@@ -41,7 +42,13 @@ Before upgrading, export D1 to protected storage with `npx wrangler d1 export fe
 
 ## How search works
 
-The browser downloads all published answers once per page load. Suggestions update as you type. Titles, keywords and categories support prefixes, accent folding and typo matching. Helpful votes adjust the order within relevance bands on subsequent loads. Search text stays in the browser. Feedback uses a random 90-day cookie and stores one editable vote per browser identifier per article. Clearing cookies can allow repeat votes.
+The browser downloads all published answers once per page load. Suggestions update as you type. Titles, keywords and categories support prefixes, accent folding and typo matching. Helpful votes adjust the order within relevance bands on subsequent loads. Search text stays in the browser. The reader uses no visitor cookie or persistent identifier. Anonymous counters record one search after 1.5 seconds, submission or selection. Only a fixed topic label and whether there were matches leave the browser. Adjust the vocabulary in public/topics.js for your audience. The database stores daily counts, without query text, visitor addresses or user agents. Review hosting logs separately.
+
+A read is 15 seconds visible on the page. Counts include repeated visits and votes. Earlier votes still affect ranking but stay out of the report. Bots and missing events may distort rates. A missing denominator returns null. Never interpret these aggregates as unique visitors or resolved tickets.
+
+## Public discovery
+
+The Worker renders HTML and serves /sitemap.xml and /robots.txt. Set PUBLIC_ORIGIN to the final HTTPS origin if you also serve another hostname. Only publish content that can be indexed. Do not create an indexable copy on a second domain. Add links to related guides and submit the sitemap to Search Console. For local images or silent video, deploy public/media files and write `![Description](/media/example.webp)` or `![Walkthrough](/media/example.webm)`. Include the steps as text.
 
 For small libraries only. Catalog requests read published articles and aggregate their votes. MCP search also ranks on the Worker. Measure CPU, D1 reads, writes and transfer with your library before relying on the free allowance. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) · [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)
 

@@ -1,3 +1,4 @@
+import {topicFor} from './topics.js'
 import {rank} from './search.js'
 import {render} from './format.js'
 
@@ -10,6 +11,47 @@ const search = document.querySelector('search')
 let spanish = navigator.language.startsWith('es')
 const t = (en, es) => spanish ? es : en
 let catalog
+
+// Temporary interaction state only. Browser history gets an ordinal, never
+// the search string. A fresh load starts with no visitor or query history.
+const searches = new Map()
+let sequence = 0
+let interaction
+let settleTimer
+let readTimer
+function track(data) {
+  return fetch('/api/events', {
+    method:'POST', credentials:'omit', referrerPolicy:'no-referrer', keepalive:true,
+    headers:{'Content-Type':'application/json'}, body:JSON.stringify(data),
+    signal:AbortSignal.timeout(10000)
+  })
+}
+function emit(data) {
+  track(data).catch(()=>{}) // A failed count should never interrupt a reader.
+}
+function settle() {
+  clearTimeout(settleTimer)
+  if (!interaction || interaction.sent) return
+  interaction.sent = true
+  emit({event:interaction.found ? 'search' : 'miss',topic:topicFor(interaction.query)})
+}
+function choose(id) {
+  if (!interaction) return
+  settle()
+  emit({event:interaction.opened ? 'result_open' : 'first_open',id})
+  interaction.opened = true
+}
+function beginReading(id) {
+  emit({event:'view',id})
+  let seconds = 0
+  readTimer = setInterval(()=>{
+    if (document.hidden || content.hidden) return
+    if (++seconds >= 15) {
+      clearInterval(readTimer)
+      emit({event:'read',id})
+    }
+  },1000)
+}
 
 function add(parent, tag, text = '', className = '') {
   const node = document.createElement(tag)
@@ -28,10 +70,16 @@ function link(parent, item, preview = false) {
   const plain = item.body.split(/\n\s*\n/)[0].replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/[#*>_`]/g, '').replace(/\s+/g, ' ').trim()
   add(summary, 'p', plain.length > 150 ? plain.slice(0, 147).replace(/\s+\S*$/, '') + '…' : plain)
+  anchor.addEventListener('auxclick', event => {
+    if (event.button===1) choose(item.id)
+  })
   anchor.addEventListener('click', event => {
+    choose(item.id)
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
-    history.replaceState({...history.state, search: input.value}, '')
+    searches.set(++sequence,interaction)
+    if (searches.size>20) searches.delete(searches.keys().next().value)
+    history.replaceState({searchIndex:sequence}, '')
     history.pushState({}, '', anchor.href)
     page()
     window.scrollTo(0, 0)
@@ -62,10 +110,7 @@ function vote(parent, id) {
   async function send(helpful) {
     yes.disabled = no.disabled = true
     try {
-      const response = await fetch('/api/feedback', {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({id, helpful}), signal: AbortSignal.timeout(10000)
-      })
+      const response = await track({event:helpful?'yes':'no',id})
       if (!response.ok) throw new Error()
       message.textContent = t('Thanks for your feedback!', '¡Gracias por tu opinión!')
       yes.remove()
@@ -98,6 +143,7 @@ function article(item, items) {
   copy.onclick = async () => {
     try {
       await navigator.clipboard.writeText(url)
+      emit({event:'copy',id:item.id})
       copy.textContent = t('Link copied', 'Enlace copiado')
     } catch {
       window.prompt(t('Copy this link', 'Copia este enlace'), url)
@@ -120,13 +166,19 @@ function clearSearch() {
   input.focus()
 }
 
-function suggest() {
+function suggest(restored = null) {
+  clearTimeout(settleTimer)
+  interaction = restored
   results.replaceChildren()
   const query = input.value.trim()
   content.hidden = !!query
   status.textContent = ''
   if (!query) return
   const matches = rank(catalog.articles, query, catalog.signals)
+  if (!interaction) {
+    interaction = {query,found:matches.length>0}
+    settleTimer = setTimeout(settle,1500)
+  }
   if (!matches.length) {
     status.textContent = t('No matches. Try fewer words.', 'Sin resultados. Prueba con menos palabras.')
     add(results, 'button', t('Clear search', 'Borrar búsqueda')).onclick = clearSearch
@@ -152,6 +204,7 @@ function keyboard(event) {
     clearSearch()
   } else if (event.key === 'Enter' && inField) {
     event.preventDefault()
+    settle()
     results.querySelector('a')?.click()
   } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault()
@@ -166,15 +219,20 @@ function page() {
   const {site, articles, signals} = catalog
   const items = rank(articles, '', signals)
   content.replaceChildren()
-  input.value = history.state?.search || ''
+  clearInterval(readTimer)
+  const restored = searches.get(history.state?.searchIndex)
+  input.value = restored?.query || ''
   const home = location.pathname === '/'
   get('hero').hidden = !home
   const current = items.find(item => '/a/' + encodeURIComponent(item.slug) === location.pathname)
   const heading = home ? get('label').textContent : current?.title || t('Guide unavailable', 'Guía no disponible')
   document.title = heading + ' · ' + site.name
+  const canonical = document.querySelector('link[rel="canonical"]')
+  if (canonical) canonical.href = new URL(location.pathname,canonical.href).href
   if (home) directory(items)
   else article(current, items)
-  suggest()
+  suggest(restored)
+  if (current && !restored) beginReading(current.id)
   if (!items.length && home) status.textContent = t('No guides have been published yet.', 'Aún no hay guías publicadas.')
 }
 
@@ -195,13 +253,12 @@ async function start() {
     input.setAttribute('aria-label', input.placeholder)
     page()
     search.hidden = !articles.length
-    input.addEventListener('input', suggest)
+    input.addEventListener('input', ()=>suggest())
     document.addEventListener('keydown', keyboard)
     window.addEventListener('popstate', page)
   } catch {
     status.textContent = t('Couldn’t load the guides.', 'No se pudieron cargar las guías.')
-    content.replaceChildren()
-    add(content, 'button', t('Try again', 'Reintentar')).onclick = () => location.reload()
+    add(status, 'button', t('Try again', 'Reintentar')).onclick = () => location.reload()
   }
 }
 

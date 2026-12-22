@@ -96,19 +96,59 @@ test('first publish, private revision, stale edits, anonymous links and withdraw
   assert.deepEqual((await json(manage())).articles, [removed])
 })
 
-test('feedback is idempotent for a returning browser and can be corrected', async t => {
-  const {call, save, publish, catalog} = fixture(t)
+test('votes require no browser state and the report keeps historical votes separate', async t => {
+  const {env,call,save,publish,catalog,json} = fixture(t)
   const {id} = await publish(await save(guide))
-  const vote = (helpful, cookie) => call('/api/feedback', {id, helpful}, undefined, cookie)
-  const first = await vote(true)
-  assert.ok(first.ok)
-  const cookie = first.headers.get('set-cookie').split(';')[0]
-  assert.ok((await vote(true, cookie)).ok)
-  assert.deepEqual((await catalog()).signals[id], {yes:1,no:0})
-  assert.ok((await vote(false, cookie)).ok)
-  assert.deepEqual((await catalog()).signals[id], {yes:0,no:1})
-  assert.ok((await vote(true)).ok)
-  assert.deepEqual((await catalog()).signals[id], {yes:1,no:1})
+  await env.DB.prepare('INSERT INTO votes VALUES (?,?,?)').bind(id,'historical',1).run()
+  const vote = event=>call('/api/events',{event,id})
+  for (const event of ['yes','no','no']) {
+    const result = await vote(event)
+    assert.equal(result.status,200)
+    assert.equal(result.headers.has('set-cookie'),false)
+  }
+  assert.deepEqual((await catalog()).signals[id], {yes:2,no:2})
+  const query = rpc('tools/call',{name:'usefulness_report'})
+  assert.equal((await call('/mcp',query)).status,401)
+  const response = await json(call('/mcp',query,env.AGENT_TOKEN))
+  const report = JSON.parse(response.result.content[0].text)
+  assert.equal(report.totals.yes,1)
+  assert.equal(report.totals.no,2)
+  assert.equal(report.totals.helpfulRate,1/3)
+  assert.equal(report.totals.readRate,null)
+})
+
+test('bounded topic counters reject free text and reports cover only the requested window', async t=>{
+  const {env,call,save,publish,change,json} = fixture(t)
+  const draft = await save(guide)
+  const id = draft.id
+  const send = data=>call('/api/events',data)
+  assert.equal((await send({event:'view',id})).status,404)
+  const live = await publish(draft)
+  for (const body of [
+    {event:'view',id,query:'private'}, {event:'search',topic:'someone@example.test'},
+    {event:'miss',topic:'billing',day:'2025-12-01'}, {event:'yes',id,total:99},
+    {event:'__proto__',id}, {event:'view',topic:'other'}
+  ]) assert.equal((await send(body)).status,400)
+  for (const event of ['view','read','copy','first_open','result_open']) await json(send({event,id}))
+  for (const event of ['search','miss']) await json(send({event,topic:'billing'}))
+  await env.DB.prepare("INSERT INTO activity VALUES('2001-01-01','miss','other',20)").run()
+  const ask = days=>json(call('/mcp',rpc('tools/call',{
+    name:'usefulness_report',arguments:{days}
+  }),env.AGENT_TOKEN))
+  for (const invalid of [0,91]) assert.equal((await ask(invalid)).result.isError,true)
+  const report = JSON.parse((await ask(7)).result.content[0].text)
+  assert.equal(report.totals.searches,2)
+  assert.equal(report.totals.misses,1)
+  assert.equal(report.totals.openRate,0.5)
+  assert.equal(report.totals.resultOpens,2)
+  assert.equal(report.articles[0].slug,live.slug)
+  assert.equal(report.articles[0].readRate,1)
+  assert.equal(report.articles[0].copy,1)
+  assert.equal(report.articles[0].helpfulRate,null)
+  assert.deepEqual(report.gaps,['billing'])
+  assert.deepEqual(report.topics,[{topic:'billing',searches:2,misses:1,missRate:0.5}])
+  await change({action:'unpublish',id,version:live.version})
+  assert.equal((await send({event:'read',id})).status,404)
 })
 
 const rpc = (method, params = {}) => ({jsonrpc:'2.0', id:1, method, params})
@@ -141,7 +181,7 @@ test('MCP can draft for editor review and search the public version', async t =>
   const ready = await call('/mcp',{jsonrpc:'2.0',method:'notifications/initialized'},env.AGENT_TOKEN)
   assert.equal(ready.status, 202)
   const list = await mcp('tools/list')
-  assert.deepEqual(list.result.tools.map(tool => tool.name).sort(), ['list_drafts','save_draft','search'])
+  assert.deepEqual(list.result.tools.map(tool => tool.name).sort(), ['list_drafts','save_draft','search','usefulness_report'])
   const saved = await use('save_draft', guide)
   assert.ok(saved.result && !saved.result.isError)
   const [draft] = (await json(manage())).articles
