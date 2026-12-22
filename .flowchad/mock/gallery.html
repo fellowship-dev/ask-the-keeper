@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cove Ferry · Interactive reader</title>
+<style>
+body{margin:0;display:flex;flex-direction:column;height:100dvh;background:#dde6e7;font:14px system-ui}
+nav{display:flex;align-items:center;gap:6px;padding:10px;color:white;background:#183539;flex-wrap:wrap}
+strong{margin:0 8px}
+button{font:inherit;border:0;background:#2b494c;color:white;padding:8px 11px;border-radius:8px;cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#b8efe0;color:#143638}
+iframe{display:block;width:100%;margin:auto;border:0;flex:1;background:white;min-height:0}
+small{margin-inline:auto;padding:5px;color:#25464a}
+</style>
+<nav><strong>Keeper · Preview</strong>
+<button data-path="/">Home</button>
+<button data-query="sailng">Typo</button>
+<button data-query="zeppelin">No results</button>
+<button data-path="/a/change-sailing">Guide</button>
+<button id="theme" aria-pressed="false">Rebrand</button>
+<button id="phone" aria-pressed="false">Phone</button></nav>
+<iframe title="Help center" sandbox="allow-scripts"></iframe>
+<small>Fictional ferry · Offline · Feedback stays in this preview</small>
+<script>
+const frame = document.querySelector('iframe')
+const theme = document.querySelector('#theme')
+const phone = document.querySelector('#phone')
+const {catalog,sources,alternate} = PAYLOAD
+const original = {...catalog.site}
+let path='/', query=''
+function show(){
+  const fixture = JSON.stringify({catalog,path,query}).replaceAll('<','\\u003c')
+  frame.srcdoc = sources[Number(catalog.site===alternate)].replace('/*fixture*/',()=> 'window.fixture='+fixture+';')
+}
+function toggle(button) {
+  const active = button.getAttribute('aria-pressed')!=='true'
+  button.setAttribute('aria-pressed',active)
+  return active
+}
+phone.onclick=()=>{frame.style.maxWidth=toggle(phone)?'390px':''}
+theme.onclick=()=>{
+  catalog.site=toggle(theme)?alternate:original
+  show()
+}
+for(const button of document.querySelectorAll('[data-path],[data-query]')) button.onclick=()=>{
+  path=button.dataset.path || '/'
+  query=button.dataset.query || ''
+  show()
+}
+window.onmessage=event=>{
+  if(event.source!==frame.contentWindow || typeof event.data?.path!=='string')return
+  path=event.data.path
+  query=''
+  show()
+}
+show()
+</script></html>

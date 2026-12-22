@@ -200,3 +200,33 @@ test('MCP can draft for editor review and search the public version', async t =>
   assert.equal((await search())[0].body, guide.body)
   assert.equal((await json(manage())).articles[0].body, revision.body)
 })
+
+test('editor branding publishes safe assets and rejects competing changes', async t => {
+  const {call,json,manage,catalog,env} = fixture(t)
+  const {site} = await catalog()
+  assert.equal(site.attribution,true)
+  const logo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aZkAAAAASUVORK5CYII='
+  const body = {action:'branding',site:{...site,name:'Cove',logo,favicon:logo,
+    attribution:false,accent:'#ffffff',support:'https://example.org/contact'}}
+  assert.equal((await call('/api/manage',body,env.AGENT_TOKEN)).status,401)
+  assert.equal((await call('/api/manage',body)).status,401)
+  for (const input of [{support:'javascript:alert(1)'},{support:'https://u:p@example.org'},
+    {accent:'#fff;}'},{logo:'data:image/svg+xml;base64,AAAA'},{logo:'data:image/png;base64,AAAA'},
+    {attribution:'yes'},{name:' '}]) {
+    assert.equal((await manage({...body,site:{...body.site,...input}})).status,400)
+  }
+  const {site:saved} = await json(manage(body))
+  assert.equal(saved.name,'Cove')
+  assert.equal(saved.attribution,false)
+  assert.deepEqual((await catalog()).site,saved)
+  assert.equal((await manage(body)).status,409)
+  assert.match(await (await call('/brand.css')).text(),/--on-accent:#000/)
+  assert.match(saved.logo,/^\/brand\/logo\.png/)
+  const image = await call(saved.logo)
+  assert.equal(image.headers.get('content-type'),'image/png')
+  assert.equal(Buffer.from(await image.arrayBuffer()).toString('base64'),logo.split(',')[1])
+  const {site:edited} = await json(manage({...body,site:{...saved,logo:''}}))
+  assert.equal(edited.logo,'')
+  assert.equal((await call(saved.logo)).status,404)
+  assert.equal((await call(edited.favicon)).status,200)
+})

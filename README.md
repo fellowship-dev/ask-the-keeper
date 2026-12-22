@@ -1,10 +1,14 @@
 # Turn the answer you keep typing into a link your customer can open.
 
-A self-hosted help center for small support teams. Keep your inbox. Publish in English or Spanish on your own Cloudflare account.
+**Ask the Keeper** is a self-hosted help center for small support teams. Keep your inbox. Publish in English or Spanish on your own Cloudflare account.
 
 [**Install with your agent**](#install-with-your-agent) · [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/fellowship-dev/fellowship-help) · [Set up by hand](docs/setup.md)
 
 ![Cove Ferry help center with search and nine guides about tickets, boarding and travel](docs/desktop-home.jpg)
+
+[Add your logo and colors](docs/setup.md#brand-your-help-center), link to support and choose whether to keep the small footer credit. Readers can browse by topic or copy a link straight to the part of an answer they need.
+
+[Explore the interactive Flowchad example](.flowchad/README.md) with fictional ferry data.
 
 ## Install with your agent
 

@@ -79,3 +79,17 @@ article pre {white-space:pre-wrap}
 }
 
 @media(max-width:730px){ #message:not(:empty) {position:static} }
+
+#cancelBrand {margin-left:auto}
+#brandPreview {margin-top:1rem;border-bottom:5px solid;border-radius:12px;background:#f5f7f6;text-align:center;overflow-wrap:anywhere;padding:1rem}
+#brandPreview div {display:flex;align-items:center;gap:.5rem;font-size:.85rem;margin-bottom:1rem}
+#brandPreview div :is(img,canvas) {width:18px;height:18px;object-fit:contain}
+#brandPreview > :is(img,canvas) {display:block;max-width:90%;max-height:52px;margin:0 auto .75rem}
+#brandPreview strong {font-size:1.35rem}
+#sampleCredit {display:block;font-size:.75rem}
+#description {min-height:5rem;border:1px solid #a6bbb1}
+#accent {height:48px;width:96px;padding:3px}
+#attribution {width:18px;height:18px;vertical-align:middle}
+#branding input[type=file] {font-size:.85rem}
+#branding [id^=clear] {border:none;color:#943515}
+#brandError {color:#943515}

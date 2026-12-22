@@ -1,0 +1,5 @@
+name: Ask the Keeper
+url: http://127.0.0.1:8787
+type: website
+flow_files: .flowchad/mock/flows
+locales: [en, es]

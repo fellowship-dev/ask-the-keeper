@@ -2,6 +2,15 @@ import { render } from './format.js'
 
 const $ = id => document.getElementById(id)
 const copy = {
+  appearance:['Branding','Identidad visual'],cancel:['Cancel','Cancelar'],
+  studioTab:['Help center','Centro de ayuda'],brandName:['Company name','Nombre de la empresa'],
+  description:['Welcome message','Mensaje de bienvenida'],logo:['Logo','Logotipo'],
+  favicon:['Browser icon','Ícono de pestaña'],clearLogo:['Remove logo','Quitar logo'],clearIcon:['Remove icon','Quitar ícono'],
+  accent:['Brand color','Color de marca'],support:['Contact support URL (optional)','Enlace de soporte (opcional)'],
+  attribution:['Show “Powered by Ask the Keeper”','Mostrar “Creado con Ask the Keeper”'],
+  credit:['Powered by Ask the Keeper','Creado con Ask the Keeper'],
+  applyBrand:['Publish branding','Publicar cambios de marca'],brandSaved:['Branding published','Marca actualizada'],
+  badImage:['Select a PNG, JPEG or WebP up to 5 MB.','Selecciona un PNG, JPEG o WebP de hasta 5 MB.'],
   studio:['Article studio','Editor de artículos'],site:['Help center ↗','Centro de ayuda ↗'],
   logout:['Sign out','Salir'],key:['Editor token','Clave de edición'],
   access:['Use the editor token from your site administrator.','Usa la clave que te entregó quien administra el sitio.'],
@@ -73,7 +82,7 @@ request('/api/public').then(({site}) => {
 async function run(task) {
   if (busy) return
   busy = true
-  $('out').disabled = true
+  $('appearance').disabled = $('out').disabled = true
   document.querySelector('main').inert = true
   notice(t('wait'))
   try {
@@ -82,7 +91,7 @@ async function run(task) {
     notice(error.constructor === Error ? error.message : t('offline'), true)
   } finally {
     document.querySelector('main').inert = false
-    $('out').disabled = busy = false
+    $('appearance').disabled = $('out').disabled = busy = false
   }
 }
 
@@ -92,7 +101,7 @@ function values() {
 const dirty = () => !$('workspace').hidden && initial !== JSON.stringify(values())
 const canLeave = () => !dirty() || confirm(t('discard'))
 window.addEventListener('beforeunload', event => {
-  if (dirty() || busy) { event.preventDefault(); event.returnValue = true }
+  if (dirty() || busy || $('branding').open) { event.preventDefault(); event.returnValue = true }
 })
 const hasLive = a => a?.publishedVersion != null
 const state = a => t(!hasLive(a) ? 'draft' : a.publishedVersion === a.version ? 'published' : 'revision')
@@ -163,11 +172,12 @@ function openArticle(article) {
 
 async function load() {
   const data = await request('/api/manage')
+  brand = data.site
   localize(data.site)
   articles = data.articles
   $('key').value = ''
   $('login').hidden = true
-  $('workspace').hidden = $('out').hidden = false
+  $('appearance').hidden = $('workspace').hidden = $('out').hidden = false
   openArticle(articles.find(a => a.id === current?.id) || articles[0] || null)
 }
 $('login').onsubmit = event => {
@@ -181,7 +191,7 @@ $('out').onclick = () => {
   if (!canLeave()) return
   token = ''
   articles = []
-  $('workspace').hidden = $('out').hidden = true
+  $('appearance').hidden = $('workspace').hidden = $('out').hidden = true
   $('login').hidden = false
   $('filter').value = ''
   openArticle(null)
@@ -221,7 +231,7 @@ $('edit').onsubmit = event => {
 window.addEventListener('keydown', event => {
   if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's' || $('workspace').hidden) return
   event.preventDefault()
-  if (!busy && !$('review').open && !$('save').disabled) $('edit').requestSubmit()
+  if (!busy && !$('review').open && !$('branding').open && !$('save').disabled) $('edit').requestSubmit()
 })
 $('preview').onclick = () => {
   if (!valid()) return
@@ -273,5 +283,125 @@ for (const button of document.querySelectorAll('[data-format]')) {
     area.focus()
     area.setSelectionRange(from+before.length,from+before.length+selection.length)
     changed()
+  }
+}
+
+let brand, images, customColor
+const brandDialog = $('branding')
+const imageKeys = ['logo','favicon']
+
+function previewBrand() {
+  $('sampleName').textContent = $('brandName').value
+  $('sampleDescription').textContent = $('description').value
+  $('sampleCredit').hidden = !$('attribution').checked
+  $('brandPreview').style.borderColor = $('accent').value
+  for (const key of imageKeys) {
+    $('old'+key).hidden = !images[key] || images[key]!==brand[key]
+    $('new'+key).hidden = !images[key] || images[key]===brand[key]
+    $('clear'+key).hidden = !images[key]
+  }
+}
+
+$('appearance').onclick = () => {
+  $('brandForm').reset()
+  images = {}
+  for (const key of imageKeys) {
+    images[key] = brand[key]
+    if (brand[key]) $('old'+key).src = brand[key]
+    else $('old'+key).removeAttribute('src')
+  }
+  customColor = !!brand.revision
+  $('brandName').value = brand.name
+  for (const key of ['description','support','accent']) $(key).value = brand[key]
+  $('attribution').checked = brand.attribution
+  $('brandError').textContent = ''
+  previewBrand()
+  brandDialog.showModal()
+  brandDialog.scrollTop = 0
+}
+$('brandForm').oninput = previewBrand
+$('accent').oninput = () => { customColor = true }
+$('cancelBrand').onclick = () => brandDialog.close()
+brandDialog.oncancel = e => { if ($('applyBrand').disabled) e.preventDefault() }
+
+function suggestColor(ctx,w,h) {
+  const pixels = ctx.getImageData(0,0,w,h).data
+  const colors = new Map()
+  for (let i=0; i<pixels.length; i+=4) {
+    if (pixels[i+3]<220) continue
+    const r=pixels[i], g=pixels[i+1], b=pixels[i+2]
+    if (Math.max(r,g,b)-Math.min(r,g,b)<30) continue
+    const rgb = (r<<16)+(g<<8)+b
+    colors.set(rgb,(colors.get(rgb)||0)+1)
+  }
+  let count = 0
+  let best
+  for (const [rgb,n] of colors) {
+    if (n>count) {
+      count = n
+      best = rgb
+    }
+  }
+  if (count) $('accent').value = '#'+best.toString(16).padStart(6,'0')
+}
+
+function lockBrand(locked) {
+  for (const field of $('brandForm').elements) field.disabled = locked
+}
+for (const key of imageKeys) {
+  $('clear'+key).onclick = () => {
+    images[key] = $(key).value = ''
+    previewBrand()
+  }
+  $(key).onchange = async () => {
+    const file = $(key).files[0]
+    if (!file) return
+    lockBrand(true)
+    $('brandError').textContent = ''
+    let bitmap
+    try {
+      if (file.size>5000000 || !['image/png','image/jpeg','image/webp'].includes(file.type)) throw Error()
+      bitmap = await createImageBitmap(file)
+      const canvas = $('new'+key)
+      const ctx = canvas.getContext('2d')
+      const icon = key==='favicon'
+      let scale = Math.min(1,(icon?96:640)/bitmap.width,(icon?96:200)/bitmap.height)
+      while (true) {
+        canvas.width = Math.max(1,Math.round(bitmap.width*scale))
+        canvas.height = Math.max(1,Math.round(bitmap.height*scale))
+        ctx.drawImage(bitmap,0,0,canvas.width,canvas.height)
+        const data = canvas.toDataURL('image/png')
+        if (data.length <= (icon?32000:135000)) {
+          images[key] = data
+          break
+        }
+        scale *= .8
+      }
+      if (!icon && !customColor) suggestColor(ctx,canvas.width,canvas.height)
+      previewBrand()
+    } catch {
+      $(key).value = ''
+      $('brandError').textContent = t('badImage')
+    } finally {
+      bitmap?.close()
+      lockBrand(false)
+    }
+  }
+}
+$('brandForm').onsubmit = async event => {
+  event.preventDefault()
+  const site = {...brand,...images,name:$('brandName').value.trim(),attribution:$('attribution').checked}
+  for (const key of ['description','support','accent']) site[key] = $(key).value.trim()
+  lockBrand(true)
+  $('brandError').textContent = t('wait')
+  try {
+    brand = (await request('/api/manage',{action:'branding',site})).site
+    $('name').textContent = brand.name
+    brandDialog.close()
+    notice(t('brandSaved'))
+  } catch (error) {
+    $('brandError').textContent = error.constructor===Error ? error.message : t('offline')
+  } finally {
+    lockBrand(false)
   }
 }

@@ -1,3 +1,4 @@
+import {branding, saveBranding, brandImage, brandCSS} from './branding.js'
 import {page, discovery} from './pages.js'
 import {record} from './analytics.js'
 import {Problem, database, drafts, published, mutate} from './store.js'
@@ -28,15 +29,20 @@ async function route(req,env) {
   const url = new URL(req.url)
   const path = url.pathname
   const read = req.method==='GET'
-  const site = {name:env.SITE_NAME || 'Fellowship Help',locale:env.LOCALE==='es'?'es':'en',description:env.DESCRIPTION||''}
+  if (read && (path==='/brand/logo.png' || path==='/brand/favicon.png')) return brandImage(await database(env.DB),path)
+  if (read && path==='/brand.css') return brandCSS(await branding(await database(env.DB),env))
   if (read && path==='/studio') return env.ASSETS.fetch(new Request(new URL('/studio.html',url)))
   if (read && (path==='/' || path.startsWith('/a/') || path==='/sitemap.xml' || path==='/robots.txt')) {
     const origin = env.PUBLIC_ORIGIN ? new URL(env.PUBLIC_ORIGIN).origin : url.origin
     const articles = path==='/robots.txt' ? [] : (await published(await database(env.DB))).articles
     if (path==='/sitemap.xml' || path==='/robots.txt') return discovery(path,origin,articles)
+    const site = await branding(env.DB,env)
     return page(env.ASSETS,new URL(path,origin),site,articles)
   }
-  if (read && path==='/api/public') return Response.json({site,...await published(await database(env.DB))})
+  if (read && path==='/api/public') {
+    const db = await database(env.DB)
+    return Response.json({site:await branding(db,env),...await published(db)})
+  }
   const agent = path==='/mcp'
   check(agent || path==='/api/manage' || path==='/api/events',404,'Page unavailable.')
   check(req.method==='POST' || (read && path==='/api/manage'),405,'Method not allowed.')
@@ -47,9 +53,10 @@ async function route(req,env) {
   check(key?.trim().length>=32 && env.AGENT_TOKEN!==env.EDITOR_TOKEN &&
     req.headers.get('authorization')==='Bearer '+key,401,'Check your access key.')
   const db = await database(env.DB)
-  if (read) return Response.json({site,articles:await drafts(db)})
+  if (read) return Response.json({site:await branding(db,env),articles:await drafts(db)})
   const data = await payload(req)
   if (agent) return rpc(db,data,url.origin)
+  if (data.action==='branding') return Response.json({site:await saveBranding(db,env,data.site)})
   return Response.json({article:await mutate(db,data)})
 }
 
