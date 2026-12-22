@@ -20,6 +20,7 @@ jobs:
           npm run dev -- --local --port 8787 --var "SITE_NAME:Cove Ferry" --var "DESCRIPTION:Tickets, boarding and travel around the islands." &
           curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8787/api/public
           node test/walk.mjs
+          node scripts/verify-link.mjs http://127.0.0.1:8787/a/change-sailing
       - uses: actions/upload-artifact@v4
         if: always()
         with:

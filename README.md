@@ -1,56 +1,40 @@
-# Fellowship Help
+# Turn the answer you keep typing into a link your customer can open.
 
-Turn a support reply into a link anyone can open. Keep your inbox, use your own agent to draft answers, and review each guide before it goes live.
+A self-hosted help center for small support teams. Keep your inbox. Publish in English or Spanish on your own Cloudflare account.
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/fellowship-dev/fellowship-help)
+[**Install with your agent**](#install-with-your-agent) · [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/fellowship-dev/fellowship-help) · [Set up by hand](docs/setup.md)
 
-![A fictional ferry operator's help center with nine guides grouped by topic](docs/desktop-home.jpg)
+![Cove Ferry help center with search and nine guides about tickets, boarding and travel](docs/desktop-home.jpg)
 
-[See a misspelled search on mobile](docs/mobile-suggestions.jpg) · [See the publishing review](docs/desktop-preview.jpg)
+## Install with your agent
 
-## Your first answer
+Copy this into a coding agent with terminal access.
 
-1. Deploy to your own Cloudflare account. Use one Worker and a new D1 database per site. Choose a unique Worker and database name if you already have a site. Keep the DB binding. Set SITE_NAME, DESCRIPTION and LOCALE (en or es) in wrangler.jsonc.
-2. Generate two independent random keys in a password manager (at least 32 characters each). Set EDITOR_TOKEN and AGENT_TOKEN as Worker secrets in the deploy form or under Settings → Variables and Secrets. Leave AGENT_TOKEN unset to disable agents. Never put keys into source, article text or a URL.
-3. Open /studio with the editor key. Write a question customers already ask. Put the short answer first, then steps and an example. Add terms customers use. Everything in a published guide, including search terms, is public.
-4. Save the draft and select **Review & publish**. After publishing, Studio verifies the public URL and published data without credentials. Copy the link and try it in a private window. Later edits stay private until you publish again. Unpublishing removes the public entry on the next load. Previously downloaded copies may remain.
-
-The screenshots use fictional test data. Each installation starts empty. This is a small help center for one trusted editorial team. Anyone with the editor key can publish any article. There are no individual accounts, private reader groups or ticket inboxes.
-
-## Bring your own agent
-
-Connect a client supporting Streamable HTTP and custom bearer headers to https://YOUR-WORKER/mcp. Supply AGENT_TOKEN from your client's secret storage as an Authorization bearer token. Only connect a trusted agent. It can read and replace every draft. It cannot publish.
-
-> Search for how to change a sailing. If no guide covers it, ask me for the approved policy and save a draft for review. Never invent a fee.
-
-- **search** takes a query and returns up to five published answers with links.
-- **list_drafts** returns every draft including IDs and versions.
-- **save_draft** takes title, body, category and keywords. Pass both id and version for a complete replacement. Read again on a conflict. Omitted category or keywords become empty.
-
-An agent can record an unanswered question as a draft with the missing information in its body. Expert assignment and notifications are still manual. Content supports paragraphs, level-two headings, bullets, bold, inline code and links.
-
-## Run it by hand
-
-Use Node 24. No model, vector store or third-party runtime service is required.
-
-```sh
-npm install
-npm test
-# For a fresh checkout only
-(umask 077; set -C; printf 'EDITOR_TOKEN=%s\nAGENT_TOKEN=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .dev.vars)
-npm run dev
+```text
+Set up my help center on Cloudflare using this guide.
+https://raw.githubusercontent.com/fellowship-dev/fellowship-help/main/docs/agent-install.md
+Stay on the free plan. Keep keys out of chat. Help me publish
+one approved answer and verify its link signed out.
 ```
 
-For CLI deployment, authenticate with Wrangler, check your selected account, run `npm run deploy` and follow D1 provisioning prompts. Set separate production secrets using `npx wrangler secret put EDITOR_TOKEN` and optionally `npx wrangler secret put AGENT_TOKEN`. Local data and secrets stay local. Keep the resulting database ID in your deployment configuration. See [D1 setup](https://developers.cloudflare.com/d1/get-started/) and [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
+[Read the install guide](docs/agent-install.md) · [Connect your agent over MCP](docs/setup.md#bring-your-own-agent)
 
-Before upgrading, export D1 to protected storage with `npx wrangler d1 export fellowship-help --remote --output=backup.sql` using your actual database name and a fresh filename. Verify the export in a separate database. Preserve the binding on redeploy. Keep the prior Worker version for rollback. Rolling back code does not roll back data.
+## The second time someone asks, send the link
 
-## How search works
+**“Can I move my ferry ticket to a later sailing?”** You already wrote a good reply yesterday. Paste it into Studio or ask your agent to turn it into a draft. Check the cutoff, preview the steps and publish.
 
-The browser downloads all published answers once per page load. Suggestions update as you type. Titles, keywords and categories support prefixes, accent folding and typo matching. Helpful votes adjust the order within relevance bands on subsequent loads. Search text stays in the browser. Feedback uses a random 90-day cookie and stores one editable vote per browser identifier per article. Clearing cookies can allow repeat votes.
+![An editor reviewing a guide before making it public](docs/desktop-preview.jpg)
 
-For small libraries only. Catalog requests read published articles and aggregate their votes. MCP search also ranks on the Worker. Measure CPU, D1 reads, writes and transfer with your library before relying on the free allowance. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) · [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)
+**Share it with confidence.** Studio checks the public page and published content without your editor key before enabling Copy link. Edit the next version privately while customers keep reading the current one.
 
-## Contributing
+<img align="right" width="195" alt="A search for sailng finds How do I change my sailing?" src="docs/mobile-suggestions.jpg">
 
-Run the [browser workflow](.github/workflows/check.yml) against an isolated local database. It publishes fictional guides and exercises both desktop and mobile. See [the release checklist](docs/release.md). MIT licensed.
+**Make the next answer easy to find.** Type `sailng` and the right guide still appears. Search handles missing accents, partial words and common typos. Helpful votes move useful guides up among equally relevant results.
+
+**Keep control of publishing.** Your agent can search, read drafts and propose edits. Only an editor can publish. Use the editor on its own or connect a trusted MCP client.
+
+**Own the whole thing.** One Worker, one D1 database and an MIT license. No required AI subscription. Designed for small libraries with a shared editorial team. Every published guide is public.
+
+<br clear="right">
+
+[Hosting and limits](docs/setup.md#how-search-works) · [Local development](docs/setup.md#run-it-by-hand) · [Release checklist](docs/release.md) · [License](LICENSE)
