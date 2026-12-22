@@ -51,7 +51,7 @@ async function consent(req,env,email) {
     const d = await oauth.describeConsent(request)
     const {headers,handle} = await oauth.beginConsent(request)
     headers.set('Content-Type','text/html; charset=utf-8')
-    headers.set('Referrer-Policy','no-referrer')
+    headers.set('Referrer-Policy','same-origin')
     return new Response(`<!doctype html><html lang="en"><meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       <title>Connect MCP</title><link rel="stylesheet" href="/studio.css">

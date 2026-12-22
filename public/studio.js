@@ -69,7 +69,7 @@ async function request(path, body) {
   if (token && path === '/api/manage') headers.Authorization = 'Bearer ' + token
   if (body) headers['Content-Type'] = 'application/json'
   const response = await fetch(path, {
-    method:body ? 'POST' : 'GET', headers, credentials:token?'omit':'same-origin', cache:'no-store',
+    method:body ? 'POST' : 'GET', headers, credentials:token || path==='/api/public'?'omit':'same-origin', cache:'no-store',
     redirect:'error', signal:AbortSignal.timeout(15000), body:JSON.stringify(body)
   })
   const data = await response.json()
@@ -144,7 +144,7 @@ async function verify(article) {
   try {
     const [data, page] = await Promise.all([
       request('/api/public'),
-      fetch($('live').href, {credentials:token?'omit':'same-origin', cache:'no-store', redirect:'error', signal:AbortSignal.timeout(15000)})
+      fetch($('live').href, {credentials:'omit', cache:'no-store', redirect:'error', signal:AbortSignal.timeout(15000)})
     ])
     ok = page.ok && page.headers.get('content-type')?.includes('text/html') &&
       data.articles.some(a => a.id === article.id && a.slug === article.slug &&
