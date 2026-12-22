@@ -1,0 +1,27 @@
+name: Check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install
+      - run: npm test
+      - run: ./node_modules/.bin/playwright install --with-deps chromium --only-shell
+      - run: |
+          export EDITOR_TOKEN=$(openssl rand -hex 32)
+          printf 'EDITOR_TOKEN=%s\n' "$EDITOR_TOKEN" >.dev.vars
+          npm run dev -- --local --port 8787 --var "SITE_NAME:Cove Ferry" --var "DESCRIPTION:Tickets, boarding and travel around the islands." &
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8787/api/public
+          node test/walk.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walkthrough
+          path: test-results/*.jpg

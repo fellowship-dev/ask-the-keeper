@@ -1,0 +1,27 @@
+{
+  "name": "fellowship-help",
+  "private": true,
+  "devDependencies": {
+    "wrangler": "4.176.2",
+    "playwright": "1.66.1"
+  },
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "cloudflare": {
+    "bindings": {
+      "EDITOR_TOKEN": {
+        "description": "Private Studio key for publishing. Generate separately with openssl rand -hex 32."
+      },
+      "AGENT_TOKEN": {
+        "description": "Separate private MCP key for reading and writing drafts. Generate separately with openssl rand -hex 32."
+      }
+    }
+  }
+}

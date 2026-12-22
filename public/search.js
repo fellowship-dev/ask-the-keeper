@@ -1,0 +1,99 @@
+// Shared by the public reader and the Worker. No query leaves this process.
+const index = new WeakMap()
+const noise = new Set(
+  'a an and are can do does for from how i in is my of on the to what where with you your como cual cuando de del donde el en es la las los mi mis para puedo que se un una y'.split(' ')
+)
+
+function words(value) {
+  return String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '')
+    .toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+}
+
+function fields(article) {
+  const values = [article.title, article.keywords, article.category, article.body]
+  const old = index.get(article)
+  if (old && values.every((v, i) => old.values[i] === v)) return old
+  const [title, keywords, category, body] = values.map(words)
+  const entry = {
+    values, title: title.join(' '),
+    headings: [title, keywords, category],
+    body: new Set(body)
+  }
+  index.set(article, entry)
+  return entry
+}
+
+// One insertion, deletion, substitution, or adjacent transposition.
+function near(a, b) {
+  if (a.length < 5 || Math.abs(a.length - b.length) > 1) return false
+  let i = 0
+  while (i < a.length && a[i] === b[i]) i++
+  if (a.length !== b.length) {
+    return a.length > b.length
+      ? a.slice(i + 1) === b.slice(i)
+      : a.slice(i) === b.slice(i + 1)
+  }
+  return a.slice(i + 1) === b.slice(i + 1) ||
+    (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
+}
+
+function match(term, entry) {
+  // Keep misspellings out of short codes and numeric identifiers.
+  const fuzzy = term.length >= 5 && !/\d/.test(term)
+  let best = 0
+  for (let i = 0; i < entry.headings.length; i++) {
+    for (const word of entry.headings[i]) {
+      if (word === term) return 9 - i
+      if (word.startsWith(term)) best = Math.max(best, 5 - i)
+      else if (!best && fuzzy && near(term, word)) best = 1
+    }
+  }
+  if (entry.body.has(term)) return 6
+  if (best < 2 && term.length >= 3) {
+    for (const word of entry.body) if (word.startsWith(term)) return 2
+  }
+  return best
+}
+
+function helpful({yes = 0, no = 0} = {}) {
+  // Four neutral votes dampen the effect of a single click.
+  return (yes - no) / (yes + no + 4)
+}
+
+/**
+ * Pass published articles only. Signals map article ids to {yes, no} counts.
+ * Every meaningful query term must match. Empty searches suggest popular articles.
+ */
+export function rank(articles, query = '', signals = {}) {
+  const tokens = words(query)
+  if (!tokens.length && String(query).trim()) return []
+  const phrase = tokens.join(' ')
+  const terms = [...new Set(tokens.filter(word => !noise.has(word)))]
+  if (!terms.length && tokens.length) terms.push(...new Set(tokens))
+
+  const results = []
+  for (const article of articles) {
+    let tier = 0
+    let score = helpful(signals[article.id])
+    if (terms.length) {
+      const entry = fields(article)
+      if (entry.title === phrase) tier = 4
+      else {
+        tier = 3
+        let weight = 0
+        for (const term of terms) {
+          const value = match(term, entry)
+          if (!value) { tier = 0; break }
+          tier = Math.min(tier, value === 1 ? 1 : value < 6 ? 2 : 3)
+          weight += value
+        }
+        if (!tier) continue
+        score += weight / terms.length
+      }
+    }
+    results.push({article, tier, score})
+  }
+  return results.sort((a, b) => b.tier - a.tier || b.score - a.score ||
+    b.article.updated - a.article.updated || String(a.article.id).localeCompare(String(b.article.id)))
+    .map(result => result.article)
+}

@@ -1,0 +1,67 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { rank } from '../public/search.js'
+
+const articles = [
+  {id: 'tax', title: 'Facturación y pagos', category: 'Cuenta', keywords: 'facturas, cobro', body: 'Tu recibo incluye impuestos.', updated: 1},
+  {id: 'card', title: 'Change your billing card', category: 'Billing', keywords: 'credit, debit', body: 'Edit payment details.', updated: 2},
+  {id: 'history', title: 'Billing history', category: 'Billing', keywords: 'receipts, invoice', body: 'Download older invoices.', updated: 3},
+  {id: 'email', title: 'Cambiar mi correo', category: 'Cuenta', keywords: 'email, dirección', body: 'Verifica tu correo electrónico.', updated: 4},
+  {id: 'account', title: 'Billing', category: 'Account', keywords: 'overview', body: 'Manage your billing preferences.', updated: 5},
+]
+const ids = (query, signals) => rank(articles, query, signals).map(article => article.id)
+
+test('multilingual top results on distinct search intents', () => {
+  const cases = [
+    ['FACTURACION Y PAGOS', 'tax'], ['facturac', 'tax'],
+    ['¿Cómo cambiar mi correo?', 'email'], ['direccion', 'email'],
+    ['correo elec', 'email'], ['recibo impuestos', 'tax'],
+    ['How do I change my card?', 'card'], ['debit', 'card'],
+    ['billing hist', 'history'], ['invoice', 'history'],
+    ['bililng history', 'history'], ['facturcion', 'tax'],
+    ['facturaciion', 'tax'], ['facturazion', 'tax']
+  ]
+  for (const [query, expected] of cases) assert.equal(ids(query)[0], expected, query)
+})
+
+test('no result for nonsense, unrelated extra terms, or approximate short codes', () => {
+  for (const query of ['kraken', 'billing kraken', '!!!', 'carr', 'tax', '💸']) {
+    assert.deepEqual(ids(query), [], query)
+  }
+  assert.deepEqual(rank([{title: 'Error 12345'}], '12346'), [])
+})
+
+test('votes promote useful suggestions but never outrank a stronger match tier', () => {
+  const votes = {card: {yes: 500}, account: {no: 500}, history: {no: 100}}
+  assert.equal(ids('')[0], 'account')
+  assert.equal(ids('  ', votes)[0], 'card')
+  assert.equal(ids('billing', votes)[0], 'account')
+  assert.equal(ids('bill')[0], 'account')
+  assert.equal(ids('bill', votes)[0], 'card')
+  const mixed = [{id: 'a', title: 'Cardinality'}, {id: 'b', title: 'Your card'}]
+  assert.equal(rank(mixed, 'card', {a: {yes: 10000}, b: {no: 10000}})[0].id, 'b')
+})
+
+test('repeated searches respect edits and unpublishing without mutating input', () => {
+  const post = {...articles[1]}
+  const inputs = Object.freeze([post, articles[3]])
+  assert.equal(rank(inputs, 'card')[0], post)
+  post.title = 'New title'
+  assert.deepEqual(rank(inputs, 'card'), [])
+  assert.equal(rank(inputs, 'new')[0], post)
+  assert.deepEqual(rank([], 'new'), [])
+  assert.equal(inputs[0], post)
+})
+
+test('hundreds of articles, incremental query benchmark', t => {
+  const corpus = Array.from({length: 400}, (_, id) => ({
+    id, title: 'Article ' + id, keywords: 'setup, guides',
+    body: 'Learn to configure your account. '.repeat(20), updated: id
+  }))
+  const start = performance.now()
+  for (const query of ['a', 'ar', 'art', 'arti', 'article', 'article 37', 'article 378']) {
+    assert.ok(rank(corpus, query).length)
+  }
+  assert.equal(rank(corpus, 'article 378')[0].id, 378)
+  t.diagnostic('400 articles / 8 queries: ' + (performance.now() - start).toFixed(2) + ' ms')
+})

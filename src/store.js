@@ -1,0 +1,79 @@
+export class Problem extends Error {
+  constructor(status, message) { super(message); this.status = status }
+}
+
+export const limits = {title:160, body:24000, category:64, keywords:300}
+function field(value, max, required = false) {
+  if (typeof value !== 'string' || value.length > max || (required && !value.trim())) {
+    throw new Problem(400, 'Check the article fields and length limits.')
+  }
+  return value.trim()
+}
+
+const columns = 'id,slug,draft,version,updated,liveVersion AS publishedVersion'
+function unpack({draft,...meta}) { return {...JSON.parse(draft), ...meta} }
+const initialized = new WeakSet()
+export async function database(db) {
+  if (!initialized.has(db)) {
+    await db.batch([
+      db.prepare(`CREATE TABLE IF NOT EXISTS answers (
+        id TEXT PRIMARY KEY, slug TEXT UNIQUE NOT NULL,
+        draft TEXT NOT NULL, version INTEGER NOT NULL, updated INTEGER NOT NULL,
+        live TEXT, liveVersion INTEGER, published INTEGER)`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS votes (
+        article TEXT NOT NULL, voter TEXT NOT NULL, helpful INTEGER NOT NULL,
+        PRIMARY KEY (article, voter))`)
+    ])
+    initialized.add(db)
+  }
+  return db
+}
+
+export async function drafts(db) {
+  const {results} = await db.prepare('SELECT '+columns+' FROM answers ORDER BY updated DESC').all()
+  return results.map(unpack)
+}
+
+export async function published(db) {
+  const {results} = await db.prepare(`SELECT a.id, a.slug, a.live, a.published AS updated,
+      COALESCE(SUM(v.helpful),0) AS yes, COUNT(v.voter)-COALESCE(SUM(v.helpful),0) AS no
+    FROM answers a LEFT JOIN votes v ON a.id=v.article
+    WHERE a.live IS NOT NULL GROUP BY a.id ORDER BY a.published DESC, a.id`).all()
+  const signals = Object.create(null)
+  const articles = results.map(({live,yes,no,...row}) => {
+    signals[row.id] = {yes,no}
+    return {...JSON.parse(live),...row}
+  })
+  return {articles,signals}
+}
+
+export async function mutate(db, data) {
+  const {action} = data
+  const a = action === 'save' ? data.article : data
+  if (!a || typeof a !== 'object') throw new Problem(400,'Article required.')
+  let sql, args
+  if (action === 'save') {
+    const draft = Object.fromEntries(Object.entries(limits).map(([key,max]) =>
+      [key,field(a[key] ?? '',max,key === 'title' || key === 'body')]))
+    if (a.id == null) {
+      const id = crypto.randomUUID()
+      const base = draft.title.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
+        .replace(/[^a-z0-9]+/g,'-').slice(0,68).replace(/^-|-$/g,'') || 'article'
+      const slug = a.slug || base+'-'+id.slice(0,8)
+      if (typeof slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(slug)) throw new Problem(400,'Invalid slug.')
+      sql = 'INSERT INTO answers(id,slug,draft,version,updated) VALUES(?,?,?,1,?) ON CONFLICT DO NOTHING'
+      args = [id,slug,JSON.stringify(draft),Date.now()]
+    } else {
+      sql = 'UPDATE answers SET draft=?, updated=?, version=version+1 WHERE id=? AND version=?'
+      args = [JSON.stringify(draft),Date.now(),a.id,a.version]
+    }
+  } else if (action === 'publish' || action === 'unpublish') {
+    const next = action === 'publish' ? 'live=draft, liveVersion=version+1, published=?' : 'live=NULL, liveVersion=NULL, published=NULL'
+    sql = 'UPDATE answers SET '+next+', version=version+1 WHERE id=? AND version=?'
+    args = [...(action === 'publish' ? [Date.now()] : []),a.id,a.version]
+  } else throw new Problem(400,'Unknown action.')
+  if (sql.startsWith('UPDATE') && (!Number.isSafeInteger(a.version) || typeof a.id !== 'string')) throw new Problem(400,'ID and version required.')
+  const row = await db.prepare(sql+' RETURNING '+columns).bind(...args).first()
+  if (!row) throw new Problem(409,'The article changed or its URL is taken. Refresh before retrying.')
+  return unpack(row)
+}

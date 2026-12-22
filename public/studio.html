@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Studio</title>
+<link rel="stylesheet" href="/studio.css">
+<script type="module" src="/studio.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true"><path fill="#ec7048" d="m21 3 12 8H9z"/><path d="m14 32 3-16h8l3 16m-12-8h10m-13-9h16M3 34q4-4 9 0t9 0 9 0 8 0" fill="none" stroke="currentColor" stroke-width="2.8"/><path fill="#ec7048" d="M19 10h4v5h-4z"/></svg><strong id="name"></strong></div>
+  <a href="/" target="_blank" rel="noopener" data-t="site"></a>
+  <button id="out" hidden data-t="logout"></button>
+</header>
+<p id="message" role="status" aria-live="polite"></p>
+<main>
+  <form id="login">
+    <h1 data-t="studio"></h1>
+    <label for="key" data-t="key"></label>
+    <input id="key" type="password" required autocomplete="current-password" spellcheck="false">
+    <p class="hint" data-t="access"></p>
+    <button class="primary" data-t="enter"></button>
+  </form>
+  <div id="workspace" hidden>
+    <details id="library" open>
+      <summary data-t="library"></summary>
+      <button id="new" data-t="new"></button>
+      <input type="search" id="filter">
+      <nav id="articles"></nav>
+    </details>
+    <section id="sheet">
+      <div class="row">
+        <strong id="state"></strong>
+        <span id="unsaved" hidden data-t="unsaved"></span>
+        <button id="reload" data-t="refresh"></button>
+      </div>
+      <form id="edit">
+        <label for="title" data-t="question"></label>
+        <input id="title" required>
+        <label for="body" data-t="answer"></label>
+        <div class="editor">
+          <div class="tools">
+            <button type="button" data-format="heading" data-t="heading"></button>
+            <button type="button" data-format="bold" data-t="bold"></button>
+            <button type="button" data-format="list" data-t="list"></button>
+            <button type="button" data-format="code" data-t="code"></button>
+            <button type="button" data-format="link" data-t="link"></button>
+          </div>
+          <textarea id="body" rows="9" required></textarea>
+        </div>
+        <div class="metadata">
+          <div>
+            <label for="category" data-t="category"></label>
+            <input id="category" list="groups" required>
+            <datalist id="groups"></datalist>
+          </div>
+          <div>
+            <label for="keywords" data-t="keywords"></label>
+            <input id="keywords">
+          </div>
+        </div>
+        <div class="row actions">
+          <button type="submit" id="save" data-t="save"></button>
+          <button type="button" id="preview" class="primary" data-t="preview"></button>
+        </div>
+      </form>
+      <div id="sharing" hidden>
+        <div class="row">
+          <a id="live" target="_blank" rel="noopener" data-t="live"></a>
+          <button id="copy" data-t="copy"></button>
+          <button id="withdraw" data-t="unpublish"></button>
+        </div>
+        <p class="hint" id="check"></p>
+      </div>
+    </section>
+  </div>
+</main>
+<dialog id="review" aria-labelledby="reviewTitle">
+  <div class="row"><strong data-t="review"></strong><button id="back" data-t="back"></button></div>
+  <article>
+    <small id="reviewCategory"></small>
+    <h1 id="reviewTitle"></h1>
+    <div id="reviewBody"></div>
+    <p class="hint" id="reviewTerms"></p>
+  </article>
+  <div class="confirm">
+    <p id="publicNote"></p>
+    <button id="publish" class="primary" data-t="publish"></button>
+  </div>
+</dialog>
+<noscript>JavaScript is required. Se necesita JavaScript.</noscript>
+</body>
+</html>
