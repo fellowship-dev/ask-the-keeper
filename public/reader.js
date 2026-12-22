@@ -1,6 +1,7 @@
 import {topicFor} from './topics.js'
 import {rank} from './search.js'
-import {render, directory, topicPath, productPath, selectedProduct} from './format.js'
+import {directory, selectedProduct} from './format.js'
+import {articleHTML} from './article.js'
 
 const get = id => document.getElementById(id)
 const input = get('query')
@@ -61,10 +62,9 @@ function add(parent, tag, text = '', className = '') {
   return node
 }
 
-function link(parent, item, preview = false) {
-  const anchor = add(parent, 'a', preview ? '' : item.title, 'entry')
+function searchResult(item) {
+  const anchor = add(results, 'a', '', 'entry')
   anchor.href = '/a/' + encodeURIComponent(item.slug)
-  if (!preview) return
   const summary = add(anchor, 'div')
   if (item.product) add(summary,'small',[item.product,item.category].filter(Boolean).join(' › '))
   add(summary, 'strong', item.title)
@@ -111,28 +111,10 @@ function vote(parent, id) {
   no.onclick = () => send(false)
 }
 
-function article(item, items) {
-  const crumbs = add(content, 'div', '', 'crumbs')
-  const back = add(crumbs, 'a', t('← All guides', '← Todas las guías'), 'back')
-  back.href = '/'
-  if (!item) {
-    add(content, 'h1', t('Guide unavailable', 'Guía no disponible'))
-    add(content, 'p', t('Try searching for the topic above.', 'Busca el tema en el buscador.'))
-    return
-  }
-  if (item.product) {
-    add(crumbs,'span','›')
-    add(crumbs,'a',item.product).href = '/'+productPath(item.product)
-  }
-  if (item.category) {
-    add(crumbs,'span','›')
-    add(crumbs,'a',item.category).href = '/'+topicPath(item.category,item.product || (items.some(a=>a.product)?'':undefined))
-  }
-  const columns = add(content, 'div', '', 'columns')
-  const reader = add(columns, 'article')
-  const tools = add(reader, 'div', '', 'tools')
-  const date = new Date(item.updated).toLocaleDateString(document.documentElement.lang, {dateStyle: 'medium'})
-  add(tools, 'small', t('Updated ', 'Actualizado el ') + date)
+function enhanceArticle(item) {
+  const reader = content.querySelector('article')
+  reader.querySelector('h1').tabIndex = -1
+  const tools = reader.querySelector('.tools')
   const copy = add(tools, 'button', t('Copy link', 'Copiar enlace'))
   copy.setAttribute('aria-live', 'polite')
   copy.onclick = async () => {
@@ -147,29 +129,7 @@ function article(item, items) {
       window.prompt(t('Copy this link', 'Copia este enlace'), url)
     }
   }
-  add(reader, 'h1', item.title).tabIndex = -1
-  render(add(reader, 'div', '', 'prose'), item.body)
   vote(reader, item.id)
-  const related = items.filter(a => (a.product || '') === (item.product || '') && a.category === item.category && a.id !== item.id).slice(0, 4)
-  const sections = [...reader.querySelectorAll('.prose h2')]
-  if (!sections.length && !related.length) return
-  const aside = add(columns, 'aside', '', 'related')
-  if (sections.length) {
-    const index = add(aside,'div','','outline')
-    add(index,'h2',t('On this page','En esta guía'))
-    sections.forEach((section,i)=>{
-      section.id = 'section-'+(i+1)
-      add(index,'a',section.textContent).href = '#'+section.id
-    })
-    const mobile = document.createElement('details')
-    add(mobile,'summary',t('On this page','En esta guía'))
-    for (const a of index.querySelectorAll('a')) mobile.append(a.cloneNode(true))
-    reader.querySelector('.prose').before(mobile)
-  }
-  if (related.length) {
-    add(aside, 'h2', t('Related guides', 'Guías relacionadas'))
-    for (const other of related) link(aside, other)
-  }
 }
 
 function clearSearch() {
@@ -184,6 +144,7 @@ function suggest(restored = null) {
   results.replaceChildren()
   const query = input.value.trim()
   content.hidden = !!query
+  document.body.classList.toggle('searching', !!query)
   status.textContent = ''
   if (!query) return
   const scope = selectedProduct(catalog.articles,location.hash)
@@ -200,7 +161,7 @@ function suggest(restored = null) {
   }
   status.textContent = matches.length === 1 ? t('1 result', '1 resultado')
     : matches.length + t(' results', ' resultados')
-  for (const match of matches) link(results, match, true)
+  for (const match of matches) searchResult(match)
 }
 
 function keyboard(event) {
@@ -234,7 +195,6 @@ function page() {
   renderedPath = location.pathname
   const {site, articles, signals} = catalog
   const items = rank(articles, '', signals)
-  content.replaceChildren()
   clearInterval(readTimer)
   const restored = searches.get(history.state?.searchIndex)
   input.value = restored?.query || ''
@@ -248,8 +208,9 @@ function page() {
   const product = home && selectedProduct(items, location.hash)
   input.placeholder = product ? t('Search in ', 'Buscar en ')+product : t('Search the guides', 'Buscar en las guías')
   input.setAttribute('aria-label', input.placeholder)
-  if (home) content.innerHTML = directory(items,spanish,location.hash)
-  else article(current, items)
+  const html = home ? directory(items,spanish,location.hash) : articleHTML(current, articles, spanish)
+  if (content.innerHTML !== html) content.innerHTML = html
+  if (current) enhanceArticle(current)
   suggest(restored)
   if (current && !restored) beginReading(current.id)
   if (!items.length && home) status.textContent = t('No guides have been published yet.', 'Aún no hay guías publicadas.')

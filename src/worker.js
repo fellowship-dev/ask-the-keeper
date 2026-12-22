@@ -67,10 +67,11 @@ async function consent(req,env,email) {
       'Any local app could be listening on this port.'
     return new Response(`<!doctype html><html lang="${es?'es':'en'}"><meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
-      <title>${es?'Conectar':'Connect'} MCP</title><link rel="stylesheet" href="/studio.css">
-      <form id="login" method="post" action="/authorize">
+      <title>${es?'Conectar':'Connect'} MCP</title>
+      <link rel="stylesheet" href="/system.css"><link rel="stylesheet" href="/studio.css">
+      <main><form id="login" class="consent" method="post" action="/authorize">
       <h1>${es?'¿Conectar con':'Connect'} ${name}?</h1>
-      <p>${escape(email)}</p>
+      <p class="identity">${escape(email)}</p>
       <p>${es?'Durante 30 días esta aplicación podrá buscar artículos, ver estadísticas, leer y guardar borradores. No podrá publicar.':
         'This app can search, read analytics, read and save drafts for up to 30 days. It cannot publish.'}</p>
       <p>${es?'Permiso':'Scope'} <strong>mcp</strong>. ${es?
@@ -79,8 +80,8 @@ async function consent(req,env,email) {
       <p>${es?'Volver a':'Return to'} <strong>${escape(d.redirectHost)}</strong><br><small>${escape(d.redirectUri)}</small></p>
       ${d.redirectIsLoopback?'<p>'+warning+'</p>':''}
       <input type="hidden" name="handle" value="${escape(handle)}">
-      <button name="decision" value="deny">${es?'Cancelar':'Cancel'}</button>
-      <button class="primary" name="decision" value="approve">${es?'Permitir acceso':'Allow access'}</button></form></html>`,{headers})
+      <div class="row"><button name="decision" value="deny">${es?'Cancelar':'Cancel'}</button>
+      <button class="primary" name="decision" value="approve">${es?'Permitir acceso':'Allow access'}</button></div></form></main></html>`,{headers})
   }
   if (req.method!=='POST' || !member || req.headers.get('origin')!==env.PUBLIC_ORIGIN) return error(403)
   const form = await req.clone().formData()

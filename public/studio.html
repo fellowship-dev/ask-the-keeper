@@ -6,13 +6,14 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <title>Studio</title>
+<link rel="stylesheet" href="/system.css">
 <link rel="stylesheet" href="/studio.css">
 <script type="module" src="/studio.js"></script>
   <link rel="stylesheet" href="/media.css">
 </head>
 <body>
 <header>
-  <div class="brand"><svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true"><path fill="#ec7048" d="m21 3 12 8H9z"/><path d="m14 32 3-16h8l3 16m-12-8h10m-13-9h16M3 34q4-4 9 0t9 0 9 0 8 0" fill="none" stroke="currentColor" stroke-width="2.8"/><path fill="#ec7048" d="M19 10h4v5h-4z"/></svg><img id="mark" hidden alt=""><strong id="name"></strong></div>
+  <div class="brand"><img class="keeper-mark" src="/mark.svg" alt=""><img id="mark" hidden alt=""><strong id="name"></strong></div>
   <a href="/" target="_blank" rel="noopener" data-t="site"></a>
   <button id="team" hidden data-t="team"></button>
   <div class="account" hidden id="account">
@@ -29,6 +30,7 @@
 <main>
 
   <form id="login" hidden>
+    <img class="entry-mark" alt="" src="/mark.svg">
     <h1 data-t="studio"></h1>
     <p class="intro" id="welcome" data-t="welcome"></p>
     <button type="button" hidden id="join" class="primary" data-t="join"></button>
@@ -42,7 +44,8 @@
       <input type="search" id="filter">
       <nav id="articles"></nav>
     </details>
-    <section id="sheet">
+    <section id="sheet" aria-labelledby="sheetTitle">
+      <h1 id="sheetTitle" class="sr" data-t="studio"></h1>
       <div class="row">
         <strong id="state"></strong>
         <span id="unsaved" hidden data-t="unsaved"></span>
@@ -62,20 +65,23 @@
           </div>
           <textarea id="body" rows="9" required></textarea>
         </div>
-        <label for="product" data-t="product"></label>
-        <input id="product" list="products" maxlength="64">
-        <datalist id="products"></datalist>
-        <div class="metadata">
+        <fieldset class="taxonomy">
+          <legend class="sr" data-t="organize"></legend>
           <div>
             <label for="category" data-t="category"></label>
             <input id="category" list="groups" required>
             <datalist id="groups"></datalist>
           </div>
           <div>
+            <label for="product" data-t="product"></label>
+            <input id="product" list="products" maxlength="64">
+            <datalist id="products"></datalist>
+          </div>
+          <div>
             <label for="keywords" data-t="keywords"></label>
             <input id="keywords">
           </div>
-        </div>
+        </fieldset>
         <div class="row actions">
           <button type="submit" id="save" data-t="save"></button>
           <button type="button" id="preview" class="primary" data-t="preview"></button>
@@ -93,7 +99,7 @@
   </div>
 </main>
 <dialog id="review" aria-labelledby="reviewTitle">
-  <div class="row"><strong data-t="review"></strong><button id="back" data-t="back"></button></div>
+  <div class="row"><strong data-t="review"></strong><button autofocus id="back" data-t="back"></button></div>
   <article>
     <small id="reviewCategory"></small>
     <h1 id="reviewTitle"></h1>
@@ -114,12 +120,9 @@
     <div id="brandPreview">
       <div><img id="oldfavicon" hidden alt=""><canvas id="newfavicon" hidden></canvas><span data-t="studioTab"></span></div>
       <img id="oldlogo" hidden alt=""><canvas id="newlogo" hidden></canvas>
-      <strong id="sampleName"></strong>
-      <p id="sampleDescription"></p>
-      <small id="sampleCredit" data-t="credit"></small>
     </div>
     <label for="brandName" data-t="brandName"></label>
-    <input id="brandName" maxlength="80" required>
+    <input autofocus id="brandName" maxlength="80" required>
     <label for="description" data-t="description"></label>
     <textarea id="description" rows="2" maxlength="320"></textarea>
     <div class="metadata">
@@ -135,6 +138,7 @@
       </div>
     </div>
     <p class="hint">PNG · JPEG · WebP · 5 MB</p>
+    <label><input id="coast" type="checkbox"> <span data-t="coast"></span></label>
     <label for="accent" data-t="accent"></label>
     <input id="accent" type="color">
     <label for="support" data-t="support"></label>
@@ -142,6 +146,7 @@
     <label><input id="attribution" type="checkbox"> <span data-t="attribution"></span></label>
     <div class="confirm">
       <p id="brandError" role="alert"></p>
+      <button id="seeBrand" type="button" data-t="preview"></button>
       <button id="applyBrand" class="primary" data-t="applyBrand"></button>
     </div>
   </form>
@@ -152,7 +157,7 @@
   <form id="inviteForm">
     <label for="address" data-t="workEmail"></label>
     <div class="inviteFields">
-      <input type="email" required id="address" maxlength="254" autocomplete="off" placeholder="ana@example.com">
+      <input autofocus type="email" required id="address" maxlength="254" autocomplete="off" placeholder="ana@example.com">
       <button class="primary" data-t="invite"></button>
     </div>
     <p class="hint" data-t="rights"></p>
@@ -164,7 +169,7 @@
 <dialog class="panel" id="agents" aria-labelledby="agentsTitle">
   <div class="row"><h1 id="agentsTitle" data-t="agent"></h1><button data-close data-t="close"></button></div>
   <p data-t="agentHelp"></p>
-  <button type="button" class="primary" id="copyAgent" data-t="copyAgent"></button>
+  <button type="button" autofocus class="primary" id="copyAgent" data-t="copyAgent"></button>
   <input id="manual" readonly hidden aria-label="MCP">
   <p class="hint" data-t="agentRights"></p>
 </dialog>

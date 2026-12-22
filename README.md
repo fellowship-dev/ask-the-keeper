@@ -1,57 +1,45 @@
-# Turn the answer you keep typing into a link your customer can open.
+# Ask the Keeper
 
-**Ask the Keeper** is a self-hosted help center for small support teams. Keep your inbox. Publish in English or Spanish on your own Cloudflare account.
+A self-hosted help center for small support teams. Send customers a link to an answer, revise it privately, and publish the update at the same address.
 
-[**Install with your agent**](#install-with-your-agent) · [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/fellowship-dev/fellowship-help) · [Set up by hand](docs/setup.md)
+[Try it locally](#try-cove-ferry) · [Host your own](#host-your-own-help-center) · [Contribute](CONTRIBUTING.md)
 
-![Cove Ferry help center with search and nine guides about tickets, boarding and travel](docs/desktop-home.jpg)
+![Cove Ferry’s help center with search and nine guides about tickets, boarding and travel](docs/desktop-home.jpg)
 
-[Add your logo and colors](docs/setup.md#brand-your-help-center), link to support and choose whether to keep the small footer credit. Readers can browse by topic or copy a link straight to the part of an answer they need.
+## Try Cove Ferry
 
-[Explore the interactive Flowchad example](.flowchad/README.md) with fictional ferry data.
+Clone this repository and run the following command from its root with Node.js 24 and npm. The first run installs dependencies. You don’t need a Cloudflare account.
 
-## Install with your agent
-
-Copy this into a coding agent with terminal access.
-
-```text
-Set up my help center on Cloudflare using this guide.
-https://raw.githubusercontent.com/fellowship-dev/fellowship-help/main/docs/agent-install.md
-Stay on the free plan. Keep keys out of chat. Help me publish
-one approved answer and verify its link signed out.
+```sh
+npm run demo
 ```
 
-[Read the install guide](docs/agent-install.md) · [Connect your agent over MCP](docs/setup.md#bring-your-own-agent)
+When the terminal says **Cove Ferry is ready**, open the [reader](http://127.0.0.1:8787/) in a private window. Try typing `sailng`. Open **How do I change my sailing?** A passenger can change their ticket up to **30 minutes** before departure.
 
-[Public project wiki](openwiki/index.md) · [Record a walkthrough](openwiki/guides/recording.md) · [Suggest guides before a ticket](openwiki/reference/suggestions.md)
+### Change the cutoff
 
-## Can someone solve the problem from the guide?
+Cove Ferry now needs **45 minutes**. Open [Studio](http://127.0.0.1:8787/studio) in another window and use the demo key printed in the terminal. Edit the same guide and choose **Save draft**. Reload the passenger’s page. It still says 30 minutes.
 
-[Use the support-guide skill](.agents/skills/support-guide/SKILL.md) with a fresh agent. Give it an approved example and an isolated test environment.
+Choose **Review & publish** to check the revised answer before anyone else sees it.
 
-```text
-Read .agents/skills/support-guide/SKILL.md. Turn this support question into a
-guide. Test it with a new reader who has never seen the answer. Give me the
-draft, the first point of confusion and the evidence for each outcome.
-Keep the source conversation private. Stop before publishing.
-```
+![The Studio preview showing the new 45-minute cutoff for changing a sailing](docs/desktop-preview.jpg)
 
-## The second time someone asks, send the link
+### Check the link as a passenger
 
-**“Can I move my ferry ticket to a later sailing?”** You already wrote a good reply yesterday. Paste it into Studio or ask your agent to turn it into a draft. Check the cutoff, preview the steps and publish.
+Choose **Publish**. Studio checks the public page and its contents without your editor credentials before it enables **Copy link**. Reload the original link in the private window. The same page now says **45 minutes**.
 
-![An editor reviewing a guide before making it public](docs/desktop-preview.jpg)
+<img src="docs/mobile-answer.jpg" width="292" alt="A passenger reading the updated 45-minute cutoff on a phone">
 
-**Share it with confidence.** Studio checks the public page and published content without your editor key before enabling Copy link. Edit the next version privately while customers keep reading the current one.
+Press Ctrl+C to stop. The next run starts with the original nine fictional guides. [Full demo instructions](docs/setup.md#try-cove-ferry-locally)
 
-<img align="right" width="195" alt="A search for sailng finds How do I change my sailing?" src="docs/mobile-suggestions.jpg">
+## Host your own help center
 
-**Make the next answer easy to find.** Type `sailng` and the right guide still appears. Search handles missing accents, partial words and common typos. Helpful votes move useful guides up among equally relevant results.
+[Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/fellowship-dev/fellowship-help) · [Set up by hand](docs/setup.md#your-first-answer) · [Install with a coding agent](docs/agent-install.md)
 
-**Keep control of publishing.** Your agent can search, read drafts and propose edits. Only an editor can publish. Use the editor on its own or connect a trusted MCP client.
+Run a Worker and a D1 database in your Cloudflare account. Each installation starts empty. Choose English or Spanish, [add your logo and colors](docs/setup.md#brand-your-help-center), and decide whether to show the footer credit. Published guides and their search terms are public.
 
-**Own the whole thing.** One Worker, one D1 database and an MIT license. No required AI subscription. Designed for small libraries with a shared editorial team. Every published guide is public.
+Write in Studio or [connect an agent over MCP](docs/setup.md#bring-your-own-agent). An agent can search guides, read feedback reports and save drafts. Publishing requires editor access. You can also [invite editors with Google](docs/setup.md#invite-an-editor) or [suggest guides before someone opens a ticket](openwiki/reference/suggestions.md).
 
-<br clear="right">
+## Work on Ask the Keeper
 
-[Hosting and limits](docs/setup.md#how-search-works) · [Local development](docs/setup.md#run-it-by-hand) · [Release checklist](docs/release.md) · [License](LICENSE)
+[Contributor guide](CONTRIBUTING.md) · [Starter tasks](docs/starter-issues.md) · [Design system](docs/design.md) · [Project handbook](openwiki/index.md) · [MIT license](LICENSE)

@@ -1,3 +1,5 @@
+import {identifySections} from '../public/sections.js'
+
 export class Problem extends Error {
   constructor(status, message) { super(message); this.status = status }
 }
@@ -11,7 +13,10 @@ function field(value, max, required = false) {
 }
 
 const columns = 'id,slug,draft,version,updated,liveVersion AS publishedVersion'
-function unpack({draft,...meta}) { return {...JSON.parse(draft), ...meta} }
+function unpack({draft,...meta}) {
+  const {lastSectionId,...article} = JSON.parse(draft)
+  return {...article,...meta}
+}
 const initialized = new WeakSet()
 export async function database(db) {
   if (!initialized.has(db)) {
@@ -59,7 +64,7 @@ export async function published(db) {
   const signals = Object.create(null)
   const articles = results.map(({live,yes,no,...row}) => {
     signals[row.id] = {yes,no}
-    return {...JSON.parse(live),...row}
+    return unpack({draft:live,...row})
   })
   return {articles,signals}
 }
@@ -69,9 +74,19 @@ export async function mutate(db, data) {
   const a = action === 'save' ? data.article : data
   if (!a || typeof a !== 'object') throw new Problem(400,'Article required.')
   let sql, args
+  let previous
+  if (action !== 'save' || a.id != null) {
+    if (!Number.isSafeInteger(a.version) || typeof a.id !== 'string') throw new Problem(400,'ID and version required.')
+    // Read and write against the same version. A concurrent edit fails the UPDATE.
+    const row = await db.prepare('SELECT draft,live FROM answers WHERE id=? AND version=?').bind(a.id,a.version).first()
+    if (!row) throw new Problem(409,'The article changed. Refresh before retrying.')
+    previous = JSON.parse(row.draft)
+    if (!previous.sectionIds) Object.assign(previous,identifySections(previous.body,JSON.parse(row.live)))
+  }
   if (action === 'save') {
     const draft = Object.fromEntries(Object.entries(limits).map(([key,max]) =>
       [key,field(a[key] ?? '',max,key === 'title' || key === 'body')]))
+    Object.assign(draft,identifySections(draft.body,previous))
     if (a.id == null) {
       const id = crypto.randomUUID()
       const base = draft.title.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
@@ -81,18 +96,16 @@ export async function mutate(db, data) {
       sql = 'INSERT INTO answers(id,slug,draft,version,updated) VALUES(?,?,?,1,?) ON CONFLICT DO NOTHING'
       args = [id,slug,JSON.stringify(draft),Date.now()]
     } else {
-      // Older editors omit product. Preserve its value in the same version-checked write.
-      const next = a.product === undefined
-        ? "json_set(?, '$.product', COALESCE(json_extract(draft, '$.product'), ''))" : '?'
-      sql = 'UPDATE answers SET draft='+next+', updated=?, version=version+1 WHERE id=? AND version=?'
+      if (a.product === undefined) draft.product = previous.product ?? ''
+      sql = 'UPDATE answers SET draft=?, updated=?, version=version+1 WHERE id=? AND version=?'
       args = [JSON.stringify(draft),Date.now(),a.id,a.version]
     }
   } else if (action === 'publish' || action === 'unpublish') {
-    const next = action === 'publish' ? 'live=draft, liveVersion=version+1, published=?' : 'live=NULL, liveVersion=NULL, published=NULL'
-    sql = 'UPDATE answers SET '+next+', version=version+1 WHERE id=? AND version=?'
-    args = [...(action === 'publish' ? [Date.now()] : []),a.id,a.version]
+    const snapshot = JSON.stringify(previous)
+    const next = action === 'publish' ? 'live=?, liveVersion=version+1, published=?' : 'live=NULL, liveVersion=NULL, published=NULL'
+    sql = 'UPDATE answers SET draft=?, '+next+', version=version+1 WHERE id=? AND version=?'
+    args = [snapshot,...(action === 'publish' ? [snapshot,Date.now()] : []),a.id,a.version]
   } else throw new Problem(400,'Unknown action.')
-  if (sql.startsWith('UPDATE') && (!Number.isSafeInteger(a.version) || typeof a.id !== 'string')) throw new Problem(400,'ID and version required.')
   const row = await db.prepare(sql+' RETURNING '+columns).bind(...args).first()
   if (!row) throw new Problem(409,'The article changed or its URL is taken. Refresh before retrying.')
   return unpack(row)

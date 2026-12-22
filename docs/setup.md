@@ -2,6 +2,17 @@
 
 [Install with an agent](agent-install.md) · [Back to the overview](../README.md)
 
+## Try Cove Ferry locally
+
+From a checkout with Node.js 24 and npm, run `npm run demo`. The first run downloads dependencies. Leave port 8787 free and wait for **Cove Ferry is ready**. You can try all nine guides without a Cloudflare account.
+
+1. Open the [reader](http://127.0.0.1:8787/) in a private window. Search for **sailing** and open **How do I change my sailing?** The cutoff is 30 minutes.
+2. Open [Studio](http://127.0.0.1:8787/studio) in a second window. Paste the public demo key `cove-ferry-demo-only-never-use-live` and select **Sign in**.
+3. In **Articles**, open the same guide. Change 30 minutes to 45 and select **Save draft**. Reload the reader. It should still say 30.
+4. In Studio, choose **Review & publish**, check the new cutoff and select **Publish**. Reload the same reader link. It should now say 45.
+
+The demo binds to your computer’s loopback address and uses temporary local storage. Press Ctrl+C to stop. Each run starts fresh. Keep the demo private to your machine and use fictional data. For your own installation, generate fresh keys and start with an empty database.
+
 ## Your first answer
 
 1. [Deploy to your own Cloudflare account](https://deploy.workers.cloudflare.com/?url=https://github.com/fellowship-dev/fellowship-help). Use one Worker and a new D1 database per site. Choose a unique Worker and database name if you already have a site. Keep the DB binding. Set SITE_NAME, DESCRIPTION and LOCALE (en or es) in wrangler.jsonc.
@@ -74,13 +85,13 @@ Run the [browser workflow](../.github/workflows/check.yml) against an isolated l
 
 ## Brand your help center
 
-Sign in at `/studio` and open **Settings → Branding**. Set the name, welcome message and accent color. You can upload a logo and browser icon (PNG, JPEG or WebP, up to 5 MB each). The browser resizes them to PNG. A wide logo replaces the text name. A square mark appears beside it. The first logo suggests a color you can adjust. Add an HTTPS support link if you have one. The footer credit is optional. Review the sample and save to publish immediately.
+Sign in at `/studio` and open **Settings → Branding**. Set the name, welcome message and accent color. You can upload a logo and browser icon (PNG, JPEG or WebP, up to 5 MB each). The browser resizes them to PNG. A wide logo replaces the text name. A square mark appears beside it. Before your first settings save, uploading a logo can suggest an accent color. Use **Show lighthouse illustration** to control the artwork separately from your logo. Add an HTTPS support link if you have one. The footer credit is optional. Select **Preview** to return to the reader header. **Publish branding** applies the changes immediately.
 
 Published settings live in D1 and take precedence over SITE_NAME and DESCRIPTION. LOCALE still comes from the deployment. Changing the branding does not change article addresses. The agent key cannot change branding.
 
 ## Make an answer easy to follow
 
-Use a category for the task and a `##` heading for each decision. The reader builds section links automatically. Choose a section before copying the link to share that step. Section numbers follow heading order, so review shared links after rearranging sections.
+Use **Topic** for the task and a `##` heading for each decision. The reader builds section links automatically. Choose a section before copying the link to share that step. Moving a uniquely named heading keeps its link. A renamed or removed heading can retire the old link. Check links after renaming a heading or editing sections with identical titles.
 
 To show a short sequence, write this on its own line, with a space on each side of every pipe.
 

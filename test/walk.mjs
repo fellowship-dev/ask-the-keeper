@@ -1,3 +1,4 @@
+import {guides, seedFerry} from '../scripts/demo.mjs'
 import {capture as screenshot} from '../scripts/capture.mjs'
 // Run against an isolated Wrangler local database. The guides remain available for visual review.
 import assert from 'node:assert/strict'
@@ -10,38 +11,7 @@ const token = process.env.EDITOR_TOKEN
 assert(token, 'EDITOR_TOKEN is required')
 await mkdir('test-results', {recursive:true})
 
-const guides = [
-  ['change-sailing','Tickets & changes','How do I change my sailing?',
-    'You can move your ticket to another sailing up to **30 minutes before departure**.\n\n## Choose a new time\n- Open **My trips** and select your ticket.\n- Choose **Change sailing** and pick a time.\n- Review the price difference and confirm.\n\nYour new boarding pass replaces the original. If you saved it to your phone, download the new pass before you travel.', 'reschedule, rebook'],
-  ['refund','Tickets & changes','When will I get my refund?', 'Allow three to five business days for your bank to show the refund on your original card.'],
-  ['find-ticket','Tickets & changes','Where is my boarding pass?', 'Open **My trips** and choose **Show pass**. Save it to your phone if you expect to be offline.'],
-  ['bikes','On board','Can I bring a bicycle?', 'Choose **Add bicycle** when you book. Rack space is limited to six bikes per crossing.'],
-  ['pets','On board','Can my dog travel with me?', 'Dogs travel free on the open deck. Please keep your dog on a short leash.'],
-  ['accessible','On board','Is the ferry wheelchair accessible?', 'All ferries have a ramp. Ask the gate attendant for priority boarding.'],
-  ['arrival','At the pier','How early should I arrive?', 'Arrive at the gate 15 minutes before departure. Boarding closes five minutes before the ferry leaves.'],
-  ['parking','At the pier','Where can I park overnight?', 'Use the long-stay car park behind the market. Follow the blue signs to the pier.'],
-  ['weather','At the pier','What happens in bad weather?', 'If we cancel a crossing, we email you a choice of a free transfer or a full refund.']
-].map(([slug,category,title,body,keywords = '']) => ({slug,category,title,body,keywords}))
-
-async function api(data) {
-  const response = await fetch(new URL('/api/manage',base), {
-    headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Origin:base.origin},
-    method:data ? 'POST' : 'GET', body:JSON.stringify(data), redirect:'error'
-  })
-  assert(response.ok, 'Fixture request failed ('+response.status+')')
-  return response.json()
-}
-
-const {articles} = await api()
-for (const guide of guides.toReversed()) {
-  const existing = articles.find(item => item.slug === guide.slug)
-  if (existing) {
-    assert(Object.entries(guide).every(([key,value]) => existing[key] === value), 'Use a clean database')
-    if (existing.publishedVersion === existing.version) continue
-  }
-  const {id,version} = existing || (await api({action:'save',article:guide})).article
-  await api({action:'publish',id,version})
-}
+await seedFerry(base, token)
 
 const capture = (page,name)=>screenshot(page,'test-results/'+name+'.jpg')
 
@@ -166,20 +136,40 @@ async function studio(editor, visitor, device) {
   assert.equal(await visitor.locator('article').count(),0)
   await editor.locator('#options').click()
   await editor.locator('#appearance').click()
-  await editor.locator('#logo').setInputFiles('docs/desktop-home.jpg')
+  const logo = await editor.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 96
+    const pen = canvas.getContext('2d')
+    pen.fillStyle = '#155984'
+    pen.beginPath()
+    pen.arc(48,48,47,0,Math.PI*2)
+    pen.fill()
+    pen.fillStyle = 'white'
+    pen.fill(new Path2D('M20 60L46 16V60Z M52 60V32L76 60Z M17 66H79L65 78H31Z'))
+    return canvas.toDataURL().split(',')[1]
+  })
+  await editor.locator('#logo').setInputFiles({name:'ferry.png',mimeType:'image/png',buffer:Buffer.from(logo,'base64')})
   await editor.locator('#newlogo').waitFor()
   await editor.locator('#support').fill('https://example.org/support')
   await editor.locator('#attribution').uncheck()
+  await editor.locator('#coast').uncheck()
+  assert.equal(await editor.locator('#readerPreview .coast').count(),0)
+  await editor.locator('#coast').check()
+  await editor.locator('#seeBrand').click()
+  await editor.locator('#readerPreview .coast').waitFor()
+  assert.equal(await editor.locator('#readerPreview .logo').count(),1)
   await capture(editor,device+'-brand')
   await editor.locator('#applyBrand').click()
   await editor.locator('#branding').waitFor({state:'hidden'})
   await visitor.goto('/')
+  await visitor.locator('.coast').waitFor()
   await visitor.locator('img.logo').evaluate(img=>img.decode())
   assert.equal(await visitor.locator('footer a').count(),0)
   assert.equal(await visitor.locator('.contact').getAttribute('href'),'https://example.org/support')
   await editor.locator('#options').click()
   await editor.locator('#appearance').click()
   await editor.locator('#clearlogo').click()
+  await editor.locator('#accent').fill('#00685e')
   await editor.locator('#support').fill('')
   await editor.locator('#attribution').check()
   await editor.locator('#applyBrand').click()

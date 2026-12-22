@@ -23,8 +23,9 @@ const bundle = await build({
 const assets = {fetch:async()=>new Response(await read('public/index.html'))}
 async function shell(site) {
   const html = await (await page(assets,new URL('https://cove.invalid/'),site,catalog.articles)).text()
-  const styles = await Promise.all([read('public/reader.css'),brandCSS(site).text(),read('public/media.css')])
-  return html.replace(/<link rel="stylesheet"[^>]*>/g,'').replace(/<script[^>]*src="\/reader.js"><\/script>/,'')
+  const styles = await Promise.all([read('public/system.css'),read('public/reader.css'),brandCSS(site).text(),read('public/media.css')])
+  const icon = Buffer.from(await read('public/mark.svg')).toString('base64')
+  return html.replace('/mark.svg','data:image/svg+xml;base64,'+icon).replace(/<link rel="stylesheet"[^>]*>/g,'').replace(/<script[^>]*src="\/reader.js"><\/script>/,'')
     .replace('</head>',()=>'<base href="https://cove.invalid/"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:"><style>'+styles.join('\n')+'</style></head>')
     .replace('</body>',()=>'<script>/*fixture*/'+bundle.outputFiles[0].text+'</script></body>')
 }

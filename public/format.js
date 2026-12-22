@@ -4,13 +4,14 @@ export function escape(value) {
   return String(value).replace(/[&<>"']/g, c => escapes[c])
 }
 
-function inline(line) {
+function inline(line, textOnly = false) {
   const pattern = /\*\*([^*\n]+)\*\*|`([^`\n]+)`|(!?)\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|\/(?![\/\\])[^\s)\\]*)\)/gi
   let offset = 0, html = ''
   for (const match of line.matchAll(pattern)) {
     html += escape(line.slice(offset, match.index))
     const [, bold, code, media, label, href] = match
-    if (bold) html += '<strong>'+escape(bold)+'</strong>'
+    if (textOnly) html += escape(bold || code || label)
+    else if (bold) html += '<strong>'+escape(bold)+'</strong>'
     else if (code) html += '<code>'+escape(code)+'</code>'
     else if (media && /^\/media\/[\w.-]+\.(png|jpe?g|webp|avif|gif)$/i.test(href)) {
       html += '<img loading="lazy" src="'+escape(href)+'" alt="'+escape(label)+'">'
@@ -22,7 +23,12 @@ function inline(line) {
   return html + escape(line.slice(offset))
 }
 
-export function markup(body) {
+export function headingText(line) {
+  return line.startsWith('## ') ? line.slice(3) : null
+}
+
+export function markup(body, sectionIds, onHeading) {
+  let index = 0
   const blocks = []
   let group
   for (const raw of body.split(/\r?\n/)) {
@@ -37,18 +43,26 @@ export function markup(body) {
         continue
       }
     }
-    const tag = /^## /.test(line) ? 'h2' : /^[-*] /.test(line) ? 'ul' : 'p'
+    const tag = headingText(line) !== null ? 'h2' : /^[-*] /.test(line) ? 'ul' : 'p'
     if (group?.tag !== tag || tag === 'h2') {
-      group = {tag,lines:[]}
+      let attr = ''
+      if (tag === 'h2') {
+        const id = sectionIds?.[index]
+        index++
+        const anchor = 'section-'+(Number.isSafeInteger(id) && id > 0 ? id : index)
+        attr = ' id="'+anchor+'"'
+        onHeading?.(anchor,inline(headingText(line),true))
+      }
+      group = {tag,attr,lines:[]}
       blocks.push(group)
     }
     group.lines.push(tag === 'ul' ? '<li>'+inline(line.slice(2))+'</li>' : inline(tag === 'h2' ? line.slice(3) : line))
   }
-  return blocks.map(({tag,lines})=>'<'+tag+'>'+lines.join(tag==='p'?'<br>':'')+'</'+tag+'>').join('')
+  return blocks.map(({tag,attr='',lines})=>'<'+tag+attr+'>'+lines.join(tag==='p'?'<br>':'')+'</'+tag+'>').join('')
 }
 
-export function render(container, body) {
-  container.innerHTML = markup(body)
+export function render(container, body, sectionIds) {
+  container.innerHTML = markup(body, sectionIds)
 }
 
 export function productPath(name) {

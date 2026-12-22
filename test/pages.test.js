@@ -77,3 +77,24 @@ test('legacy topic links exclude unrelated products and unassigned topics keep t
   assert.match(unassigned,/a\/three/)
   assert.doesNotMatch(unassigned,/a\/(one|two|four)/)
 })
+
+test('a logo and the lighthouse can coexist without changing the document structure',async () => {
+  const brand = {...site,name:'{{content}} & Cove',logo:'/brand/logo.png',coast:true}
+  const html = await (await page(assets,new URL(origin),brand,articles)).text()
+  assert.match(html,/class="logo"/)
+  assert.match(html,/class="coast"/)
+  assert.match(html,/{{content}} &amp; Cove/)
+  const plain = await (await page(assets,new URL(origin),{...site,coast:false},articles)).text()
+  assert.doesNotMatch(plain,/class="coast"/)
+})
+
+test('all app surfaces import the system and use its palette and typefaces',async()=>{
+  for (const file of ['public/index.html','public/studio.html','src/worker.js']) {
+    const source = await readFile(file,'utf8')
+    assert.match(source,/href="\/system.css"/,file)
+  }
+  for (const name of ['reader','studio','media']) {
+    const css = await readFile('public/'+name+'.css','utf8')
+    assert.doesNotMatch(css,/#[a-f0-9]{3,8}(?=[; }])|\b(?:white(?!-)|black|Georgia|system-ui)\b|(?:rgb|hsl)a?\(/i,name)
+  }
+})
