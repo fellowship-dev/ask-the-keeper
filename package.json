@@ -1,6 +1,10 @@
 {
   "name": "fellowship-help",
   "private": true,
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.5.0",
+    "better-auth": "1.7.31"
+  },
   "devDependencies": {
     "esbuild": "^0.27.0",
     "wrangler": "4.176.2",

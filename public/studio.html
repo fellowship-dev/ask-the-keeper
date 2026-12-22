@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
 <title>Studio</title>
 <link rel="stylesheet" href="/studio.css">
 <script type="module" src="/studio.js"></script>
@@ -18,8 +19,10 @@
 </header>
 <p id="message" role="status" aria-live="polite"></p>
 <main>
+  <p id="connection" hidden></p>
   <form id="login">
     <h1 data-t="studio"></h1>
+    <button type="button" hidden id="google" class="primary" data-t="google"></button>
     <label for="key" data-t="key"></label>
     <input id="key" type="password" required autocomplete="current-password" spellcheck="false">
     <p class="hint" data-t="access"></p>

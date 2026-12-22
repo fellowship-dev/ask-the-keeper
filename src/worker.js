@@ -1,92 +1,129 @@
-import {branding, saveBranding, brandImage, brandCSS} from './branding.js'
-import {page, discovery} from './pages.js'
-import {suggest} from '../public/search.js'
-import {record} from './analytics.js'
-import {Problem, database, drafts, published, mutate} from './store.js'
-import {rpc} from './mcp.js'
+import {betterAuth} from 'better-auth/minimal'
+import {OAuthProvider} from '@cloudflare/workers-oauth-provider'
+import {escape} from '../public/format.js'
+import app from './app.js'
 
-function check(ok,status,message) {
-  if (!ok) throw new Problem(status,message)
-}
-async function payload(request) {
-  check(request.headers.get('content-type')?.split(';')[0]==='application/json',415,'JSON required.')
-  const reader = request.body?.getReader()
-  check(reader,400,'Missing body.')
-  let text = '', size = 0
-  const decoder = new TextDecoder()
-  while (true) {
-    const {value,done} = await reader.read()
-    if (done) break
-    size += value.length
-    check(size <= 200000,413,'Request too large.')
-    text += decoder.decode(value,{stream:true})
-  }
-  let data
-  try { data = JSON.parse(text+decoder.decode()) } catch {}
-  check(data && typeof data==='object' && !Array.isArray(data),400,'Invalid JSON.')
-  return data
-}
-async function route(req,env) {
-  const url = new URL(req.url)
-  const path = url.pathname
-  const read = req.method==='GET'
-  const publicOrigin = env.PUBLIC_ORIGIN ? new URL(env.PUBLIC_ORIGIN).origin : url.origin
-  const readerPath = path==='/' || path.startsWith('/a/') || path==='/sitemap.xml' || path==='/robots.txt'
-  const pageRead = read || req.method==='HEAD'
-  if (pageRead && (readerPath || path==='/studio') &&
-      url.hostname===env.LEGACY_HOST && publicOrigin!==url.origin) {
-    return Response.redirect(publicOrigin + path + url.search, 301)
-  }
-  if (read && (path==='/brand/logo.png' || path==='/brand/favicon.png')) return brandImage(await database(env.DB),path)
-  if (read && path==='/brand.css') return brandCSS(await branding(await database(env.DB),env))
-  if (pageRead && path==='/studio') return env.ASSETS.fetch(new Request(new URL('/studio.html',url)))
-  if (pageRead && readerPath) {
-    const articles = path==='/robots.txt' ? [] : (await published(await database(env.DB))).articles
-    if (path==='/sitemap.xml' || path==='/robots.txt') return discovery(path,publicOrigin,articles)
-    const site = await branding(env.DB,env)
-    return page(env.ASSETS,new URL(path,publicOrigin),site,articles)
-  }
-  if (read && path==='/api/public') {
-    const db = await database(env.DB)
-    return Response.json({site:await branding(db,env),...await published(db)})
-  }
-  const agent = path==='/mcp'
-  check(agent || path==='/api/suggest' || path==='/api/manage' || path==='/api/events',404,'Page unavailable.')
-  check(req.method==='POST' || (read && path==='/api/manage'),405,'Method not allowed.')
-  const origin = req.headers.get('origin')
-  check(!origin || origin===url.origin,403,'Unexpected origin.')
-  if (path==='/api/events') return Response.json(await record(await database(env.DB),await payload(req)))
-  if (path==='/api/suggest') {
-    const {query,product} = await payload(req)
-    check(typeof query==='string' && query.trim() && query.length<=160,400,'Enter a question of 1–160 characters.')
-    check(product===undefined || (typeof product==='string' && product.length<=64),400,'Invalid product.')
-    const matches = suggest(await published(await database(env.DB)),query,product)
-    return Response.json({articles:matches.map(({title,slug})=>({title,url:publicOrigin+'/a/'+slug}))})
-  }
-  const key = agent ? env.AGENT_TOKEN : env.EDITOR_TOKEN
-  check(key?.trim().length>=32 && env.AGENT_TOKEN!==env.EDITOR_TOKEN &&
-    req.headers.get('authorization')==='Bearer '+key,401,'Check your access key.')
-  const db = await database(env.DB)
-  if (read) return Response.json({site:await branding(db,env),articles:await drafts(db)})
-  const data = await payload(req)
-  if (agent) return rpc(db,data,publicOrigin)
-  if (data.action==='branding') return Response.json({site:await saveBranding(db,env,data.site)})
-  return Response.json({article:await mutate(db,data)})
+function google(env) {
+  return betterAuth({
+    baseURL:env.PUBLIC_ORIGIN, secret:env.BETTER_AUTH_SECRET,
+    account:{storeAccountCookie:false, accountLinking:{enabled:false}},
+    session:{expiresIn:28800,cookieCache:{enabled:true,strategy:'jwe',maxAge:28800,refreshCache:false}},
+    socialProviders:{google:{
+      clientId:env.GOOGLE_CLIENT_ID, clientSecret:env.GOOGLE_CLIENT_SECRET,
+      accessType:'online', prompt:'select_account'
+    }},
+    logger:{disabled:true}
+  })
 }
 
-export default {
-  async fetch(req,env) {
-    let res
-    try { res = await route(req,env) }
-    catch (e) {
-      res = e instanceof Problem ? Response.json({error:e.message},{status:e.status}) :
-        Response.json({error:'Service temporarily unavailable.'},{status:500})
-    }
-    const out = new Response(req.method==='HEAD' ? null : res.body,res)
-    out.headers.set('Cache-Control','no-store')
-    out.headers.set('X-Content-Type-Options','nosniff')
-    if (/^\/(studio|api|mcp)\b/.test(new URL(req.url).pathname)) out.headers.set('X-Robots-Tag','noindex')
-    if (res.status===405) out.headers.set('Allow','POST')
-    return out
-  }
+function allowed(env,email) {
+  return !!email && env.EDITOR_EMAILS.toLowerCase().split(',').map(s=>s.trim()).includes(email)
 }
+
+async function identity(req,env) {
+  const session = await google(env).api.getSession({headers:req.headers})
+  return session?.user.emailVerified === true ? session.user.email.toLowerCase() : null
+}
+
+function error(status) {
+  return Response.json({error:'Access unavailable. Restart sign-in.'},{status,headers:{'Cache-Control':'no-store'}})
+}
+
+async function login(req,env,path) {
+  const auth = google(env)
+  if (path==='/api/auth/callback/google' && req.method==='GET') return auth.handler(req)
+  if (req.method!=='POST' || req.headers.get('origin')!==env.PUBLIC_ORIGIN) return error(403)
+  if (path==='/api/auth/sign-out') return auth.handler(req)
+  if (path!=='/api/auth/sign-in/social') return error(404)
+  const {connect} = await req.json()
+  if (connect && (typeof connect!=='string' || !connect.startsWith('?') || connect.length>4096)) return error(400)
+  const callbackURL = connect ? '/authorize'+connect : '/studio'
+  return auth.handler(new Request(req.url,{method:'POST',headers:req.headers,
+    body:JSON.stringify({provider:'google',callbackURL,errorCallbackURL:'/studio?error=google',disableRedirect:true})}))
+}
+
+async function consent(req,env,email) {
+  const oauth = env.OAUTH_PROVIDER
+  if (req.method==='GET') {
+    const request = await oauth.parseAuthRequest(req)
+    if (!email) return Response.redirect(env.PUBLIC_ORIGIN+'/studio?connect='+encodeURIComponent(new URL(req.url).search),302)
+    if (!allowed(env,email)) return Response.redirect(env.PUBLIC_ORIGIN+'/studio?error=denied',302)
+    const d = await oauth.describeConsent(request)
+    const {headers,handle} = await oauth.beginConsent(request)
+    headers.set('Content-Type','text/html; charset=utf-8')
+    headers.set('Referrer-Policy','no-referrer')
+    return new Response(`<!doctype html><html lang="en"><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      <title>Connect MCP</title><link rel="stylesheet" href="/studio.css">
+      <form id="login" method="post" action="/authorize">
+      <h1>Connect <bdi>${escape(d.clientName)}</bdi>?</h1>
+      <p>Signed in as ${escape(email)}. This app can search, read analytics, read and save drafts for up to 30 days. It cannot publish.</p>
+      <p>Scope <strong>mcp</strong>. The app name is unverified. Only continue if you started this connection.</p>
+      <p>Return to <strong>${escape(d.redirectHost)}</strong><br><small>${escape(d.redirectUri)}</small></p>
+      ${d.redirectIsLoopback?'<p>Any local app could be listening on this port.</p>':''}
+      <input type="hidden" name="handle" value="${escape(handle)}">
+      <button name="decision" value="deny">Cancel</button>
+      <button name="decision" value="approve">Allow access</button></form></html>`,{headers})
+  }
+  if (req.method!=='POST' || !allowed(env,email) || req.headers.get('origin')!==env.PUBLIC_ORIGIN) return error(403)
+  const form = await req.clone().formData()
+  const handle = form.get('handle')
+  if (form.get('decision')!=='approve') {
+    const {headers} = await oauth.denyConsent(req,handle)
+    return new Response(null,{status:302,headers})
+  }
+  const {request,headers} = await oauth.approveConsent(req,handle,{scope:['mcp']})
+  const {redirectTo} = await oauth.completeAuthorization({
+    request,userId:email,metadata:{},scope:request.scope,props:{email,until:Date.now()+30*86400000}
+  })
+  headers.set('Location',redirectTo)
+  return new Response(null,{status:302,headers})
+}
+
+function provider(origin,identify) {
+  return new OAuthProvider({
+    apiRoute:'/mcp', authorizeEndpoint:'/authorize', tokenEndpoint:'/oauth/token',
+    clientRegistrationEndpoint:'/oauth/register', clientIdMetadataDocumentEnabled:false,
+    scopesSupported:['mcp'],requiredScopes:['mcp'],allowTokenExchangeGrant:false,
+    resourceMetadata:{resource:origin+'/mcp',authorization_servers:[origin]},
+    accessTokenTTL:3600, refreshTokenTTL:2592000,
+    apiHandler:{fetch(req,env,ctx) {
+      if (!allowed(env,ctx.props?.email) || !(ctx.props.until>Date.now())) return error(403)
+      return app.fetch(req,env,'agent')
+    }},
+    defaultHandler:{async fetch(req,env) {
+      if (new URL(req.url).pathname!=='/authorize') return error(404)
+      return consent(req,env,await identify(req,env))
+    }}
+  })
+}
+
+export function worker(identify) {
+  return {async fetch(req,env,ctx) {
+    const {origin,pathname:path} = new URL(req.url)
+    const enabled = !!(origin===env.PUBLIC_ORIGIN && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET &&
+      env.BETTER_AUTH_SECRET?.length>=32 && env.EDITOR_EMAILS && env.OAUTH_KV)
+    try {
+      if (path==='/api/access') {
+        const email = enabled && await identify(req,env)
+        return Response.json({google:enabled,editor:!!email && allowed(env,email),denied:!!email && !allowed(env,email)},
+          {headers:{'Cache-Control':'no-store'}})
+      }
+      if (!enabled) return app.fetch(req,env)
+      if (path.startsWith('/api/auth/')) return await login(req,env,path)
+      const authorization = req.headers.get('authorization')
+      if (path==='/api/manage' && !authorization) {
+        if (req.method!=='GET' && req.headers.get('origin')!==origin) return error(403)
+        if (!allowed(env,await identify(req,env))) return error(401)
+        return app.fetch(req,env,'editor')
+      }
+      if (path==='/mcp' && env.AGENT_TOKEN && authorization==='Bearer '+env.AGENT_TOKEN) return app.fetch(req,env)
+      if (path==='/mcp' || path==='/authorize' || path.startsWith('/oauth/') || path.startsWith('/.well-known/')) {
+        return await provider(origin,identify).fetch(req,env,ctx)
+      }
+      return app.fetch(req,env)
+    } catch { return error(400) }
+  }}
+}
+
+export default worker(identity)

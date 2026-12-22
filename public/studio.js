@@ -2,6 +2,8 @@ import { render } from './format.js'
 
 const $ = id => document.getElementById(id)
 const copy = {
+  google:['Continue with Google','Continuar con Google'],
+  restricted:['Use an invited Google account.','Usa una cuenta de Google invitada.'],
   appearance:['Branding','Identidad visual'],cancel:['Cancel','Cancelar'],
   studioTab:['Help center','Centro de ayuda'],brandName:['Company name','Nombre de la empresa'],
   description:['Welcome message','Mensaje de bienvenida'],logo:['Logo','Logotipo'],
@@ -64,10 +66,10 @@ function notice(text = '', error = false) {
 }
 async function request(path, body) {
   const headers = {}
-  if (path === '/api/manage') headers.Authorization = 'Bearer ' + token
+  if (token && path === '/api/manage') headers.Authorization = 'Bearer ' + token
   if (body) headers['Content-Type'] = 'application/json'
   const response = await fetch(path, {
-    method:body ? 'POST' : 'GET', headers, credentials:'omit', cache:'no-store',
+    method:body ? 'POST' : 'GET', headers, credentials:token?'omit':'same-origin', cache:'no-store',
     redirect:'error', signal:AbortSignal.timeout(15000), body:JSON.stringify(body)
   })
   const data = await response.json()
@@ -142,7 +144,7 @@ async function verify(article) {
   try {
     const [data, page] = await Promise.all([
       request('/api/public'),
-      fetch($('live').href, {credentials:'omit', cache:'no-store', redirect:'error', signal:AbortSignal.timeout(15000)})
+      fetch($('live').href, {credentials:token?'omit':'same-origin', cache:'no-store', redirect:'error', signal:AbortSignal.timeout(15000)})
     ])
     ok = page.ok && page.headers.get('content-type')?.includes('text/html') &&
       data.articles.some(a => a.id === article.id && a.slug === article.slug &&
@@ -179,6 +181,8 @@ async function load() {
   localize(data.site)
   articles = data.articles
   $('key').value = ''
+  $('connection').hidden = !!token
+  $('connection').textContent = 'MCP · '+location.origin+'/mcp'
   $('login').hidden = true
   $('appearance').hidden = $('workspace').hidden = $('out').hidden = false
   openArticle(articles.find(a => a.id === current?.id) || articles[0] || null)
@@ -190,8 +194,27 @@ $('login').onsubmit = event => {
     try { await load() } catch (error) { token = ''; throw error }
   })
 }
-$('out').onclick = () => {
+let googleEnabled = false
+const params = new URLSearchParams(location.search)
+$('google').onclick = () => run(async () => {
+  const {url} = await request('/api/auth/sign-in/social',{connect:params.get('connect')})
+  location.assign(url)
+})
+request('/api/access').then(access => {
+  if (!access.google || token) return
+  googleEnabled = true
+  $('google').hidden = false
+  if (access.denied || params.has('error')) notice(t('restricted'),true)
+  if (access.editor) run(load)
+}).catch(() => {})
+
+$('out').onclick = async () => {
   if (!canLeave()) return
+  if (googleEnabled && !token) {
+    try { await request('/api/auth/sign-out',{}) } catch { notice(t('offline'),true); return }
+    location.replace('/studio')
+    return
+  }
   token = ''
   articles = []
   $('appearance').hidden = $('workspace').hidden = $('out').hidden = true
