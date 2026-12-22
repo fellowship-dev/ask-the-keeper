@@ -2,6 +2,25 @@ import { render } from './format.js'
 
 const $ = id => document.getElementById(id)
 const copy = {
+  welcome:['Sign in with your invited account.','Ingresa con la cuenta que recibió la invitación.'],
+  backTeam:['Back to team','Volver al equipo'],shareTitle:['Invitation ready','Invitación lista'],
+  team:['Team','Equipo'],options:['Settings','Ajustes'],close:['Close','Cerrar'],
+  agent:['Connect an agent','Conectar un agente'],
+  agentHelp:['Paste the address into your agent’s MCP settings. Sign in with Google and approve the connection.','Pega la dirección en los ajustes MCP de tu agente. Ingresa con Google y autoriza la conexión.'],
+  agentRights:['Agents can search, read reports and edit drafts. Only people can publish.','El agente podrá buscar, ver informes y editar borradores. Solo las personas pueden publicar.'],
+  copyAgent:['Copy MCP address','Copiar dirección MCP'],
+  invite:['Create invitation','Crear invitación'],workEmail:['Google account email','Correo de Google'],
+  rights:['Editors can publish articles and change branding.','Los editores pueden publicar artículos y cambiar la marca.'],
+  invited:['Join the help center as an editor. Use the invited Google account.','Únete al centro de ayuda como editor. Usa la cuenta de Google invitada.'],
+  joining:['Accept the editor invitation as','Acepta la invitación para editar con'],
+  join:['Accept invitation','Aceptar invitación'],switch:['Use another account','Usar otra cuenta'],
+  unavailable:['Check the invited account or ask for a new invitation.','Revisa la cuenta invitada o pide una nueva invitación.'],
+  editor:['Editor','Editor'],expired:['Expired','Vencida'],expires:['Pending · expires','Pendiente · vence el'],
+  remove:['Remove access','Quitar acceso'],revoke:['Cancel invitation','Cancelar invitación'],
+  emailDraft:['Open email draft','Redactar correo'],
+  ready:['Share the link with the invited person. No email has been sent.','Comparte el enlace con la persona invitada. Aún no se envió ningún correo.'],
+  accessUpdated:['Access updated.','Acceso actualizado.'],
+  conflict:['Check existing invitations and editors. Reopen Team to refresh.','Revisa las invitaciones y los editores. Vuelve a abrir Equipo para actualizar.'],
   google:['Continue with Google','Continuar con Google'],
   restricted:['Use an invited Google account.','Usa una cuenta de Google invitada.'],
   appearance:['Branding','Identidad visual'],cancel:['Cancel','Cancelar'],
@@ -15,7 +34,6 @@ const copy = {
   badImage:['Select a PNG, JPEG or WebP up to 5 MB.','Selecciona un PNG, JPEG o WebP de hasta 5 MB.'],
   studio:['Article studio','Editor de artículos'],site:['Help center ↗','Centro de ayuda ↗'],
   logout:['Sign out','Salir'],key:['Editor token','Clave de edición'],
-  access:['Use the editor token from your site administrator.','Usa la clave que te entregó quien administra el sitio.'],
   enter:['Sign in','Entrar'],library:['Articles','Artículos'],new:['+ New article','+ Nuevo artículo'],
   filter:['Find an article','Buscar un artículo'],empty:['No matching articles','Sin coincidencias'],
   draft:['Draft','Borrador'],published:['Published','Publicado'],revision:['Draft · previous version live','Borrador · versión anterior publicada'],
@@ -39,6 +57,7 @@ const copy = {
   verified:['Public article verified','Artículo público verificado'],
   failed:['Could not verify the public version. Reload to check again.','No pudimos verificar la versión pública. Recarga para volver a comprobar.'],
   offline:['Could not connect. Try again.','No pudimos conectar. Intenta de nuevo.'],
+  expiredSession:['Keep your changes here. Sign in again in another tab.','Conserva tus cambios aquí. Ingresa de nuevo en otra pestaña.'],
   denied:['Check your editor token.','Revisa tu clave de edición.'],
   stale:['Another edit was saved. Copy your changes before reloading.','Alguien guardó otros cambios. Copia tus cambios antes de recargar.'],
   missing:['Enter a question, answer and category.','Escribe una pregunta, una respuesta y una categoría.']
@@ -52,6 +71,11 @@ function localize(site) {
   language = site.locale?.startsWith('es') ? 1 : 0
   document.documentElement.lang = language ? 'es' : 'en'
   document.title = t('studio')
+  $('mark').hidden = !site.logo
+  if (site.logo) $('mark').src = site.logo
+  document.querySelector('.brand svg').toggleAttribute('hidden',!!site.logo)
+  $('name').hidden = !!(site.logo && site.wordmark)
+  $('mark').alt = $('name').hidden ? site.name : ''
   $('name').textContent = site.name || t('studio')
   document.querySelectorAll('[data-t]').forEach(el => el.textContent = t(el.dataset.t))
   $('filter').placeholder = t('filter')
@@ -73,14 +97,10 @@ async function request(path, body) {
     redirect:'error', signal:AbortSignal.timeout(15000), body:JSON.stringify(body)
   })
   const data = await response.json()
-  if (!response.ok) throw new Error(response.status === 409 ? t('stale') :
-    [401,403].includes(response.status) ? t('denied') : data.error || t('offline'))
+  if (!response.ok) throw Object.assign(new Error(response.status === 409 ? t('stale') :
+    [401,403].includes(response.status) ? t(token?'denied':'expiredSession') : data.error || t('offline')),{status:response.status})
   return data
 }
-request('/api/public').then(({site}) => {
-  if (!token) localize(site)
-}).catch(() => {}) // Browser language remains available while offline.
-
 async function run(task) {
   if (busy) return
   busy = true
@@ -180,42 +200,188 @@ async function load() {
   brand = data.site
   localize(data.site)
   articles = data.articles
-  $('key').value = ''
-  $('connection').hidden = !!token
-  $('connection').textContent = 'MCP · '+location.origin+'/mcp'
+  if ($('key')) $('key').value = ''
+  $('team').hidden = !access.owner
+  $('account').hidden = false
+  $('agent').hidden = !access.google
+  $('accountName').textContent = access.email || ''
   $('login').hidden = true
   $('appearance').hidden = $('workspace').hidden = $('out').hidden = false
   openArticle(articles.find(a => a.id === current?.id) || articles[0] || null)
 }
 $('login').onsubmit = event => {
   event.preventDefault()
+  if (!$('key')) return
   run(async () => {
     token = $('key').value.trim()
     try { await load() } catch (error) { token = ''; throw error }
   })
 }
-let googleEnabled = false
+let access = {}
 const params = new URLSearchParams(location.search)
+const invite = params.get('invite')
 $('google').onclick = () => run(async () => {
-  const {url} = await request('/api/auth/sign-in/social',{connect:params.get('connect')})
+  const {url} = await request('/api/auth/sign-in/social',{connect:params.get('connect'),invite})
   location.assign(url)
 })
-request('/api/access').then(access => {
-  if (!access.google || token) return
-  googleEnabled = true
-  $('google').hidden = false
-  document.querySelector('#login [data-t=enter]').classList.remove('primary')
-  if (access.denied || params.has('error')) notice(t('restricted'),true)
-  if (access.editor) run(load)
-}).catch(() => {})
+$('join').onclick = () => run(async () => {
+  try {
+    await request('/api/team',{action:'accept',id:invite})
+    location.replace('/studio')
+  } catch {
+    $('welcome').textContent = t('unavailable')
+    $('join').hidden = true
+    $('google').textContent = t('switch')
+  }
+})
+async function start() {
+  const state = await request('/api/access'+(invite?'?invite='+encodeURIComponent(invite):''))
+  access = state
+  localize(state.site)
+  if (state.editor && !invite) return run(load)
+  if (!state.google) {
+    $('welcome').hidden = true
+    const label = element('label',t('key'))
+    label.htmlFor = 'key'
+    const key = document.createElement('input')
+    Object.assign(key,{id:'key',type:'password',required:true,autocomplete:'current-password'})
+    const enter = element('button',t('enter'))
+    enter.dataset.t = 'enter'
+    enter.className = 'primary'
+    $('login').append(label,key,enter)
+  } else {
+    $('google').hidden = false
+    if (invite) {
+      $('welcome').textContent = state.email ? t('joining')+' '+state.email : t('invited')
+      if (state.email) {
+        $('join').hidden = !state.pending
+        if (!state.pending) $('welcome').textContent = state.email+' · '+t('unavailable')
+        $('google').classList.toggle('primary',!state.pending)
+        $('google').textContent = t('switch')
+      }
+    } else if (state.denied || params.has('error')) {
+      $('welcome').textContent = t('restricted')
+    }
+  }
+  $('login').hidden = false
+  notice()
+}
+notice(t('wait'))
+start().catch(()=>notice(t('offline'),true))
 
+function menu(open) {
+  $('settings').hidden = !open
+  $('options').setAttribute('aria-expanded',String(open))
+}
+$('options').onclick = ()=>menu($('settings').hidden)
+document.addEventListener('click',e=>{ if (e.target!==$('options')) menu(false) })
+document.addEventListener('keydown',e=>{
+  if (e.key==='Escape' && !$('settings').hidden) { menu(false); $('options').focus() }
+})
+$('account').onfocusout = e=>{ if (e.relatedTarget && !$('account').contains(e.relatedTarget)) menu(false) }
+for (const el of document.querySelectorAll('[data-close]')) el.onclick = ()=>el.closest('dialog').close()
+$('agent').onclick = ()=>{
+  $('manual').hidden = true
+  $('copyAgent').textContent = t('copyAgent')
+  $('agents').showModal()
+}
+async function copyValue(value,button,input) {
+  try {
+    await navigator.clipboard.writeText(value)
+    if (!button) return notice(t('copied'))
+    button.textContent = t('copied')
+  } catch {
+    if (!input) { $('check').textContent = value; return }
+    input.hidden = false
+    input.value = value
+    input.select()
+  }
+}
+$('copyAgent').onclick = ()=>copyValue(location.origin+'/mcp',$('copyAgent'),$('manual'))
+$('team').onclick = ()=>{
+  $('members').replaceChildren()
+  $('inviteForm').hidden = false
+  $('backTeam').hidden = true
+  $('peopleTitle').textContent = t('team')
+  $('people').showModal()
+  refreshTeam()
+}
+$('inviteForm').onsubmit = event=>{
+  event.preventDefault()
+  refreshTeam({action:'invite',email:$('address').value.trim().toLowerCase()})
+}
+function element(tag,text) {
+  const el = document.createElement(tag)
+  el.textContent = text
+  return el
+}
+$('backTeam').onclick = ()=>refreshTeam()
+function memberRow(person,sharing) {
+  const active = !!person.accepted
+  const expired = !active && person.expires<=Date.now()
+  const row = element('section','')
+  const title = element('strong',person.email)
+  const label = active ? t('editor') : expired ? t('expired') :
+    t('expires')+' '+new Date(person.expires).toLocaleDateString(document.documentElement.lang,{day:'numeric',month:'short'})
+  row.append(title,element('small',label))
+  const actions = element('div','')
+  if (!active && !expired) {
+    const link = location.origin+'/studio?invite='+person.id
+    const copy = element('button',t('copy'))
+    if (sharing) copy.className = 'primary'
+    const input = element('input','')
+    input.hidden = input.readOnly = true
+    input.setAttribute('aria-label',t('copy'))
+    copy.onclick = ()=>copyValue(link,copy,input)
+    const mail = element('a',t('emailDraft'))
+    mail.href = 'mailto:'+encodeURIComponent(person.email)+'?subject='+encodeURIComponent(t('invited'))+
+      '&body='+encodeURIComponent(t('invited')+'\n\n'+link)
+    actions.append(copy,mail,input)
+  }
+  const remove = element('button',active?t('remove'):t('revoke'))
+  remove.className = 'remove'
+  remove.onclick = ()=>{
+    if (confirm(remove.textContent+' · '+person.email+'?')) refreshTeam({action:'remove',id:person.id,active})
+  }
+  if (!sharing) actions.append(remove)
+  row.append(actions)
+  return row
+}
+async function refreshTeam(data) {
+  if ($('people').getAttribute('aria-busy')==='true') return
+  $('people').setAttribute('aria-busy','true')
+  $('feedback').textContent = t('wait')
+  $('inviteForm').inert = $('members').inert = true
+  try {
+    const {members} = await request('/api/team',data)
+    const sharing = data?.action==='invite'
+    const visible = sharing ? members.filter(m=>m.email===data.email) : members
+    $('members').replaceChildren(...visible.map(m=>memberRow(m,sharing)))
+    $('peopleTitle').textContent = t(sharing?'shareTitle':'team')
+    $('inviteForm').hidden = sharing
+    $('backTeam').hidden = !sharing
+    if (sharing) $('address').value = ''
+    $('feedback').textContent = data?.action==='invite'?t('ready'):data?t('accessUpdated'):''
+  } catch (err) {
+    $('feedback').textContent = err.status===409?t('conflict'):t('offline')
+  } finally {
+    $('people').setAttribute('aria-busy','false')
+    $('inviteForm').inert = $('members').inert = false
+    if ($('people').open) {
+      $('people').scrollTop = 0
+      if ($('inviteForm').hidden) $('members').querySelector('button')?.focus()
+      else $('address').focus()
+    }
+  }
+}
 $('out').onclick = async () => {
   if (!canLeave()) return
-  if (googleEnabled && !token) {
+  if (access.google && !token) {
     try { await request('/api/auth/sign-out',{}) } catch { notice(t('offline'),true); return }
     location.replace('/studio')
     return
   }
+  $('account').hidden = true
   token = ''
   articles = []
   $('appearance').hidden = $('workspace').hidden = $('out').hidden = true
@@ -287,8 +453,7 @@ $('publish').onclick = () => { $('review').close(); transition('publish') }
 $('withdraw').onclick = () => { if (confirm(t('withdraw'))) transition('unpublish') }
 $('copy').onclick = async () => {
   const url = $('live').href
-  try { await navigator.clipboard.writeText(url); notice(t('copied')) }
-  catch { $('check').textContent = url }
+  await copyValue(url)
 }
 
 for (const button of document.querySelectorAll('[data-format]')) {

@@ -12,21 +12,28 @@
 </head>
 <body>
 <header>
-  <div class="brand"><svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true"><path fill="#ec7048" d="m21 3 12 8H9z"/><path d="m14 32 3-16h8l3 16m-12-8h10m-13-9h16M3 34q4-4 9 0t9 0 9 0 8 0" fill="none" stroke="currentColor" stroke-width="2.8"/><path fill="#ec7048" d="M19 10h4v5h-4z"/></svg><strong id="name"></strong></div>
+  <div class="brand"><svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true"><path fill="#ec7048" d="m21 3 12 8H9z"/><path d="m14 32 3-16h8l3 16m-12-8h10m-13-9h16M3 34q4-4 9 0t9 0 9 0 8 0" fill="none" stroke="currentColor" stroke-width="2.8"/><path fill="#ec7048" d="M19 10h4v5h-4z"/></svg><img id="mark" hidden alt=""><strong id="name"></strong></div>
   <a href="/" target="_blank" rel="noopener" data-t="site"></a>
-  <button id="appearance" hidden data-t="appearance"></button>
-  <button id="out" hidden data-t="logout"></button>
+  <button id="team" hidden data-t="team"></button>
+  <div class="account" hidden id="account">
+    <button id="options" aria-expanded="false" aria-controls="settings" data-t="options"></button>
+    <div id="settings" hidden>
+      <small id="accountName"></small>
+      <button id="agent" hidden data-t="agent"></button>
+      <button id="appearance" hidden data-t="appearance"></button>
+      <button id="out" hidden data-t="logout"></button>
+    </div>
+  </div>
 </header>
 <p id="message" role="status" aria-live="polite"></p>
 <main>
-  <p id="connection" hidden></p>
-  <form id="login">
+
+  <form id="login" hidden>
     <h1 data-t="studio"></h1>
+    <p class="intro" id="welcome" data-t="welcome"></p>
+    <button type="button" hidden id="join" class="primary" data-t="join"></button>
     <button type="button" hidden id="google" class="primary" data-t="google"></button>
-    <label for="key" data-t="key"></label>
-    <input id="key" type="password" required autocomplete="current-password" spellcheck="false">
-    <p class="hint" data-t="access"></p>
-    <button class="primary" data-t="enter"></button>
+
   </form>
   <div id="workspace" hidden>
     <details id="library" open>
@@ -140,5 +147,26 @@
   </form>
 </dialog>
 <noscript>JavaScript is required. Se necesita JavaScript.</noscript>
+<dialog class="panel" id="people" aria-labelledby="peopleTitle">
+  <div class="row"><h1 id="peopleTitle" data-t="team"></h1><button data-close data-t="close"></button></div>
+  <form id="inviteForm">
+    <label for="address" data-t="workEmail"></label>
+    <div class="inviteFields">
+      <input type="email" required id="address" maxlength="254" autocomplete="off" placeholder="ana@example.com">
+      <button class="primary" data-t="invite"></button>
+    </div>
+    <p class="hint" data-t="rights"></p>
+  </form>
+  <p role="status" id="feedback"></p>
+  <div id="members"></div>
+  <button id="backTeam" hidden data-t="backTeam"></button>
+</dialog>
+<dialog class="panel" id="agents" aria-labelledby="agentsTitle">
+  <div class="row"><h1 id="agentsTitle" data-t="agent"></h1><button data-close data-t="close"></button></div>
+  <p data-t="agentHelp"></p>
+  <button type="button" class="primary" id="copyAgent" data-t="copyAgent"></button>
+  <input id="manual" readonly hidden aria-label="MCP">
+  <p class="hint" data-t="agentRights"></p>
+</dialog>
 </body>
 </html>

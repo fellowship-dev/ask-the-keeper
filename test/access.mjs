@@ -44,7 +44,16 @@ try {
   assert.equal(retry.searchParams.get('error'),'denied')
   const page = await ctx.newPage()
   page.setDefaultTimeout(6000)
-  await page.setExtraHTTPHeaders(user)
+  const team = (headers,data)=>api.post('/api/team',{headers:{...headers,origin:base},data})
+  const invite = async ()=>{
+    const r = await team(user,{action:'invite',email:guest['x-test-user']})
+    assert.equal(r.status(),200)
+    const id = (await r.json()).members[0].id
+    assert.equal((await team(guest,{action:'accept',id})).status(),200)
+    return id
+  }
+  const membership = await invite()
+  await page.setExtraHTTPHeaders(guest)
   for (const action of ['Cancel','Allow access']) {
     await page.goto(url)
     const returned = page.waitForResponse(r=>r.url()===base+'/authorize' && r.request().method()==='POST')
@@ -65,5 +74,14 @@ try {
     const result = await api.post('/mcp',{headers,data:{jsonrpc:'2.0',id:1,method:'tools/list'}})
     assert.equal(result.status(),200)
     assert.deepEqual((await result.json()).result.tools.map(t=>t.name),['search','usefulness_report','list_drafts','save_draft'])
+    const check = ()=>api.post('/mcp',{headers,data:{jsonrpc:'2.0',id:2,method:'tools/list'}})
+    async function remove(id) {
+      assert.equal((await team(user,{action:'remove',id,active:true})).status(),200)
+      assert.equal((await check()).status(),403)
+    }
+    await remove(membership)
+    const newMembership = await invite()
+    assert.equal((await check()).status(),403)
+    await remove(newMembership)
   }
 } finally { callback.close(); await browser.close() }

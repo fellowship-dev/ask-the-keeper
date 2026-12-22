@@ -25,6 +25,7 @@ jobs:
           ./node_modules/.bin/wrangler dev test/access-worker.js --local --local-protocol https --port 8791 --log-level error &
           curl -kfsS --retry 20 --retry-connrefused --retry-delay 1 https://127.0.0.1:8791/api/access
           node test/access.mjs
+          node test/team.mjs
       - uses: actions/checkout@v4
         with:
           repository: fellowship-dev/flowchad

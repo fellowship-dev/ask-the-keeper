@@ -93,5 +93,40 @@ article pre {white-space:pre-wrap}
 #branding input[type=file] {font-size:.85rem}
 #branding [id^=clear] {border:none;color:#943515}
 #brandError {color:#943515}
-#google {margin:0 0 1.5rem}
-#login, #connection {overflow-wrap:anywhere}
+#login {overflow-wrap:anywhere}
+.account {position:relative}
+#settings {position:absolute;right:0;top:calc(100% + .5rem);z-index:5;width:min(280px,88vw);padding:.5rem;background:white;border:1px solid var(--rule);border-radius:14px;box-shadow:0 10px 30px #1636381a}
+#settings button {border:none;width:100%;text-align:left}
+#settings small:not(:empty) {display:block;padding:.5rem .85rem .8rem;border-bottom:1px solid var(--rule);margin:0;overflow-wrap:anywhere}
+#options::after {content:"⌄";margin-left:.5rem}
+#options[aria-expanded=true] {background:var(--accent);color:white;border-color:transparent}
+.intro {color:#48635f;margin-top:.65rem}
+.panel {width:min(94%,540px);padding:0 clamp(1rem,4vw,2rem) 1.5rem;overflow-wrap:anywhere}
+.panel h1 {font-size:1.65rem}
+.panel [data-close] {margin-left:auto;border:none}
+.panel .row {z-index:1}
+.inviteFields,#members section div {display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+.inviteFields input {flex:1 1 200px}
+#members section {padding:1rem 0;border-top:1px solid var(--rule)}
+#members section div {margin-top:.7rem}
+#members small {display:block;margin-top:.2rem}
+#members a {font-size:.9rem;padding:.7rem 0}
+#members .remove {margin-left:auto;color:#943515;border:none}
+#feedback:not(:empty) {color:#48635f;margin-bottom:1rem}
+#feedback,#agents p,#agents input {margin-top:1rem}
+#copyAgent {margin-top:1.2rem}
+@media(max-width:480px){
+  .inviteFields button,#copyAgent {width:100%}
+  #members .remove {margin-left:0}
+  header :is(button,a) {font-size:.83rem}
+  header button {padding-inline:.62rem}
+  #login {padding:1.5rem;margin-top:9vh}
+}
+#mark {max-height:38px;max-width:158px;object-fit:contain}
+.intro {overflow-wrap:anywhere}
+@media(max-width:730px){.account {margin-left:auto}}
+
+#backTeam {border:none;color:var(--accent);padding-inline:0}
+#members :is(strong,small) {overflow-wrap:anywhere}
+#members small {font-weight:400}
+#settings button:focus-visible {outline-offset:-2px}
