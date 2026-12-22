@@ -303,5 +303,6 @@ test('conversation filler cannot turn one shared name into a recommendation', as
   await publish(await save({title:'La página de Puerto no carga',body:'Si te pide otra clave, busca el correo.'}))
   const ask = async query=>(await json(call('/api/suggest',{query}))).articles
   assert.deepEqual(await ask('Puerto me pide otra transferencia'),[])
+  assert.equal((await ask('me pide otra vez quiero necesito favor todavia tengo hacer hago ayuda pueden podrias otro otras Puerto clave')).length,1)
   assert.equal((await ask('Puerto me pide otra clave y tengo dudas')).length,1)
 })

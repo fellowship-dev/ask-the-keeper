@@ -104,11 +104,11 @@ const conversational = new Set('me my again please still another asks just want 
 
 export function suggest({articles,signals}, query, product) {
   const scope = product===undefined ? articles : articles.filter(a=>a.product===product)
-  const terms = [...new Set(words(query).filter(t=>!noise.has(t)))].slice(0,16)
+  const terms = [...new Set(words(query).filter(t=>!noise.has(t)))]
   if (!terms.length) return []
   const strict = rank(scope,query,signals)
   if (strict.length || terms.length<2) return strict.slice(0,3)
-  const clues = terms.filter(term=>!conversational.has(term)).map(term=>rank(scope,term,signals))
+  const clues = terms.filter(term=>!conversational.has(term)).slice(0,16).map(term=>rank(scope,term,signals))
   const scores = new Map()
   for (const matches of clues) {
     matches.forEach((article,i)=>{
