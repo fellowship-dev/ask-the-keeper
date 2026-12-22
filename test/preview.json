@@ -1,0 +1,10 @@
+{
+  "site": {"name":"Cove Ferry"},
+  "article": {
+    "title":"How do I find the sailing change guide?",
+    "product":"Ferry",
+    "category":"Tickets & changes",
+    "body":"Open the help center and search for **change sailing**.\n\n## Choose the result\nLook for **How do I change my sailing?** in the suggestions.\n\n![Search suggestions in the help center](/media/mobile-suggestions.jpg)\n\nOpen [the sailing guide](/a/change-sailing) to check the cutoff."
+  },
+  "links":["/a/change-sailing"]
+}

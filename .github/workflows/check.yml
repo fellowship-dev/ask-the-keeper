@@ -32,6 +32,11 @@ jobs:
           npm run dev -- --local --port 8787 --var "SITE_NAME:Cove Ferry" --var "DESCRIPTION:Tickets, boarding and travel around the islands." &
           curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8787/api/public
           node test/walk.mjs
+          mkdir test-results/media
+          cp test/preview.json test-results/
+          if node scripts/preview-guide.mjs test-results/preview.json test-results/missing; then exit 1; fi
+          cp test-results/mobile-suggestions.jpg test-results/media/
+          node scripts/preview-guide.mjs test-results/preview.json test-results/rendered
           node scripts/verify-link.mjs http://127.0.0.1:8787/a/change-sailing
           node .flowchad/flowchad/.flowchad/skills/flow-walk/scripts/flowfile.mjs .flowchad/mock/flows --check
           node .flowchad/mock/build.mjs
@@ -39,7 +44,9 @@ jobs:
         if: always()
         with:
           name: walkthrough
-          path: test-results/*.jpg
+          path: |
+            test-results/*.jpg
+            test-results/rendered/*.jpg
       - uses: actions/upload-artifact@v4
         with:
           name: help-preview
