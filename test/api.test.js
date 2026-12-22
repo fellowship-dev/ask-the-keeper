@@ -230,3 +230,28 @@ test('editor branding publishes safe assets and rejects competing changes', asyn
   assert.equal((await call(saved.logo)).status,404)
   assert.equal((await call(edited.favicon)).status,200)
 })
+
+test('legacy reader URLs move while clients keep their original API endpoint', async t=>{
+  const {env,call}=fixture(t)
+  env.PUBLIC_ORIGIN='https://help.example'
+  env.LEGACY_HOST='guides.example'
+  for (const path of ['/','/studio','/a/how?lang=es','/robots.txt','/sitemap.xml']) {
+    const response=await call(path)
+    assert.equal(response.status,301)
+    assert.equal(response.headers.get('Location'),env.PUBLIC_ORIGIN+path)
+  }
+  assert.equal((await call('/api/public')).status,200)
+  assert.equal((await call('/api/manage')).status,401)
+  assert.equal((await call('/mcp',{})).status,401)
+  assert.equal((await worker.fetch(new Request(env.PUBLIC_ORIGIN+'/'),env)).status,200)
+  assert.equal((await worker.fetch(new Request('https://fallback.example/'),env)).status,200)
+  for (const path of ['/','/studio','/sitemap.xml','/robots.txt']) {
+    const from=await worker.fetch(new Request('https://guides.example'+path,{method:'HEAD'}),env)
+    assert.equal(from.status,301)
+    const to=await worker.fetch(new Request(from.headers.get('Location'),{method:'HEAD'}),env)
+    assert.equal(to.status,200)
+    assert.equal(to.body,null)
+  }
+  delete env.PUBLIC_ORIGIN
+  assert.equal((await call('/')).status,200)
+})

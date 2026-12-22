@@ -29,15 +29,21 @@ async function route(req,env) {
   const url = new URL(req.url)
   const path = url.pathname
   const read = req.method==='GET'
+  const publicOrigin = env.PUBLIC_ORIGIN ? new URL(env.PUBLIC_ORIGIN).origin : url.origin
+  const readerPath = path==='/' || path.startsWith('/a/') || path==='/sitemap.xml' || path==='/robots.txt'
+  const pageRead = read || req.method==='HEAD'
+  if (pageRead && (readerPath || path==='/studio') &&
+      url.hostname===env.LEGACY_HOST && publicOrigin!==url.origin) {
+    return Response.redirect(publicOrigin + path + url.search, 301)
+  }
   if (read && (path==='/brand/logo.png' || path==='/brand/favicon.png')) return brandImage(await database(env.DB),path)
   if (read && path==='/brand.css') return brandCSS(await branding(await database(env.DB),env))
-  if (read && path==='/studio') return env.ASSETS.fetch(new Request(new URL('/studio.html',url)))
-  if (read && (path==='/' || path.startsWith('/a/') || path==='/sitemap.xml' || path==='/robots.txt')) {
-    const origin = env.PUBLIC_ORIGIN ? new URL(env.PUBLIC_ORIGIN).origin : url.origin
+  if (pageRead && path==='/studio') return env.ASSETS.fetch(new Request(new URL('/studio.html',url)))
+  if (pageRead && readerPath) {
     const articles = path==='/robots.txt' ? [] : (await published(await database(env.DB))).articles
-    if (path==='/sitemap.xml' || path==='/robots.txt') return discovery(path,origin,articles)
+    if (path==='/sitemap.xml' || path==='/robots.txt') return discovery(path,publicOrigin,articles)
     const site = await branding(env.DB,env)
-    return page(env.ASSETS,new URL(path,origin),site,articles)
+    return page(env.ASSETS,new URL(path,publicOrigin),site,articles)
   }
   if (read && path==='/api/public') {
     const db = await database(env.DB)
@@ -55,7 +61,7 @@ async function route(req,env) {
   const db = await database(env.DB)
   if (read) return Response.json({site:await branding(db,env),articles:await drafts(db)})
   const data = await payload(req)
-  if (agent) return rpc(db,data,url.origin)
+  if (agent) return rpc(db,data,publicOrigin)
   if (data.action==='branding') return Response.json({site:await saveBranding(db,env,data.site)})
   return Response.json({article:await mutate(db,data)})
 }
@@ -68,7 +74,7 @@ export default {
       res = e instanceof Problem ? Response.json({error:e.message},{status:e.status}) :
         Response.json({error:'Service temporarily unavailable.'},{status:500})
     }
-    const out = new Response(res.body,res)
+    const out = new Response(req.method==='HEAD' ? null : res.body,res)
     out.headers.set('Cache-Control','no-store')
     out.headers.set('X-Content-Type-Options','nosniff')
     if (/^\/(studio|api|mcp)\b/.test(new URL(req.url).pathname)) out.headers.set('X-Robots-Tag','noindex')
