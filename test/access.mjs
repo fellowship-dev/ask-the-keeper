@@ -38,6 +38,10 @@ try {
   const url = '/authorize?'+new URLSearchParams({client_id,redirect_uri,response_type:'code',resource,
     code_challenge,code_challenge_method:'S256',state:'ferry',scope:'mcp'})
   assert.match((await api.get(url,{maxRedirects:0})).headers().location,/studio\?connect=/)
+  const denied = await api.get(url,{headers:guest,maxRedirects:0})
+  const retry = new URL(denied.headers().location)
+  assert.equal(retry.searchParams.get('connect'),new URL(url,base).search)
+  assert.equal(retry.searchParams.get('error'),'denied')
   const page = await ctx.newPage()
   page.setDefaultTimeout(6000)
   await page.setExtraHTTPHeaders(user)

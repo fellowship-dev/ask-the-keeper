@@ -46,8 +46,12 @@ async function consent(req,env,email) {
   const oauth = env.OAUTH_PROVIDER
   if (req.method==='GET') {
     const request = await oauth.parseAuthRequest(req)
-    if (!email) return Response.redirect(env.PUBLIC_ORIGIN+'/studio?connect='+encodeURIComponent(new URL(req.url).search),302)
-    if (!allowed(env,email)) return Response.redirect(env.PUBLIC_ORIGIN+'/studio?error=denied',302)
+    if (!allowed(env,email)) {
+      const back = new URL('/studio',env.PUBLIC_ORIGIN)
+      back.searchParams.set('connect',new URL(req.url).search)
+      if (email) back.searchParams.set('error','denied')
+      return Response.redirect(back.href,302)
+    }
     const d = await oauth.describeConsent(request)
     const {headers,handle} = await oauth.beginConsent(request)
     headers.set('Content-Type','text/html; charset=utf-8')
