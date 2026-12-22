@@ -276,3 +276,24 @@ test('product scope survives older editors and separates identical topics',async
   assert.match(html,/href="\/#product-Ferry"/)
   assert.match(html,/href="\/#product-Bus"/)
 })
+
+test('ticket suggestions use only published versions, scoped and bounded', async t=>{
+  const {call,json,save,publish} = fixture(t)
+  const ask = (query,product)=>json(call('/api/suggest',{query,product}))
+  const article = {...guide,product:'Sign',title:'Reenviar invitación de firma',keywords:'QR'}
+  const question = 'Perdí la invitación y quiero reenviar el enlace, ¿cómo hago?'
+  const draft = await save(article)
+  assert.deepEqual((await ask(question)).articles,[])
+  const live = await publish(draft)
+  await save({...live,title:'Nueva versión privada'})
+  const result = await ask(question,'Sign')
+  assert.deepEqual(await ask('QR'),result)
+  assert.deepEqual((await ask('de la')).articles,[])
+  assert.deepEqual(result.articles,[{title:article.title,url:'https://guides.example/a/'+draft.slug}])
+  assert.deepEqual((await ask(question,'Other')).articles,[])
+  assert.deepEqual((await ask('olvidé el pasaporte')).articles,[])
+  assert.equal((await call('/api/suggest',{query:'x'.repeat(161)})).status,400)
+  assert.equal((await call('/api/suggest',{query:' '})).status,400)
+  for (let i=0;i<4;i++) await publish(await save(article))
+  assert.equal((await ask(question)).articles.length,3)
+})

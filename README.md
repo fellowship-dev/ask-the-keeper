@@ -23,6 +23,8 @@ one approved answer and verify its link signed out.
 
 [Read the install guide](docs/agent-install.md) · [Connect your agent over MCP](docs/setup.md#bring-your-own-agent)
 
+[Public project wiki](openwiki/index.md) · [Record a walkthrough](openwiki/guides/recording.md) · [Suggest guides before a ticket](openwiki/reference/suggestions.md)
+
 ## Can someone solve the problem from the guide?
 
 [Use the support-guide skill](.agents/skills/support-guide/SKILL.md) with a fresh agent. Give it an approved example and an isolated test environment.

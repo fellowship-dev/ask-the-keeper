@@ -1,3 +1,4 @@
+import {capture as screenshot} from '../scripts/capture.mjs'
 // Run against an isolated Wrangler local database. The guides remain available for visual review.
 import assert from 'node:assert/strict'
 import {mkdir} from 'node:fs/promises'
@@ -42,12 +43,7 @@ for (const guide of guides.toReversed()) {
   await api({action:'publish',id,version})
 }
 
-async function capture(page, name) {
-  const path = 'test-results/'+name+'.jpg'
-  await page.screenshot({path, type:'jpeg', quality:65, fullPage:true})
-  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Horizontal overflow in '+name)
-  console.log(path)
-}
+const capture = (page,name)=>screenshot(page,'test-results/'+name+'.jpg')
 
 async function reader(page, device) {
   await page.goto('/')
@@ -74,8 +70,10 @@ async function reader(page, device) {
   await first.waitFor()
   assert.equal(await first.getAttribute('href'),'/a/change-sailing')
   await capture(page, device+'-suggestions')
-  if (device === 'mobile') await first.tap()
-  else {
+  if (device === 'mobile') {
+    await first.filter({hasText:'How do I change my sailing?'}).screenshot({path:'test-results/result.png'})
+    await first.tap()
+  } else {
     await input.press('ArrowDown')
     assert(await first.evaluate(el => el === document.activeElement))
     await page.keyboard.press('Enter')

@@ -1,0 +1,1 @@
+Start at [openwiki/index.md](openwiki/index.md) and follow [the contributor rules](openwiki/INSTRUCTIONS.md). For help articles use [.agents/skills/support-guide/SKILL.md](.agents/skills/support-guide/SKILL.md). Never commit tenant evidence here.
