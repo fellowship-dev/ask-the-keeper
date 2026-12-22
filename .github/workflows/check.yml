@@ -20,6 +20,12 @@ jobs:
           path: dist/worker.js
           if-no-files-found: error
       - run: ./node_modules/.bin/playwright install --with-deps chromium --only-shell
+      - uses: actions/checkout@v4
+        with:
+          repository: fellowship-dev/flowchad
+          ref: 30c7a84505ea659c58e296c49729835379ff81a5
+          path: .flowchad/flowchad
+          persist-credentials: false
       - run: |
           export EDITOR_TOKEN=$(openssl rand -hex 32)
           printf 'EDITOR_TOKEN=%s\n' "$EDITOR_TOKEN" >.dev.vars
@@ -27,8 +33,15 @@ jobs:
           curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8787/api/public
           node test/walk.mjs
           node scripts/verify-link.mjs http://127.0.0.1:8787/a/change-sailing
+          node .flowchad/flowchad/.flowchad/skills/flow-walk/scripts/flowfile.mjs .flowchad/mock/flows --check
+          node .flowchad/mock/build.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: walkthrough
           path: test-results/*.jpg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: help-preview
+          path: test-results/help-preview.html
+          if-no-files-found: error

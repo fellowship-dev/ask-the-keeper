@@ -1,0 +1,85 @@
+import {Problem} from './store.js'
+
+export async function branding(db,env) {
+  const row = await db.prepare('SELECT settings FROM branding WHERE id=1').first()
+  const settings = row ? JSON.parse(row.settings) : {
+    name:env.SITE_NAME || 'Ask the Keeper', description:env.DESCRIPTION || '',
+    accent:'#00685e', support:'', attribution:true, logo:'', favicon:'', revision:0
+  }
+  return {...settings, locale:env.LOCALE==='es'?'es':'en'}
+}
+
+function invalid() { throw new Problem(400,'Check the brand fields and HTTPS support link.') }
+
+const png = 'data:image/png;base64,'
+function image(value,previous,icon) {
+  if (!value) return ''
+  if (value === previous) return null // preserve stored bytes
+  if (typeof value !== 'string' || !value.startsWith(png)) invalid()
+  const encoded = value.slice(png.length)
+  let raw
+  try {raw = atob(encoded)} catch { invalid() }
+  const bytes = Uint8Array.from(raw, c => c.charCodeAt(0))
+  const header = new DataView(bytes.buffer)
+  if (bytes.length < 57 || bytes.length > (icon ? 24 : 100)*1024 ||
+      header.getUint32(0)!==0x89504e47 || header.getUint32(4)!==0x0d0a1a0a ||
+      header.getUint32(8)!==13 || raw.slice(12,16)!=='IHDR' ||
+      !header.getUint32(16) || header.getUint32(16)>(icon?256:1600) ||
+      !header.getUint32(20) || header.getUint32(20)>(icon?256:800) ||
+      raw.slice(-8,-4)!=='IEND') {
+    throw new Problem(400,'Choose a smaller PNG image.')
+  }
+  return encoded
+}
+
+export async function saveBranding(db,env,site) {
+  const previous = await branding(db,env)
+  if (!site || typeof site.name!=='string' || !site.name.trim() || site.name.length>80 ||
+      typeof site.description!=='string' || site.description.length>320 ||
+      typeof site.attribution!=='boolean' || typeof site.support!=='string' || site.support.length>500 ||
+      typeof site.accent!=='string' || !/^#[0-9a-f]{6}$/i.test(site.accent) ||
+      typeof site.logo!=='string' || typeof site.favicon!=='string') invalid()
+  if (site.support) {
+    let url
+    try {url = new URL(site.support)} catch { invalid() }
+    if (!/^https:\/\//i.test(site.support) || url.username || url.password || /[\s\\]/.test(site.support)) invalid()
+  }
+  const conflict = () => {throw new Problem(409,'Settings changed. Reload before publishing.')}
+  if (site.revision !== previous.revision) conflict()
+  const logo = image(site.logo,previous.logo,false)
+  const favicon = image(site.favicon,previous.favicon,true)
+  const revision = previous.revision + 1
+  const settings = {
+    name:site.name.trim(), description:site.description.trim(), support:site.support,
+    accent:site.accent, attribution:site.attribution, revision,
+    logo:site.logo?'/brand/logo.png?v='+revision:'',
+    favicon:site.favicon?'/brand/favicon.png?v='+revision:''
+  }
+  const row = await db.prepare(`INSERT INTO branding (id,settings,logo,favicon,revision)
+    VALUES (1,?,?,?,?) ON CONFLICT(id) DO UPDATE SET settings=excluded.settings,
+    logo=COALESCE(excluded.logo,branding.logo),favicon=COALESCE(excluded.favicon,branding.favicon),
+    revision=excluded.revision WHERE branding.revision=? RETURNING revision`)
+    .bind(JSON.stringify(settings),logo,favicon,revision,previous.revision).first()
+  if (!row) conflict()
+  return {...settings,locale:previous.locale}
+}
+
+export async function brandImage(db,path) {
+  const column = path==='/brand/logo.png' ? 'logo' : 'favicon'
+  const row = await db.prepare('SELECT '+column+' AS encoded FROM branding WHERE id=1').first()
+  if (!row?.encoded) throw new Problem(404,'Image unavailable.')
+  return new Response(Uint8Array.from(atob(row.encoded), c=>c.charCodeAt(0)),{
+    headers:{'Content-Type':'image/png','Content-Security-Policy':"default-src 'none'; sandbox"}
+  })
+}
+
+export function brandCSS({accent}) {
+  const [r,g,b] = accent.slice(1).match(/../g).map(pair=>{
+    const x = parseInt(pair,16)/255
+    return x<=0.04045 ? x/12.92 : ((x+0.055)/1.055)**2.4
+  })
+  const ink = .2126*r+.7152*g+.0722*b > .18 ? '#000' : '#fff'
+  return new Response(':root{--accent:'+accent+';--on-accent:'+ink+'}',{
+    headers:{'Content-Type':'text/css; charset=utf-8'}
+  })
+}

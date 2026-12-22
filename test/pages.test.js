@@ -31,3 +31,16 @@ test('guide markup escapes text and restricts embedded media to local paths',()=
   assert.match(html,/<video controls/)
   assert.equal(html.match(/<img /g).length,1)
 })
+
+test('customer branding replaces default art and respects credit preference without JS',async()=>{
+  const branded = {...site,logo:'/brand/logo.png?v=2',favicon:'/brand/favicon.png?v=2',
+    support:'https://example.com/support',attribution:false}
+  const html = await (await page(assets,new URL(origin),branded,articles)).text()
+  for (const value of [branded.logo,branded.favicon,branded.support,'Contactar a soporte']) assert.ok(html.includes(value))
+  assert.doesNotMatch(html,/class="coast"|Ask the Keeper|href="\/studio"/)
+})
+
+test('flow diagrams stay readable as text and escape each step',()=>{
+  const html=markup('!flow Fare | <ticket> | 2 & 3\n\nNext')
+  assert.equal(html,'<figure><figcaption>Fare</figcaption><ol><li>&lt;ticket&gt;</li><li>2 &amp; 3</li></ol></figure><p>Next</p>')
+})

@@ -13,6 +13,7 @@
 <header>
   <div class="brand"><svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true"><path fill="#ec7048" d="m21 3 12 8H9z"/><path d="m14 32 3-16h8l3 16m-12-8h10m-13-9h16M3 34q4-4 9 0t9 0 9 0 8 0" fill="none" stroke="currentColor" stroke-width="2.8"/><path fill="#ec7048" d="M19 10h4v5h-4z"/></svg><strong id="name"></strong></div>
   <a href="/" target="_blank" rel="noopener" data-t="site"></a>
+  <button id="appearance" hidden data-t="appearance"></button>
   <button id="out" hidden data-t="logout"></button>
 </header>
 <p id="message" role="status" aria-live="polite"></p>
@@ -90,6 +91,47 @@
     <p id="publicNote"></p>
     <button id="publish" class="primary" data-t="publish"></button>
   </div>
+</dialog>
+<dialog id="branding" aria-labelledby="brandHeading">
+  <form id="brandForm">
+    <div class="row">
+      <strong id="brandHeading" data-t="appearance"></strong>
+      <button id="cancelBrand" type="button" data-t="cancel"></button>
+    </div>
+    <div id="brandPreview">
+      <div><img id="oldfavicon" hidden alt=""><canvas id="newfavicon" hidden></canvas><span data-t="studioTab"></span></div>
+      <img id="oldlogo" hidden alt=""><canvas id="newlogo" hidden></canvas>
+      <strong id="sampleName"></strong>
+      <p id="sampleDescription"></p>
+      <small id="sampleCredit" data-t="credit"></small>
+    </div>
+    <label for="brandName" data-t="brandName"></label>
+    <input id="brandName" maxlength="80" required>
+    <label for="description" data-t="description"></label>
+    <textarea id="description" rows="2" maxlength="320"></textarea>
+    <div class="metadata">
+      <div>
+        <label for="logo" data-t="logo"></label>
+        <input id="logo" type="file" accept="image/png,image/jpeg,image/webp">
+        <button id="clearlogo" type="button" data-t="clearLogo"></button>
+      </div>
+      <div>
+        <label for="favicon" data-t="favicon"></label>
+        <input id="favicon" type="file" accept="image/png,image/jpeg,image/webp">
+        <button id="clearfavicon" type="button" data-t="clearIcon"></button>
+      </div>
+    </div>
+    <p class="hint">PNG · JPEG · WebP · 5 MB</p>
+    <label for="accent" data-t="accent"></label>
+    <input id="accent" type="color">
+    <label for="support" data-t="support"></label>
+    <input id="support" type="url" maxlength="500" pattern="https://.+" placeholder="https://">
+    <label><input id="attribution" type="checkbox"> <span data-t="attribution"></span></label>
+    <div class="confirm">
+      <p id="brandError" role="alert"></p>
+      <button id="applyBrand" class="primary" data-t="applyBrand"></button>
+    </div>
+  </form>
 </dialog>
 <noscript>JavaScript is required. Se necesita JavaScript.</noscript>
 </body>

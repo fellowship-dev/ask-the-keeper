@@ -1,6 +1,6 @@
 import {topicFor} from './topics.js'
 import {rank} from './search.js'
-import {render} from './format.js'
+import {render, directory, topic} from './format.js'
 
 const get = id => document.getElementById(id)
 const input = get('query')
@@ -87,20 +87,6 @@ function link(parent, item, preview = false) {
   })
 }
 
-function directory(items) {
-  const groups = new Map()
-  const grid = add(content, 'div', '', 'grid')
-  for (const item of items) {
-    const category = item.category || t('General', 'General')
-    if (!groups.has(category)) {
-      const group = add(grid, 'section', '', 'group')
-      add(group, 'h2', category)
-      groups.set(category, group)
-    }
-    link(groups.get(category), item)
-  }
-}
-
 function vote(parent, id) {
   const box = add(parent, 'div', '', 'vote')
   const message = add(box, 'p', t('Was this helpful?', '¿Te sirvió esta guía?'))
@@ -125,18 +111,23 @@ function vote(parent, id) {
 }
 
 function article(item, items) {
-  const back = add(content, 'a', t('← All guides', '← Todas las guías'), 'back')
+  const crumbs = add(content, 'div', '', 'crumbs')
+  const back = add(crumbs, 'a', t('← All guides', '← Todas las guías'), 'back')
   back.href = '/'
   if (!item) {
     add(content, 'h1', t('Guide unavailable', 'Guía no disponible'))
     add(content, 'p', t('Try searching for the topic above.', 'Busca el tema en el buscador.'))
     return
   }
+  if (item.category) {
+    add(crumbs,'span','›')
+    add(crumbs,'a',item.category).href = '/#'+topic(item.category)
+  }
   const columns = add(content, 'div', '', 'columns')
   const reader = add(columns, 'article')
   const tools = add(reader, 'div', '', 'tools')
   const date = new Date(item.updated).toLocaleDateString(document.documentElement.lang, {dateStyle: 'medium'})
-  add(tools, 'small', [item.category, t('Updated ', 'Actualizado el ') + date].filter(Boolean).join(' · '))
+  add(tools, 'small', t('Updated ', 'Actualizado el ') + date)
   const copy = add(tools, 'button', t('Copy link', 'Copiar enlace'))
   copy.setAttribute('aria-live', 'polite')
   const url = location.origin + location.pathname
@@ -153,8 +144,22 @@ function article(item, items) {
   render(add(reader, 'div', '', 'prose'), item.body)
   vote(reader, item.id)
   const related = items.filter(a => a.category === item.category && a.id !== item.id).slice(0, 4)
+  const sections = [...reader.querySelectorAll('.prose h2')]
+  if (!sections.length && !related.length) return
+  const aside = add(columns, 'aside', '', 'related')
+  if (sections.length) {
+    const index = add(aside,'div','','outline')
+    add(index,'h2',t('On this page','En esta guía'))
+    sections.forEach((section,i)=>{
+      section.id = 'section-'+(i+1)
+      add(index,'a',section.textContent).href = '#'+section.id
+    })
+    const mobile = document.createElement('details')
+    add(mobile,'summary',t('On this page','En esta guía'))
+    for (const a of index.querySelectorAll('a')) mobile.append(a.cloneNode(true))
+    reader.querySelector('.prose').before(mobile)
+  }
   if (related.length) {
-    const aside = add(columns, 'aside', '', 'related')
     add(aside, 'h2', t('Related guides', 'Guías relacionadas'))
     for (const other of related) link(aside, other)
   }
@@ -215,7 +220,9 @@ function keyboard(event) {
   }
 }
 
+let renderedPath
 function page() {
+  renderedPath = location.pathname
   const {site, articles, signals} = catalog
   const items = rank(articles, '', signals)
   content.replaceChildren()
@@ -229,7 +236,7 @@ function page() {
   document.title = heading + ' · ' + site.name
   const canonical = document.querySelector('link[rel="canonical"]')
   if (canonical) canonical.href = new URL(location.pathname,canonical.href).href
-  if (home) directory(items)
+  if (home) content.innerHTML = directory(items,spanish,location.hash)
   else article(current, items)
   suggest(restored)
   if (current && !restored) beginReading(current.id)
@@ -248,14 +255,17 @@ async function start() {
     get('label').textContent = t('Help center', 'Centro de ayuda')
     get('question').textContent = t('How can we help?', '¿En qué te ayudamos?')
     get('description').textContent = site.description
-    get('studio').textContent = t('Editor sign in', 'Acceso para editores')
+
     input.placeholder = t('Search the guides', 'Buscar en las guías')
     input.setAttribute('aria-label', input.placeholder)
     page()
     search.hidden = !articles.length
     input.addEventListener('input', ()=>suggest())
     document.addEventListener('keydown', keyboard)
-    window.addEventListener('popstate', page)
+    window.addEventListener('popstate', () => {
+      if (location.pathname !== renderedPath || location.pathname === '/' || history.state?.searchIndex) page()
+    })
+    if (/^#section-\d+$/.test(location.hash)) get(location.hash.slice(1))?.scrollIntoView()
   } catch {
     status.textContent = t('Couldn’t load the guides.', 'No se pudieron cargar las guías.')
     add(status, 'button', t('Try again', 'Reintentar')).onclick = () => location.reload()

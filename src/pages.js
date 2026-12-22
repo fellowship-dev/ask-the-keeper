@@ -1,4 +1,4 @@
-import {escape as e, markup} from '../public/format.js'
+import {escape as e, markup, directory} from '../public/format.js'
 
 export function discovery(path,origin,articles) {
   if (path==='/robots.txt') return new Response('User-agent: *\nAllow: /\nSitemap: '+origin+'/sitemap.xml\n',
@@ -10,16 +10,6 @@ export function discovery(path,origin,articles) {
     {headers:{'Content-Type':'application/xml; charset=utf-8'}})
 }
 
-function directory(articles) {
-  const groups = new Map()
-  for (const a of articles) {
-    if (!groups.has(a.category)) groups.set(a.category,[])
-    groups.get(a.category).push('<a class="entry" href="/a/'+e(a.slug)+'">'+e(a.title)+'</a>')
-  }
-  return '<div class="grid">'+Array.from(groups,([category,links])=>
-    '<section class="group"><h2>'+e(category || 'General')+'</h2>'+links.join('')+'</section>').join('')+'</div>'
-}
-
 export async function page(assets,url,site,articles) {
   const es = site.locale==='es'
   const home = url.pathname==='/'
@@ -28,7 +18,7 @@ export async function page(assets,url,site,articles) {
   const name = es?'Centro de ayuda':'Help center'
   const title = (guide?.title || (missing?'404':name))+' · '+site.name
   const description = guide ? guide.body.split('\n')[0].replace(/[*#`]/g,'').slice(0,160) : site.description
-  const content = home ? directory(articles) :
+  const content = home ? directory(articles,es) :
     '<a class="back" href="/">← '+name+'</a>'+(guide ?
       '<article><h1>'+e(guide.title)+'</h1><div class="prose">'+markup(guide.body)+'</div></article>' :
       '<h1>'+(es?'Guía no disponible':'Guide unavailable')+'</h1>')
@@ -37,7 +27,14 @@ export async function page(assets,url,site,articles) {
   const tags = '<title>'+e(title)+'</title><meta name="description" content="'+e(description)+'">'+
     (missing ? '<meta name="robots" content="noindex">' : '<link rel="canonical" href="'+e(url.href)+'">')+
     '<meta property="og:title" content="'+e(title)+'"><meta property="og:description" content="'+e(description)+'">'
-  const html = (await template.text())
+  let shell = await template.text()
+  if (site.logo) shell = shell.replace('<body>', '<body class="branded">')
+    .replace(/<svg viewBox="0 0 40 40".*?<\/svg>/,()=>'<img class="logo" src="'+e(site.logo)+'" alt="">')
+    .replace(/<svg class="coast"[\s\S]*?<\/svg>/,'')
+  const html = shell
+    .replace('<!--support-->',()=>site.support?'<a class="contact" href="'+e(site.support)+'">'+(es?'Contactar a soporte':'Contact support')+' ↗</a>':'')
+    .replace('<!--credit-->',site.attribution===false?'':'<a href="https://github.com/fellowship-dev/fellowship-help">'+(es?'Creado con ':'Powered by ')+'Ask the Keeper</a>')
+    .replace('</head>',()=>site.favicon?'<link rel="icon" href="'+e(site.favicon)+'"></head>':'</head>')
     .replace('<html lang="en">','<html lang="'+site.locale+'">')
     .replace('<title>Help center</title>',()=>tags)
     .replace('<span id="name"></span>',()=>'<span id="name">'+e(site.name)+'</span>')
