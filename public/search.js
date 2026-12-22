@@ -109,7 +109,6 @@ export function suggest({articles,signals}, query, product) {
   const clues = terms.map(term=>rank(scope,term,signals))
   const scores = new Map()
   for (const matches of clues) {
-    if (scope.length>3 && matches.length===scope.length) continue
     matches.forEach((article,i)=>{
       const result = scores.get(article) ?? {article,count:0,score:0}
       result.count++

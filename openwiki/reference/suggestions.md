@@ -1,0 +1,15 @@
+# Suggest guides before a ticket
+
+From the ticket form's **server**, POST a short, scrubbed question to the tenant help center. Never send a transcript, email, signature link, ID or secret. There is no editor or agent credential. Cross-origin browser calls are intentionally unsupported.
+
+~~~sh
+curl -fsS --max-time 2 https://YOUR-WORKER/api/suggest \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"I lost my boarding pass. Where can I find it?","product":"Ferry"}'
+~~~
+
+The response shape is `{"articles":[{"title":"Where is my boarding pass?","url":"https://YOUR-WORKER/a/find-ticket"}]}`. Supply 1–160 characters. Omit product to search all products. When supplied, the product name must match exactly. Only published versions are eligible. No query is added to the application analytics table by this route.
+
+Return up to three links. Show titles as text and keep the original form and send action available if suggestions fail, time out or miss the task. Debounce, cancel older requests and ignore late results. Apply rate limits at your integration boundary. To keep the question inside your network, cache GET /api/public server-side and call `suggest(catalog, query, product)` from public/search.js instead. It returns article objects. Expose only their title and canonical article URL.
+
+Ranking uses the existing lexical search, then tries combinations of at least two matching terms from the first 16 distinct substantive words. No LLM, embeddings or guaranteed meaning match. Test actual phrasing, misspellings, similar questions requiring different actions and questions with no answer before enabling a form. A click alone cannot establish a prevented ticket.

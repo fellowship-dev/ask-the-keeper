@@ -278,7 +278,7 @@ test('product scope survives older editors and separates identical topics',async
 })
 
 test('ticket suggestions use only published versions, scoped and bounded', async t=>{
-  const {call,json,save,publish,change} = fixture(t)
+  const {call,json,save,publish} = fixture(t)
   const ask = (query,product)=>json(call('/api/suggest',{query,product}))
   const article = {...guide,product:'Sign',title:'Reenviar invitación de firma'}
   const question = 'Perdí la invitación y quiero reenviar el enlace, ¿cómo hago?'
