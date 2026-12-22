@@ -12,6 +12,8 @@ url.hash = ''
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage()
+  // Keep synthetic views and searches out of the owner's usefulness report.
+  await page.route(url.origin+'/api/events', route => route.fulfill({status:204}))
   page.setDefaultTimeout(15000)
   const response = await page.request.get(url.origin+'/api/public', {maxRedirects:0})
   assert.equal(response.status(),200,'Public catalog unavailable')
