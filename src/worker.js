@@ -56,18 +56,26 @@ async function consent(req,env,email) {
     const {headers,handle} = await oauth.beginConsent(request)
     headers.set('Content-Type','text/html; charset=utf-8')
     headers.set('Referrer-Policy','same-origin')
-    return new Response(`<!doctype html><html lang="en"><meta charset="utf-8">
+    const es = env.LOCALE?.startsWith('es')
+    const name = '<bdi>'+escape(d.clientName)+'</bdi>'
+    const warning = es ? 'Cualquier aplicación local podría estar escuchando en este puerto.' :
+      'Any local app could be listening on this port.'
+    return new Response(`<!doctype html><html lang="${es?'es':'en'}"><meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
-      <title>Connect MCP</title><link rel="stylesheet" href="/studio.css">
+      <title>${es?'Conectar':'Connect'} MCP</title><link rel="stylesheet" href="/studio.css">
       <form id="login" method="post" action="/authorize">
-      <h1>Connect <bdi>${escape(d.clientName)}</bdi>?</h1>
-      <p>Signed in as ${escape(email)}. This app can search, read analytics, read and save drafts for up to 30 days. It cannot publish.</p>
-      <p>Scope <strong>mcp</strong>. The app name is unverified. Only continue if you started this connection.</p>
-      <p>Return to <strong>${escape(d.redirectHost)}</strong><br><small>${escape(d.redirectUri)}</small></p>
-      ${d.redirectIsLoopback?'<p>Any local app could be listening on this port.</p>':''}
+      <h1>${es?'¿Conectar con':'Connect'} ${name}?</h1>
+      <p>${escape(email)}</p>
+      <p>${es?'Durante 30 días esta aplicación podrá buscar artículos, ver estadísticas, leer y guardar borradores. No podrá publicar.':
+        'This app can search, read analytics, read and save drafts for up to 30 days. It cannot publish.'}</p>
+      <p>${es?'Permiso':'Scope'} <strong>mcp</strong>. ${es?
+        'El nombre de la aplicación no está verificado. Continúa solo si iniciaste esta conexión.':
+        'The app name is unverified. Only continue if you started this connection.'}</p>
+      <p>${es?'Volver a':'Return to'} <strong>${escape(d.redirectHost)}</strong><br><small>${escape(d.redirectUri)}</small></p>
+      ${d.redirectIsLoopback?'<p>'+warning+'</p>':''}
       <input type="hidden" name="handle" value="${escape(handle)}">
-      <button name="decision" value="deny">Cancel</button>
-      <button name="decision" value="approve">Allow access</button></form></html>`,{headers})
+      <button name="decision" value="deny">${es?'Cancelar':'Cancel'}</button>
+      <button class="primary" name="decision" value="approve">${es?'Permitir acceso':'Allow access'}</button></form></html>`,{headers})
   }
   if (req.method!=='POST' || !allowed(env,email) || req.headers.get('origin')!==env.PUBLIC_ORIGIN) return error(403)
   const form = await req.clone().formData()
