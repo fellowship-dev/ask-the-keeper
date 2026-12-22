@@ -1,6 +1,6 @@
 import {topicFor} from './topics.js'
 import {rank} from './search.js'
-import {render, directory, topic} from './format.js'
+import {render, directory, topicPath, productPath, selectedProduct} from './format.js'
 
 const get = id => document.getElementById(id)
 const input = get('query')
@@ -66,6 +66,7 @@ function link(parent, item, preview = false) {
   anchor.href = '/a/' + encodeURIComponent(item.slug)
   if (!preview) return
   const summary = add(anchor, 'div')
+  if (item.product) add(summary,'small',[item.product,item.category].filter(Boolean).join(' › '))
   add(summary, 'strong', item.title)
   const plain = item.body.split(/\n\s*\n/)[0].replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/[#*>_`]/g, '').replace(/\s+/g, ' ').trim()
@@ -119,9 +120,13 @@ function article(item, items) {
     add(content, 'p', t('Try searching for the topic above.', 'Busca el tema en el buscador.'))
     return
   }
+  if (item.product) {
+    add(crumbs,'span','›')
+    add(crumbs,'a',item.product).href = '/'+productPath(item.product)
+  }
   if (item.category) {
     add(crumbs,'span','›')
-    add(crumbs,'a',item.category).href = '/#'+topic(item.category)
+    add(crumbs,'a',item.category).href = '/'+topicPath(item.category,item.product)
   }
   const columns = add(content, 'div', '', 'columns')
   const reader = add(columns, 'article')
@@ -145,7 +150,7 @@ function article(item, items) {
   add(reader, 'h1', item.title).tabIndex = -1
   render(add(reader, 'div', '', 'prose'), item.body)
   vote(reader, item.id)
-  const related = items.filter(a => a.category === item.category && a.id !== item.id).slice(0, 4)
+  const related = items.filter(a => (a.product || '') === (item.product || '') && a.category === item.category && a.id !== item.id).slice(0, 4)
   const sections = [...reader.querySelectorAll('.prose h2')]
   if (!sections.length && !related.length) return
   const aside = add(columns, 'aside', '', 'related')
@@ -181,7 +186,9 @@ function suggest(restored = null) {
   content.hidden = !!query
   status.textContent = ''
   if (!query) return
-  const matches = rank(catalog.articles, query, catalog.signals)
+  const scope = selectedProduct(catalog.articles,location.hash)
+  const articles = scope===null ? catalog.articles : catalog.articles.filter(a=>(a.product || '')===scope)
+  const matches = rank(articles, query, catalog.signals)
   if (!interaction) {
     interaction = {query,found:matches.length>0}
     settleTimer = setTimeout(settle,1500)
@@ -238,6 +245,9 @@ function page() {
   document.title = heading + ' · ' + site.name
   const canonical = document.querySelector('link[rel="canonical"]')
   if (canonical) canonical.href = new URL(location.pathname,canonical.href).href
+  const product = home && selectedProduct(items, location.hash)
+  input.placeholder = product ? t('Search in ', 'Buscar en ')+product : t('Search the guides', 'Buscar en las guías')
+  input.setAttribute('aria-label', input.placeholder)
   if (home) content.innerHTML = directory(items,spanish,location.hash)
   else article(current, items)
   suggest(restored)
@@ -258,8 +268,6 @@ async function start() {
     get('question').textContent = t('How can we help?', '¿En qué te ayudamos?')
     get('description').textContent = site.description
 
-    input.placeholder = t('Search the guides', 'Buscar en las guías')
-    input.setAttribute('aria-label', input.placeholder)
     page()
     search.hidden = !articles.length
     input.addEventListener('input', ()=>suggest())

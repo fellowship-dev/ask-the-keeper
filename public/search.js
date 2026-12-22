@@ -10,13 +10,13 @@ function words(value) {
 }
 
 function fields(article) {
-  const values = [article.title, article.keywords, article.category, article.body]
+  const values = [article.title, article.keywords, article.category, article.body, article.product]
   const old = index.get(article)
   if (old && values.every((v, i) => old.values[i] === v)) return old
-  const [title, keywords, category, body] = values.map(words)
+  const [title, keywords, category, body, product] = values.map(words)
   const entry = {
     values, title: title.join(' '),
-    headings: [title, keywords, category],
+    headings: [title, keywords, category, product],
     body: new Set(body)
   }
   index.set(article, entry)

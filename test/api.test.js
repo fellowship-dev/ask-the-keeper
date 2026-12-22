@@ -255,3 +255,24 @@ test('legacy reader URLs move while clients keep their original API endpoint', a
   delete env.PUBLIC_ORIGIN
   assert.equal((await call('/')).status,200)
 })
+
+test('product scope survives older editors and separates identical topics',async t=>{
+  const {save,publish,call,json,env,catalog}=fixture(t)
+  const ferry=await publish(await save({...guide,product:'Ferry'}))
+  const bus=await save({...guide,product:'Bus'})
+  const search=async product=>{
+    const result=await json(call('/mcp',rpc('tools/call',{name:'search',arguments:{query:'email',product}}),env.AGENT_TOKEN))
+    return JSON.parse(result.result.content[0].text)
+  }
+  assert.deepEqual(await search('Bus'),[])
+  await publish(bus)
+  assert.deepEqual((await search('Ferry')).map(a=>a.id),[ferry.id])
+  assert.equal((await search()).length,2)
+  const revision=await save({...guide,id:ferry.id,version:ferry.version})
+  assert.equal(revision.product,'Ferry')
+  await publish(revision)
+  assert.equal((await catalog()).articles.find(a=>a.id===ferry.id).slug,ferry.slug)
+  const html=await (await call('/')).text()
+  assert.match(html,/href="\/#product-Ferry"/)
+  assert.match(html,/href="\/#product-Bus"/)
+})

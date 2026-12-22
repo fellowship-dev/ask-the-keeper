@@ -1,4 +1,4 @@
-import {escape as e, markup, directory} from '../public/format.js'
+import {escape as e, markup, directory, productPath} from '../public/format.js'
 
 export function discovery(path,origin,articles) {
   if (path==='/robots.txt') return new Response('User-agent: *\nAllow: /\nSitemap: '+origin+'/sitemap.xml\n',
@@ -20,6 +20,7 @@ export async function page(assets,url,site,articles) {
   const description = guide ? guide.body.split('\n')[0].replace(/[*#`]/g,'').slice(0,160) : site.description
   const content = home ? directory(articles,es) :
     '<a class="back" href="/">← '+name+'</a>'+(guide ?
+      (guide.product?'<a class="back" href="/'+e(productPath(guide.product))+'">'+e(guide.product)+'</a>':'')+
       '<article><h1>'+e(guide.title)+'</h1><div class="prose">'+markup(guide.body)+'</div></article>' :
       '<h1>'+(es?'Guía no disponible':'Guide unavailable')+'</h1>')
   const template = await assets.fetch(new Request(new URL('/index.html',url)))

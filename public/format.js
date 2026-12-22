@@ -51,24 +51,60 @@ export function render(container, body) {
   container.innerHTML = markup(body)
 }
 
-export function topic(category) {
-  return 'topic-' + encodeURIComponent(category || 'General')
+export function productPath(name) {
+  return '#product-' + encodeURIComponent(name)
+}
+
+export function topicPath(category, product) {
+  const prefix = product ? productPath(product) + '/' : '#'
+  return prefix + 'topic-' + encodeURIComponent(category || 'General')
+}
+
+export function selectedProduct(articles, hash) {
+  if (!hash.startsWith('#product-')) return null
+  const key = hash.split('/')[0]
+  const match = articles.find(a => productPath(a.product || '') === key)
+  return match ? match.product || '' : null
 }
 
 export function directory(articles, es, hash = '') {
+  const products = new Map()
+  for (const article of articles) {
+    const name = article.product || ''
+    if (!products.has(name)) products.set(name, [])
+    products.get(name).push(article)
+  }
+  const current = selectedProduct(articles, hash)
+  const names = [...products.keys()].sort((a,b)=>a.localeCompare(b))
+  const label = name => escape(name || (es?'Otras guías':'Other guides'))
+  const many = names.length > 1
+  const switcher = many ? '<div class="products"><a href="/" '+(current===null?'aria-current="page"':'')+'>'+
+    (es?'Todos los productos':'All products')+'</a>'+names.map(name=>
+    '<a href="/'+escape(productPath(name))+'" '+(current===name?'aria-current="page"':'')+'>'+label(name)+'</a>').join('')+'</div>' : ''
+  return switcher + names.map(name=>{
+    if (current!==null && current!==name) return ''
+    const items = products.get(name)
+    const title = name || many ? '<div class="product-title"><h2><a href="/'+escape(productPath(name))+'">'+
+      label(name)+'</a></h2><small>'+items.length+(es?(items.length===1?' guía':' guías'):(items.length===1?' guide':' guides'))+'</small></div>' : ''
+    return title + topicGrid(items, es, hash, name, !many || current!==null)
+  }).join('')
+}
+
+function topicGrid(articles, es, hash, name, showFilters) {
   const groups = new Map()
   for (const item of articles) {
     const category = item.category || 'General'
     if (!groups.has(category)) groups.set(category,[])
     groups.get(category).push(item)
   }
-  const active = [...groups.keys()].find(c => '#' + topic(c) === hash)
-  const filters = '<div class="topics"><a href="/" '+(!active?'aria-current="page"':'')+'>'+
+  const active = [...groups.keys()].find(c => topicPath(c,name)===hash || topicPath(c)===hash)
+  const all = name ? productPath(name) : ''
+  const filters = '<div class="topics"><a href="/'+escape(all)+'" '+(!active?'aria-current="page"':'')+'>'+
     (es?'Todas las guías':'All guides')+'</a>'+[...groups.keys()].map(c =>
-    '<a href="/#'+escape(topic(c))+'" '+(active===c?'aria-current="page"':'')+'>'+escape(c)+'</a>').join('')+'</div>'
-  return (groups.size>1?filters:'')+'<div class="grid">'+[...groups].map(([c,items])=>{
+    '<a href="/'+escape(topicPath(c,name))+'" '+(active===c?'aria-current="page"':'')+'>'+escape(c)+'</a>').join('')+'</div>'
+  return (showFilters && groups.size>1?filters:'')+'<div class="grid">'+[...groups].map(([c,items])=>{
     if (active && c!==active) return ''
-    return '<section class="group" id="topic-'+escape(c)+'"><h2>'+escape(c)+'<small>'+items.length+'</small></h2>'+
+    return '<section class="group" id="'+escape(topicPath(c,name).slice(1))+'"><h2>'+escape(c)+'<small>'+items.length+'</small></h2>'+
       items.map(item=>'<a class="entry" href="/a/'+escape(item.slug)+'">'+escape(item.title)+'</a>').join('')+'</section>'
   }).join('')+'</div>'
 }
