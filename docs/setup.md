@@ -55,3 +55,21 @@ For small libraries only. Catalog requests read published articles and aggregate
 ## Contributing
 
 Run the [browser workflow](../.github/workflows/check.yml) against an isolated local database. It publishes fictional guides and exercises both desktop and mobile. See [the release checklist](release.md). MIT licensed.
+
+## Brand your help center
+
+Sign in at `/studio` with the editor key and open **Branding**. Set the name, welcome message and accent color. You can upload a logo and browser icon (PNG, JPEG or WebP, up to 5 MB each). The browser resizes them to PNG. A wide logo replaces the text name. A square mark appears beside it. The first logo suggests a color you can adjust. Add an HTTPS support link if you have one. The footer credit is optional. Review the sample and save to publish immediately.
+
+Published settings live in D1 and take precedence over SITE_NAME and DESCRIPTION. LOCALE still comes from the deployment. Changing the branding does not change article addresses. The agent key cannot change branding.
+
+## Make an answer easy to follow
+
+Use a category for the task and a `##` heading for each decision. The reader builds section links automatically. Choose a section before copying the link to share that step. Section numbers follow heading order, so review shared links after rearranging sections.
+
+To show a short sequence, write this on its own line, with a space on each side of every pipe.
+
+```text
+!flow Change a sailing | Open My trips | Choose a new departure | Download your new pass
+```
+
+The first field captions an ordered list. The steps stack on phones. Write a concrete example and explain how the reader can tell the change worked. Place screenshots beside the relevant step. For a safe interactive example see [the Flowchad preview](../.flowchad/README.md).
