@@ -1,3 +1,4 @@
+import {isWordmark} from '../public/header.js'
 import {Problem} from './store.js'
 
 export async function branding(db,env) {
@@ -29,7 +30,7 @@ function image(value,previous,icon) {
       raw.slice(-8,-4)!=='IEND') {
     throw new Problem(400,'Choose a smaller PNG image.')
   }
-  return {encoded,wide:header.getUint32(16) > 1.7*header.getUint32(20)}
+  return {encoded,wide:isWordmark(header.getUint32(16),header.getUint32(20))}
 }
 
 export async function saveBranding(db,env,site) {
@@ -52,6 +53,7 @@ export async function saveBranding(db,env,site) {
   const settings = {
     name:site.name.trim(), description:site.description.trim(), support:site.support,
     accent:site.accent, attribution:site.attribution, revision,
+    coast:typeof site.coast==="boolean" ? site.coast : previous.coast ?? !site.logo,
     wordmark:logo===null ? !!previous.wordmark : !!logo.wide,
     logo:site.logo?'/brand/logo.png?v='+revision:'',
     favicon:site.favicon?'/brand/favicon.png?v='+revision:''

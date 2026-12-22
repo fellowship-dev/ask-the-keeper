@@ -1,0 +1,46 @@
+/* Keeper foundations. A tenant may override accent and its paired foreground. */
+:root,:host {
+  --ink:#102f38; --muted:#4d666b; --paper:#fbfaf5; --surface:#fff;
+  --mist:#e3f1ed; --edge:#cddedb; --rule:var(--edge); --line:#93afab;
+  --accent:#00685e; --on-accent:#fff; --sea:#075950;
+  --signal:#eb692f; --danger:#a93522;
+  --shadow:0 14px 40px #102f3812,0 2px 6px #102f3808;
+  --veil:#08222999; --focus:3px solid var(--sea);
+  --small:8px; --radius:14px; --large:22px; --pill:999px;
+  --xs:4px; --sm:8px; --md:16px; --lg:24px; --xl:32px; --xxl:48px;
+  --sans:system-ui,sans-serif; --serif:Georgia,'Times New Roman',serif;
+  --display:normal clamp(2.6rem,5vw,4.75rem)/1.03 var(--serif);
+  --title:normal clamp(2rem,3.7vw,3rem)/1.12 var(--serif);
+  --heading:normal 1.55rem/1.2 var(--serif);
+  --label:600 .9rem/1.4 var(--sans);
+  --body:1rem/1.55 var(--sans);
+  font:var(--body);color:var(--ink);background:var(--paper)
+}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+body,h1,h2,h3,p{margin:0}
+body{overflow-wrap:anywhere}
+a{color:var(--sea);text-underline-offset:.21em}
+a:hover{text-decoration:underline}
+h1{font:var(--title);letter-spacing:-.04em}
+button,input,textarea,select{font:inherit;color:inherit;min-width:0}
+button,input,textarea,select,.button{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--small);
+  padding:10px 14px;min-height:44px
+}
+button,.button,summary{font:var(--label);cursor:pointer}
+button:hover,.button:hover,summary:hover{background:var(--mist)}
+.primary{color:var(--on-accent);background:var(--accent);border-color:transparent}
+.primary:hover{background:var(--accent);filter:brightness(.94)}
+button:disabled{cursor:default;opacity:.6}
+:focus-visible{outline:var(--focus);outline-offset:3px}
+dialog{color:var(--ink);background:var(--surface);border:0;border-radius:var(--large);box-shadow:var(--shadow);padding:var(--lg);max-height:90dvh}
+dialog::backdrop{background:var(--veil)}
+small,.hint{font-size:.875rem;color:var(--muted)}
+.brand,#brand{display:flex;align-items:center;gap:10px;font-size:1.2rem;letter-spacing:-.035em;color:var(--ink);font-weight:750;text-decoration:none}
+.keeper-mark{width:40px;height:40px;flex:none}
+@media(max-width:580px){
+  :root{--lg:18px;--xl:24px;--xxl:32px}
+  .brand,#brand{font-size:1.05rem;gap:6px}
+  .keeper-mark{width:34px;height:34px}
+}

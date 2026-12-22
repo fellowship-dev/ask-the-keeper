@@ -13,6 +13,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.js",
+    "demo": "node scripts/demo.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
   },

@@ -41,10 +41,10 @@ async function route(req,env,access) {
   if (read && path==='/brand.css') return brandCSS(await branding(await database(env.DB),env))
   if (pageRead && path==='/studio') return env.ASSETS.fetch(new Request(new URL('/studio.html',url)))
   if (pageRead && readerPath) {
-    const articles = path==='/robots.txt' ? [] : (await published(await database(env.DB))).articles
+    const {articles,signals} = path==='/robots.txt' ? {articles:[]} : await published(await database(env.DB))
     if (path==='/sitemap.xml' || path==='/robots.txt') return discovery(path,publicOrigin,articles)
     const site = await branding(env.DB,env)
-    return page(env.ASSETS,new URL(path,publicOrigin),site,articles)
+    return page(env.ASSETS,new URL(path,publicOrigin),site,articles,signals)
   }
   if (read && path==='/api/public') {
     const db = await database(env.DB)

@@ -1,7 +1,10 @@
+import {previewReader} from './preview.js'
 import { render } from './format.js'
 
 const $ = id => document.getElementById(id)
 const copy = {
+  coast:['Show lighthouse illustration','Mostrar la ilustración del faro'],
+  organize:['Organize this article','Organizar este artículo'],
   welcome:['Sign in with your invited account.','Ingresa con la cuenta que recibió la invitación.'],
   backTeam:['Back to team','Volver al equipo'],shareTitle:['Invitation ready','Invitación lista'],
   team:['Team','Equipo'],options:['Settings','Ajustes'],close:['Close','Cerrar'],
@@ -29,7 +32,6 @@ const copy = {
   favicon:['Browser icon','Ícono de pestaña'],clearLogo:['Remove logo','Quitar logo'],clearIcon:['Remove icon','Quitar ícono'],
   accent:['Brand color','Color de marca'],support:['Contact support URL (optional)','Enlace de soporte (opcional)'],
   attribution:['Show “Powered by Ask the Keeper”','Mostrar “Creado con Ask the Keeper”'],
-  credit:['Powered by Ask the Keeper','Creado con Ask the Keeper'],
   applyBrand:['Publish branding','Publicar cambios de marca'],brandSaved:['Branding published','Marca actualizada'],
   badImage:['Select a PNG, JPEG or WebP up to 5 MB.','Selecciona un PNG, JPEG o WebP de hasta 5 MB.'],
   studio:['Article studio','Editor de artículos'],site:['Help center ↗','Centro de ayuda ↗'],
@@ -71,17 +73,21 @@ function localize(site) {
   language = site.locale?.startsWith('es') ? 1 : 0
   document.documentElement.lang = language ? 'es' : 'en'
   document.title = t('studio')
-  $('mark').hidden = !site.logo
-  if (site.logo) $('mark').src = site.logo
-  document.querySelector('.brand svg').toggleAttribute('hidden',!!site.logo)
-  $('name').hidden = !!(site.logo && site.wordmark)
-  $('mark').alt = $('name').hidden ? site.name : ''
-  $('name').textContent = site.name || t('studio')
+  applyIdentity(site)
   document.querySelectorAll('[data-t]').forEach(el => el.textContent = t(el.dataset.t))
   $('filter').placeholder = t('filter')
   $('filter').setAttribute('aria-label', t('filter'))
   $('keywords').placeholder = t('example')
   $('publicNote').textContent = t('publicNote')
+}
+function applyIdentity(site) {
+  $('mark').hidden = !site.logo
+  if (site.logo) $('mark').src = site.logo
+  document.querySelector('.keeper-mark').hidden = !!site.logo
+  document.querySelector('.entry-mark').src = site.logo || '/mark.svg'
+  $('name').hidden = !!(site.logo && site.wordmark)
+  $('mark').alt = $('name').hidden ? site.name : ''
+  $('name').textContent = site.name || t('studio')
 }
 localize({locale:navigator.language})
 function notice(text = '', error = false) {
@@ -149,7 +155,7 @@ function list() {
     b.append(status)
     if (current?.id === a.id) b.setAttribute('aria-current','page')
     b.onclick = () => {
-      if (canLeave()) { notice(); openArticle(a) }
+      if (canLeave()) { notice(); openArticle(a); $('title').focus({preventScroll:true}) }
     }
     nav.append(b)
   }
@@ -279,6 +285,9 @@ document.addEventListener('keydown',e=>{
   if (e.key==='Escape' && !$('settings').hidden) { menu(false); $('options').focus() }
 })
 $('account').onfocusout = e=>{ if (e.relatedTarget && !$('account').contains(e.relatedTarget)) menu(false) }
+for (const dialog of [$('agents'),$('branding')]) {
+  dialog.addEventListener('close', ()=>$('options').focus({preventScroll:true}))
+}
 for (const el of document.querySelectorAll('[data-close]')) el.onclick = ()=>el.closest('dialog').close()
 $('agent').onclick = ()=>{
   $('manual').hidden = true
@@ -483,17 +492,15 @@ const brandDialog = $('branding')
 const imageKeys = ['logo','favicon']
 
 function previewBrand() {
-  $('sampleName').textContent = $('brandName').value
-  $('sampleDescription').textContent = $('description').value
-  $('sampleCredit').hidden = !$('attribution').checked
-  $('brandPreview').style.borderColor = $('accent').value
   for (const key of imageKeys) {
     $('old'+key).hidden = !images[key] || images[key]!==brand[key]
     $('new'+key).hidden = !images[key] || images[key]===brand[key]
     $('clear'+key).hidden = !images[key]
   }
+  previewReader($('brandPreview'), images, brand)
 }
 
+$('seeBrand').onclick = () => { brandDialog.scrollTop = 0 }
 $('appearance').onclick = () => {
   $('brandForm').reset()
   images = {}
@@ -505,6 +512,7 @@ $('appearance').onclick = () => {
   customColor = !!brand.revision
   $('brandName').value = brand.name
   for (const key of ['description','support','accent']) $(key).value = brand[key]
+  $('coast').checked = brand.coast ?? !brand.logo
   $('attribution').checked = brand.attribution
   $('brandError').textContent = ''
   previewBrand()
@@ -582,13 +590,13 @@ for (const key of imageKeys) {
 }
 $('brandForm').onsubmit = async event => {
   event.preventDefault()
-  const site = {...brand,...images,name:$('brandName').value.trim(),attribution:$('attribution').checked}
+  const site = {...brand,...images,coast:$('coast').checked,name:$('brandName').value.trim(),attribution:$('attribution').checked}
   for (const key of ['description','support','accent']) site[key] = $(key).value.trim()
   lockBrand(true)
   $('brandError').textContent = t('wait')
   try {
     brand = (await request('/api/manage',{action:'branding',site})).site
-    $('name').textContent = brand.name
+    applyIdentity(brand)
     brandDialog.close()
     notice(t('brandSaved'))
   } catch (error) {

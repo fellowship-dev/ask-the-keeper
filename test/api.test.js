@@ -331,3 +331,36 @@ test('Only the intended account can accept a current invitation, once',async t=>
   assert.equal((await post(email,{action:'accept',id:fresh})).status,409)
   assert.equal(await membership(env,email),null)
 })
+
+test('old section links survive inserting, moving and retiring headings across publication', async t => {
+  const {env,save,publish,change,call,catalog,manage} = fixture(t)
+  const original = {...guide,body:'## Sailing\nOne\n## Rebook\nTwo'}
+  // Simulate a pre-ID publication with an unpublished insertion.
+  const privateDraft = {...original,body:'## Intro\nPrivate\n'+original.body}
+  await catalog()
+  await env.DB.prepare('INSERT INTO answers(id,slug,draft,version,updated,live,liveVersion,published) VALUES(?,?,?,2,1,?,1,1)')
+    .bind('legacy','legacy',JSON.stringify(privateDraft),JSON.stringify(original)).run()
+  assert.match(await (await call('/a/legacy')).text(), /id="section-2">Rebook/)
+  const initial = await publish({id:'legacy',version:2})
+  assert.deepEqual(initial.sectionIds,[3,1,2])
+  const revision = await save({...initial,body:'## Rebook\nChanged\n## Sailing\nOne',sectionIds:[99,98]})
+  assert.deepEqual(revision.sectionIds,[2,1])
+  assert.deepEqual((await catalog()).articles[0].sectionIds,[3,1,2])
+  assert.equal((await manage({action:'publish',...initial})).status,409)
+  const live = await publish(revision)
+  const html = await (await call('/a/legacy')).text()
+  assert.match(html,/id="section-2">Rebook/)
+  assert.doesNotMatch(html,/section-3/)
+  const removed = await change({action:'unpublish',id:live.id,version:live.version})
+  const restored = await publish(await save({...removed,body:privateDraft.body}))
+  assert.deepEqual(restored.sectionIds,[4,1,2])
+})
+
+test('duplicate headings follow their own content and ambiguous changes retire links',async t => {
+  const {save,publish} = fixture(t)
+  const a = await publish(await save({...guide,body:'## Go\nFirst\n## Go\nSecond'}))
+  const b = await save({...a,body:'## Go\nSecond\n## Go\nFirst'})
+  assert.deepEqual(b.sectionIds,[2,1])
+  const c = await save({...b,body:'## Go\nThird\n## Go\nFourth'})
+  assert.deepEqual(c.sectionIds,[3,4])
+})
