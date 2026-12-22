@@ -23,6 +23,17 @@ one approved answer and verify its link signed out.
 
 [Read the install guide](docs/agent-install.md) · [Connect your agent over MCP](docs/setup.md#bring-your-own-agent)
 
+## Can someone solve the problem from the guide?
+
+[Use the support-guide skill](.agents/skills/support-guide/SKILL.md) with a fresh agent. Give it an approved example and an isolated test environment.
+
+```text
+Read .agents/skills/support-guide/SKILL.md. Turn this support question into a
+guide. Test it with a new reader who has never seen the answer. Give me the
+draft, the first point of confusion and the evidence for each outcome.
+Keep the source conversation private. Stop before publishing.
+```
+
 ## The second time someone asks, send the link
 
 **“Can I move my ferry ticket to a later sailing?”** You already wrote a good reply yesterday. Paste it into Studio or ask your agent to turn it into a draft. Check the cutoff, preview the steps and publish.

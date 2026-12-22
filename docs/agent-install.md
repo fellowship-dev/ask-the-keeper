@@ -16,9 +16,13 @@ The finish line is a real guide the owner can update and a customer can read sig
 - Set each Worker secret through the Cloudflare dashboard or pipe it from the approved secret manager directly into `npx wrangler secret put EDITOR_TOKEN` and optionally `npx wrangler secret put AGENT_TOKEN`. Disable shell tracing. If the owner must enter a key, use the dashboard directly. Local .dev.vars never configures production.
 - For an existing install, preserve names, binding, keys and content. Follow the [backup procedure](setup.md#run-it-by-hand) before an authorized upgrade. Skip provisioning and key creation on a resumed installation. Never run test/walk.mjs on a live site.
 
+## Author and test the answer
+
+Follow the [support-guide skill](../.agents/skills/support-guide/SKILL.md) before calling an article ready. Confirm that a fresh reader can solve the task or reach the correct safe handoff. A working URL is a separate check.
+
 ## Publish the first answer
 
-Open the deployed root and /studio. Check that /api/public returns the intended site as JSON. An empty catalog is normal. If MCP was requested, follow the [connection guide](setup.md#bring-your-own-agent), check tools/list and save the approved draft once. Otherwise help the owner paste the question and answer into Studio. Keep the first sentence useful on its own.
+Open the deployed root and /studio. Check that /api/public returns the intended site as JSON. An empty catalog is normal. If MCP was requested, follow the [connection guide](setup.md#bring-your-own-agent), check tools/list and reuse the reviewed draft or save it once if missing. Otherwise help the owner paste the question and answer into Studio. Keep the first sentence useful on its own.
 
 The owner signs in with the editor key, reviews everything including public keywords, and chooses **Review & publish** and **Publish**. Wait for Studio to verify the article. Use **Copy link**. If approval is pending, report the Studio URL and stop before publication.
 
@@ -31,6 +35,6 @@ In the checkout with dependencies installed, run the following using the actual 
 node scripts/verify-link.mjs https://YOUR-WORKER/a/YOUR-SLUG
 ```
 
-If Chromium is unavailable, use a fresh signed-out browser. Open the link directly, check the expected title and answer, reload and find it again from the homepage. A login wall, empty shell or mismatched answer fails the check.
+If Chromium is unavailable, use a fresh signed-out browser with /api/events blocked before navigation. Open the link directly, check the expected title and answer, reload and find it again from the homepage. A login wall, empty shell or mismatched answer fails the check.
 
 Return the public guide link, Studio URL, selected account label, Worker and database names, source revision, secret storage location without values, MCP status, checks performed and elapsed times. Report any remaining blocker precisely. Never present a local rehearsal as a production deployment.
