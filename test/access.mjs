@@ -1,0 +1,69 @@
+import {createServer} from 'node:http'
+import assert from 'node:assert/strict'
+import {chromium} from 'playwright'
+import {randomBytes, createHash} from 'node:crypto'
+
+const base = 'https://127.0.0.1:8791'
+const browser = await chromium.launch()
+const callback = createServer((req,res)=>res.end('Complete'))
+await new Promise(resolve=>callback.listen(0,'127.0.0.1',resolve))
+try {
+  const ctx = await browser.newContext({ignoreHTTPSErrors:true,baseURL:base})
+  const api = ctx.request
+  const user = {'x-test-user':'editor@example.org'}
+  const guest = {'x-test-user':'guest@example.org'}
+  const challenge = await api.post('/mcp')
+  assert.equal(challenge.status(),401)
+  assert.match(challenge.headers()['www-authenticate'],/resource_metadata/)
+  const meta = await (await api.get('/.well-known/oauth-protected-resource/mcp')).json()
+  assert.equal(meta.resource,base+'/mcp')
+  const discovery = await (await api.get('/.well-known/oauth-authorization-server')).json()
+  assert.equal(discovery.registration_endpoint,base+'/oauth/register')
+  const signIn = await api.post('/api/auth/sign-in/social',{headers:{origin:base},data:{provider:'google'}})
+  assert.equal(signIn.status(),200)
+  const google = new URL((await signIn.json()).url)
+  assert.equal(google.hostname,'accounts.google.com')
+  assert.equal(google.searchParams.get('redirect_uri'),base+'/api/auth/callback/google')
+  assert.equal((await api.get('/api/manage',{headers:guest})).status(),401)
+  assert.equal((await api.get('/api/manage',{headers:user})).status(),200)
+  assert.equal((await api.post('/api/manage',{headers:user,data:{}})).status(),403)
+  const redirect_uri = 'http://127.0.0.1:'+callback.address().port+'/callback'
+  const client = await api.post('/oauth/register',{data:{client_name:'Ferry',redirect_uris:[redirect_uri],
+    grant_types:['authorization_code','refresh_token'],response_types:['code'],token_endpoint_auth_method:'none'}})
+  assert.equal(client.status(),201)
+  const {client_id} = await client.json()
+  const code_verifier = randomBytes(32).toString('base64url')
+  const code_challenge = createHash('sha256').update(code_verifier).digest('base64url')
+  const resource = base+'/mcp'
+  const url = '/authorize?'+new URLSearchParams({client_id,redirect_uri,response_type:'code',resource,
+    code_challenge,code_challenge_method:'S256',state:'ferry',scope:'mcp'})
+  assert.match((await api.get(url,{maxRedirects:0})).headers().location,/studio\?connect=/)
+  const denied = await api.get(url,{headers:guest,maxRedirects:0})
+  const retry = new URL(denied.headers().location)
+  assert.equal(retry.searchParams.get('connect'),new URL(url,base).search)
+  assert.equal(retry.searchParams.get('error'),'denied')
+  const page = await ctx.newPage()
+  page.setDefaultTimeout(6000)
+  await page.setExtraHTTPHeaders(user)
+  for (const action of ['Cancel','Allow access']) {
+    await page.goto(url)
+    const returned = page.waitForResponse(r=>r.url()===base+'/authorize' && r.request().method()==='POST')
+    await page.getByText(action,{exact:true}).click()
+    const res = await returned
+    assert.equal(res.status(),302)
+    const target = new URL(res.headers().location)
+    assert.equal(target.origin+target.pathname,redirect_uri)
+    await page.waitForURL(u=>u.href===target.href)
+    const params = target.searchParams
+    assert.equal(params.get('state'),'ferry')
+    if (action==='Cancel') { assert.equal(params.get('error'),'access_denied'); continue }
+    const token = await api.post('/oauth/token',{form:{client_id,redirect_uri,resource,code_verifier,
+      grant_type:'authorization_code',code:params.get('code')}})
+    assert.equal(token.status(),200)
+    const headers = {authorization:'Bearer '+(await token.json()).access_token}
+    assert.equal((await api.get('/api/manage',{headers})).status(),401)
+    const result = await api.post('/mcp',{headers,data:{jsonrpc:'2.0',id:1,method:'tools/list'}})
+    assert.equal(result.status(),200)
+    assert.deepEqual((await result.json()).result.tools.map(t=>t.name),['search','usefulness_report','list_drafts','save_draft'])
+  }
+} finally { callback.close(); await browser.close() }

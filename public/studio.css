@@ -93,3 +93,5 @@ article pre {white-space:pre-wrap}
 #branding input[type=file] {font-size:.85rem}
 #branding [id^=clear] {border:none;color:#943515}
 #brandError {color:#943515}
+#google {margin:0 0 1.5rem}
+#login, #connection {overflow-wrap:anywhere}

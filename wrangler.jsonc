@@ -2,6 +2,8 @@
   "name": "fellowship-help",
   "main": "src/worker.js",
   "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",

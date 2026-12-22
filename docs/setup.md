@@ -5,15 +5,24 @@
 ## Your first answer
 
 1. [Deploy to your own Cloudflare account](https://deploy.workers.cloudflare.com/?url=https://github.com/fellowship-dev/fellowship-help). Use one Worker and a new D1 database per site. Choose a unique Worker and database name if you already have a site. Keep the DB binding. Set SITE_NAME, DESCRIPTION and LOCALE (en or es) in wrangler.jsonc.
-2. Generate two independent random keys in a password manager (at least 32 characters each). Set EDITOR_TOKEN and AGENT_TOKEN as Worker secrets in the deploy form or under Settings → Variables and Secrets. Leave AGENT_TOKEN unset to disable agents. Never put keys into source, article text or a URL.
+2. Generate two independent random keys in a password manager (at least 32 characters each). Set EDITOR_TOKEN and AGENT_TOKEN as Worker secrets in the deploy form or under Settings → Variables and Secrets. Leave AGENT_TOKEN unset to disable key-based agent access. Never put keys into source, article text or a URL.
 3. Open /studio with the editor key. Write a question customers already ask. Put the short answer first, then steps and an example. Add terms customers use. Everything in a published guide, including search terms, is public.
 4. Save the draft and select **Review & publish**. After publishing, Studio verifies the public URL and published data without credentials. Copy the link and try it in a private window. For an automated signed-out check, see [Verify a link](agent-install.md#verify-a-link). Later edits stay private until you publish again. Unpublishing removes the public entry on the next load. Previously downloaded copies may remain.
 
-The screenshots use fictional test data. Each installation starts empty. This is a small help center for one trusted editorial team. Anyone with the editor key can publish any article. There are no individual accounts, private reader groups or ticket inboxes.
+The screenshots use fictional test data. Each installation starts empty. This is a small help center for one trusted editorial team. Anyone with the editor key can publish any article. There are no private reader groups or ticket inboxes.
+
+## Google sign-in
+
+1. Set PUBLIC_ORIGIN to the canonical HTTPS origin without a trailing slash. Bind a dedicated KV namespace as OAUTH_KV for client registrations and grants. Keep nodejs_compat enabled. Reserve one Worker, D1 database and KV namespace per installation.
+2. Create a [Google web client](https://console.cloud.google.com/auth/clients). Register exactly `https://YOUR-WORKER/api/auth/callback/google`. For a Workspace team choose Internal if available. Otherwise add the intended test users while testing.
+3. Set Worker secrets GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, BETTER_AUTH_SECRET (a fresh independent 32-byte random value) and EDITOR_EMAILS (comma-separated exact Google addresses). Use the dashboard or your secret manager. Keep the owner recovery key. The button appears on the canonical /studio only when all bindings are present.
+4. Choose **Continue with Google**. Every admitted editor can publish and change branding. Start with one owner. Removing an address and redeploying blocks that identity for Studio and MCP on the next request. Re-adding it can reactivate unexpired grants. Studio sessions last eight hours. Signing out of Studio leaves previously approved agents connected. Shared keys remain independent and must be rotated separately.
 
 ## Bring your own agent
 
-Connect a client supporting Streamable HTTP and custom bearer headers to https://YOUR-WORKER/mcp. Supply AGENT_TOKEN from your client's secret storage as an Authorization bearer token. Only connect a trusted agent. It can read and replace every draft. It cannot publish.
+For Google sign-in add `https://YOUR-WORKER/mcp` to a Streamable HTTP client that supports OAuth and dynamic registration. Omit custom headers. Start a connection, sign in if prompted, check the return host, and allow only the app you just opened. Ask for a list of tools. Expect search, usefulness_report, list_drafts and save_draft. Reconnect after 30 days at the latest. A client name alone does not prove who operates it.
+
+For a key-based connection, connect a client supporting Streamable HTTP and custom bearer headers to https://YOUR-WORKER/mcp. Supply AGENT_TOKEN from your client's secret storage as an Authorization bearer token. Only connect a trusted agent. It can read and replace every draft. It cannot publish.
 
 > Search for how to change a sailing. If no guide covers it, ask me for the approved policy and save a draft for review. Never invent a fee.
 
@@ -36,7 +45,7 @@ npm test
 npm run dev
 ```
 
-For CLI deployment, authenticate with Wrangler, check your selected account, run `npm run deploy` and follow D1 provisioning prompts. Set separate production secrets using `npx wrangler secret put EDITOR_TOKEN` and optionally `npx wrangler secret put AGENT_TOKEN`. Local data and secrets stay local. Keep the resulting database ID in your deployment configuration. See [D1 setup](https://developers.cloudflare.com/d1/get-started/) and [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
+For CLI deployment, authenticate with Wrangler, check your selected account, run `npm run deploy` and follow D1 and KV provisioning prompts. Set separate production secrets using `npx wrangler secret put EDITOR_TOKEN` and optionally `npx wrangler secret put AGENT_TOKEN`. Local data and secrets stay local. Keep the resulting database ID in your deployment configuration. See [D1 setup](https://developers.cloudflare.com/d1/get-started/) and [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
 
 Before upgrading, export D1 to protected storage with `npx wrangler d1 export fellowship-help --remote --output=backup.sql` using your actual database name and a fresh filename. Verify the export in a separate database. Preserve the binding on redeploy. Keep the prior Worker version for rollback. Rolling back code does not roll back data.
 

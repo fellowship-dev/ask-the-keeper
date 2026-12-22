@@ -20,6 +20,11 @@ jobs:
           path: dist/worker.js
           if-no-files-found: error
       - run: ./node_modules/.bin/playwright install --with-deps chromium --only-shell
+      - run: |
+          printf 'BETTER_AUTH_SECRET=%s\nGOOGLE_CLIENT_ID=ferry\nGOOGLE_CLIENT_SECRET=fixture\nEDITOR_EMAILS=editor@example.org\nPUBLIC_ORIGIN=https://127.0.0.1:8791\n' "$(openssl rand -hex 32)" >.dev.vars
+          ./node_modules/.bin/wrangler dev test/access-worker.js --local --local-protocol https --port 8791 --log-level error &
+          curl -kfsS --retry 20 --retry-connrefused --retry-delay 1 https://127.0.0.1:8791/api/access
+          node test/access.mjs
       - uses: actions/checkout@v4
         with:
           repository: fellowship-dev/flowchad

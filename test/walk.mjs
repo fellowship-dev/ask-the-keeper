@@ -120,7 +120,7 @@ async function reader(page, device) {
 async function studio(editor, visitor, device) {
   await editor.goto('/studio')
   await editor.locator('#key').fill(token)
-  await editor.locator('#login button').click()
+  await editor.locator('#login button[data-t=enter]').click()
   await editor.locator('#workspace').waitFor()
   if (!await editor.locator('#new').isVisible()) await editor.locator('#library summary').click()
   await editor.locator('#new').click()

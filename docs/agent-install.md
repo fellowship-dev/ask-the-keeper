@@ -11,7 +11,7 @@ The finish line is a real guide the owner can update and a customer can read sig
 ## Deploy a fresh site
 
 - Check for an existing installation before creating resources. For a fresh install choose unique Worker and D1 names using a short random suffix. In wrangler.jsonc set name, d1_databases[0].database_name, SITE_NAME, DESCRIPTION and LOCALE. Keep binding DB. Use the owner's account explicitly if several are available. Never connect an unrelated database.
-- Generate an independent random 32-byte hex EDITOR_TOKEN in owner-controlled secret storage. Add a different AGENT_TOKEN only if MCP is requested. The owner must be able to retrieve the editor key after you leave. Never send credentials through chat, source, logs, screenshots or command arguments.
+- Generate an independent random 32-byte hex EDITOR_TOKEN in owner-controlled secret storage. Add a different AGENT_TOKEN only for key-based MCP. For [Google access](setup.md#google-sign-in), preserve a dedicated OAUTH_KV namespace and configure the approved owner address. The owner must be able to retrieve the editor key after you leave. Never send credentials through chat, source, logs, screenshots or command arguments.
 - Run `npm run deploy` and follow D1 provisioning prompts. Confirm the new binding and preserve its database ID in the owner's configuration. If automatic provisioning is unavailable, create the named database with `npx wrangler d1 create <database-name>`, set database_id from the result and retry. Check for a partially created database before retrying.
 - Set each Worker secret through the Cloudflare dashboard or pipe it from the approved secret manager directly into `npx wrangler secret put EDITOR_TOKEN` and optionally `npx wrangler secret put AGENT_TOKEN`. Disable shell tracing. If the owner must enter a key, use the dashboard directly. Local .dev.vars never configures production.
 - For an existing install, preserve names, binding, keys and content. Follow the [backup procedure](setup.md#run-it-by-hand) before an authorized upgrade. Skip provisioning and key creation on a resumed installation. Never run test/walk.mjs on a live site.
@@ -24,7 +24,7 @@ Follow the [support-guide skill](../.agents/skills/support-guide/SKILL.md) befor
 
 Open the deployed root and /studio. Check that /api/public returns the intended site as JSON. An empty catalog is normal. If MCP was requested, follow the [connection guide](setup.md#bring-your-own-agent), check tools/list and reuse the reviewed draft or save it once if missing. Otherwise help the owner paste the question and answer into Studio. Keep the first sentence useful on its own.
 
-The owner signs in with the editor key, reviews everything including public keywords, and chooses **Review & publish** and **Publish**. Wait for Studio to verify the article. Use **Copy link**. If approval is pending, report the Studio URL and stop before publication.
+The owner signs in with Google or the editor key, reviews everything including public keywords, and chooses **Review & publish** and **Publish**. Wait for Studio to verify the article. Use **Copy link**. If approval is pending, report the Studio URL and stop before publication.
 
 ## Verify a link
 

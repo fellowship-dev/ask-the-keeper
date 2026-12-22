@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { readFile } from 'node:fs/promises'
-import worker from '../src/worker.js'
+import worker from '../src/app.js'
 
 // Run the Worker against its real schema and statements. Only the D1 transport
 // and the static asset binding are replaced here.
