@@ -73,3 +73,7 @@ To show a short sequence, write this on its own line, with a space on each side 
 ```
 
 The first field captions an ordered list. The steps stack on phones. Write a concrete example and explain how the reader can tell the change worked. Place screenshots beside the relevant step. For a safe interactive example see [the Flowchad preview](../.flowchad/README.md).
+
+## Move a help center
+
+Attach the new hostname to the same Worker and verify HTTPS, the catalog and Studio before switching. Keep both custom domains bound. Set PUBLIC_ORIGIN to the new HTTPS origin and LEGACY_HOST to the exact previous hostname, without a scheme or path. The old homepage, guides, Studio and discovery files permanently redirect to the new address. Existing API and MCP clients continue to work directly. MCP search returns canonical article links. Remove LEGACY_HOST to stop issuing new redirects. Browsers can cache permanent redirects, so keep both hostnames available.
