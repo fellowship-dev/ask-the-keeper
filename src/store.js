@@ -2,7 +2,7 @@ export class Problem extends Error {
   constructor(status, message) { super(message); this.status = status }
 }
 
-export const limits = {title:160, body:24000, category:64, keywords:300}
+export const limits = {title:160, body:24000, product:64, category:64, keywords:300}
 function field(value, max, required = false) {
   if (typeof value !== 'string' || value.length > max || (required && !value.trim())) {
     throw new Problem(400, 'Check the article fields and length limits.')
@@ -78,7 +78,10 @@ export async function mutate(db, data) {
       sql = 'INSERT INTO answers(id,slug,draft,version,updated) VALUES(?,?,?,1,?) ON CONFLICT DO NOTHING'
       args = [id,slug,JSON.stringify(draft),Date.now()]
     } else {
-      sql = 'UPDATE answers SET draft=?, updated=?, version=version+1 WHERE id=? AND version=?'
+      // Older editors omit product. Preserve its value in the same version-checked write.
+      const next = a.product === undefined
+        ? "json_set(?, '$.product', COALESCE(json_extract(draft, '$.product'), ''))" : '?'
+      sql = 'UPDATE answers SET draft='+next+', updated=?, version=version+1 WHERE id=? AND version=?'
       args = [JSON.stringify(draft),Date.now(),a.id,a.version]
     }
   } else if (action === 'publish' || action === 'unpublish') {

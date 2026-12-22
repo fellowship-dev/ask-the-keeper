@@ -10,6 +10,7 @@ const read = name=>readFile(name,'utf8')
 const catalog = await (await fetch('http://127.0.0.1:8787/api/public')).json()
 assert.deepEqual(catalog.articles.map(a=>a.slug).sort(),
   ['accessible','arrival','bikes','change-sailing','find-ticket','parking','pets','refund','weather'])
+for (const guide of catalog.articles) guide.product = 'Ferry'
 catalog.site = {name:'Cove Ferry',description:'Tickets, boarding and travel around the islands.',
   locale:'en',accent:'#00685e',logo:'',favicon:'',support:'',attribution:true}
 const logo = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44"><circle cx="22" cy="22" r="22" fill="#58439b"/><path fill="white" d="M8 29L22 7v22zm17 0V15l11 14zM8 31h28l-6 5H14z"/></svg>'

@@ -18,7 +18,7 @@ const copy = {
   filter:['Find an article','Buscar un artículo'],empty:['No matching articles','Sin coincidencias'],
   draft:['Draft','Borrador'],published:['Published','Publicado'],revision:['Draft · previous version live','Borrador · versión anterior publicada'],
   unsaved:['Unsaved edits','Cambios sin guardar'],refresh:['Reload','Recargar'],
-  question:['Question','Pregunta'],answer:['Answer','Respuesta'],category:['Category','Categoría'],
+  question:['Question','Pregunta'],answer:['Answer','Respuesta'],product:['Product (optional)','Producto (opcional)'],category:['Topic','Tema'],
   heading:['Heading','Título'],bold:['Bold','Negrita'],list:['List','Lista'],code:['Code','Código'],link:['Link','Enlace'],
   address:['Enter the web address','Ingresa la dirección web'],
   invalid:['Use an https:// or http:// address.','Usa una dirección https:// o http://.'],
@@ -43,7 +43,7 @@ const copy = {
 }
 let language = 0, token = '', articles = [], current = null, initial = '', busy = false
 const t = key => copy[key][language]
-const fields = { title:160, body:24000, category:64, keywords:300 }
+const fields = { title:160, body:24000, product:64, category:64, keywords:300 }
 for (const [id, limit] of Object.entries(fields)) $(id).maxLength = limit
 const narrow = matchMedia('(max-width:730px)')
 function localize(site) {
@@ -119,11 +119,11 @@ function list() {
   const nav = $('articles')
   nav.replaceChildren()
   for (const a of articles) {
-    if (!(a.title + ' ' + a.category).toLowerCase().includes(query)) continue
+    if (![a.title,a.product,a.category].join(' ').toLowerCase().includes(query)) continue
     const b = document.createElement('button')
     b.textContent = a.title
     const status = document.createElement('small')
-    status.textContent = state(a)
+    status.textContent = [a.product,state(a)].filter(Boolean).join(' · ')
     b.append(status)
     if (current?.id === a.id) b.setAttribute('aria-current','page')
     b.onclick = () => {
@@ -157,6 +157,8 @@ function openArticle(article) {
   current = article
   if (narrow.matches) $('library').open = false
   for (const k of Object.keys(fields)) $(k).value = article?.[k] ?? (k === 'category' ? t('general') : '')
+  const products = new Set(articles.map(a=>a.product || ''))
+  if (!article && products.size===1) $('product').value = articles[0].product || ''
   initial = JSON.stringify(values())
   $('state').textContent = state(article)
   $('sharing').hidden = !hasLive(article)
@@ -164,6 +166,7 @@ function openArticle(article) {
     $('live').href = '/a/' + encodeURIComponent(article.slug)
     verify(article)
   }
+  $('products').replaceChildren(...Array.from(products).filter(Boolean).map(x => new Option(x,x)))
   $('groups').replaceChildren(...Array.from(new Set(articles.map(a => a.category)), x => new Option(x,x)))
   list()
   changed()
@@ -236,7 +239,7 @@ window.addEventListener('keydown', event => {
 $('preview').onclick = () => {
   if (!valid()) return
   $('reviewTitle').textContent = $('title').value
-  $('reviewCategory').textContent = $('category').value
+  $('reviewCategory').textContent = [$('product').value,$('category').value].filter(Boolean).join(' › ')
   const terms = $('keywords').value.trim()
   $('reviewTerms').textContent = terms ? t('terms') + ' · ' + terms : ''
   $('reviewBody').replaceChildren()

@@ -7,12 +7,12 @@ function tool(name,description,properties,required=[]) {
   return {name,description,inputSchema:{type:'object',properties,required,additionalProperties:false}}
 }
 const tools = [
-  tool('search','Find published answers.',{query:string},['query']),
+  tool('search','Find published answers. Optionally filter by exact product name.',{query:string,product:string},['query']),
   tool('usefulness_report','Anonymous search gaps, article views, reading, copies and feedback. Last 7 UTC days by default.',
     {days:{type:'integer',minimum:1,maximum:90}}),
   tool('list_drafts','Read internal drafts, including IDs and versions.',{}),
   tool('save_draft','Create a private draft or replace it with all fields using id and version. Editors publish in Studio.',
-    {id:string,version:{type:'integer'},title:string,body:string,category:string,keywords:string},['title','body'])
+    {id:string,version:{type:'integer'},title:string,body:string,product:string,category:string,keywords:string},['title','body'])
 ]
 export async function rpc(db,msg,origin) {
   const {id,method,params={}} = msg
@@ -42,7 +42,8 @@ export async function rpc(db,msg,origin) {
     if (spec.name==='search') {
       if (typeof args.query!=='string' || !args.query.trim() || args.query.length>160) return fail(-32602,'Enter a query of 1–160 characters')
       const {articles,signals} = await published(db)
-      value = rank(articles,args.query,signals).slice(0,5).map(a=>({...a,url:origin+'/a/'+a.slug}))
+      const scope = args.product === undefined ? articles : articles.filter(a=>(a.product || '')===args.product)
+      value = rank(scope,args.query,signals).slice(0,5).map(a=>({...a,url:origin+'/a/'+a.slug}))
     } else if (spec.name==='usefulness_report') value = await report(db,args.days)
     else if (spec.name==='list_drafts') value = await drafts(db)
     else value = await mutate(db,{action:'save',article:args})

@@ -28,7 +28,7 @@ document.addEventListener('click', e=>{
   e.preventDefault()
   const href = link.getAttribute('href')
   if (href?.startsWith('#section-')) document.getElementById(href.slice(1))?.scrollIntoView()
-  else if (/^(\/|\/#topic-|\/a\/|#topic-)/.test(href)) parent.postMessage({path:href},'*')
+  else if (/^(\/|\/#product-|\/#topic-|\/a\/|#topic-)/.test(href)) parent.postMessage({path:href},'*')
 })
 mock.gallery({render(){
   import('../../public/reader.js').then(()=>{

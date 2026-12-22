@@ -44,3 +44,36 @@ test('flow diagrams stay readable as text and escape each step',()=>{
   const html=markup('!flow Fare | <ticket> | 2 & 3\n\nNext')
   assert.equal(html,'<figure><figcaption>Fare</figcaption><ol><li>&lt;ticket&gt;</li><li>2 &amp; 3</li></ol></figure><p>Next</p>')
 })
+
+test('a single product keeps topics visible and old topic links useful',async()=>{
+  const {directory,topicPath}=await import('../public/format.js')
+  const guides=[...articles,{...articles[0],slug:'dos',category:'Pago'}].map(a=>({...a,product:'A & B'}))
+  const all=directory(guides,true)
+  assert.match(all,/A &amp; B/)
+  assert.match(all,/2 guías/)
+  assert.doesNotMatch(all,/Todos los productos/)
+  for (const hash of ['#topic-Inicio',topicPath('Inicio','A & B')]) {
+    const one=directory(guides,true,hash)
+    assert.match(one,/a\/una/)
+    assert.doesNotMatch(one,/a\/dos/)
+  }
+})
+
+test('legacy topic links exclude unrelated products and unassigned topics keep their own scope',async()=>{
+  const {directory}=await import('../public/format.js')
+  const items=[
+    {product:'A',category:'Start',slug:'one'},
+    {product:'B',category:'Pay',slug:'two'},
+    {category:'Start',slug:'three'},
+    {category:'Pay',slug:'four'}
+  ].map(a=>({...a,title:a.slug}))
+  const old=directory(items,false,'#topic-Start')
+  assert.match(old,/a\/one/)
+  assert.match(old,/a\/three/)
+  assert.doesNotMatch(old,/a\/(two|four)/)
+  const unassigned=directory(items,false,'#product-/topic-Start')
+  assert.match(unassigned,/href="\/#product-"/)
+  assert.match(unassigned,/href="\/#product-\/topic-Pay"/)
+  assert.match(unassigned,/a\/three/)
+  assert.doesNotMatch(unassigned,/a\/(one|two|four)/)
+})

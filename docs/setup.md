@@ -77,3 +77,9 @@ The first field captions an ordered list. The steps stack on phones. Write a con
 ## Move a help center
 
 Attach the new hostname to the same Worker and verify HTTPS, the catalog and Studio before switching. Keep both custom domains bound. Set PUBLIC_ORIGIN to the new HTTPS origin and LEGACY_HOST to the exact previous hostname, without a scheme or path. The old homepage, guides, Studio and discovery files permanently redirect to the new address. Existing API and MCP clients continue to work directly. MCP search returns canonical article links. Remove LEGACY_HOST to stop issuing new redirects. Browsers can cache permanent redirects, so keep both hostnames available.
+
+## Organize guides by product
+
+In Studio choose **Product** above **Topic**. Reuse a suggested product name or type a new one. The product appears when its first guide goes live. A single product opens directly to its topics. With two or more products, readers can switch between them or browse all products. Unassigned guides remain accessible under Other guides. Product names are case-sensitive.
+
+On the homepage, search covers all products. Selecting a product narrows search and keeps related links within that product. Article links are independent of product and topic. Moving a guide keeps its URL, votes and history. MCP search accepts an optional exact `product` filter. The `save_draft` tool accepts `product` alongside `category` (topic). Omit product on an update to preserve it or pass an empty string to remove it.
