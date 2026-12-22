@@ -97,3 +97,27 @@ export function rank(articles, query = '', signals = {}) {
     b.article.updated - a.article.updated || String(a.article.id).localeCompare(String(b.article.id)))
     .map(result => result.article)
 }
+
+// A support question often includes words the article never uses. Keep strict
+// search first, then require at least two independent clues for partial matches.
+export function suggest({articles,signals}, query, product) {
+  const scope = product===undefined ? articles : articles.filter(a=>a.product===product)
+  const terms = [...new Set(words(query).filter(t=>!noise.has(t) && t.length>2))].slice(0,16)
+  if (!terms.length) return []
+  const strict = rank(scope,query,signals)
+  if (strict.length || terms.length<2) return strict.slice(0,3)
+  const clues = terms.map(term=>rank(scope,term,signals))
+  const scores = new Map()
+  for (const matches of clues) {
+    if (scope.length>3 && matches.length===scope.length) continue
+    matches.forEach((article,i)=>{
+      const result = scores.get(article) ?? {article,count:0,score:0}
+      result.count++
+      result.score += 1/(i+1)
+      scores.set(article,result)
+    })
+  }
+  return [...scores.values()].filter(r=>r.count>=2)
+    .sort((a,b)=>b.count-a.count || b.score-a.score)
+    .slice(0,3).map(r=>r.article)
+}

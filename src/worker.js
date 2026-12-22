@@ -1,5 +1,6 @@
 import {branding, saveBranding, brandImage, brandCSS} from './branding.js'
 import {page, discovery} from './pages.js'
+import {suggest} from '../public/search.js'
 import {record} from './analytics.js'
 import {Problem, database, drafts, published, mutate} from './store.js'
 import {rpc} from './mcp.js'
@@ -50,11 +51,18 @@ async function route(req,env) {
     return Response.json({site:await branding(db,env),...await published(db)})
   }
   const agent = path==='/mcp'
-  check(agent || path==='/api/manage' || path==='/api/events',404,'Page unavailable.')
+  check(agent || path==='/api/suggest' || path==='/api/manage' || path==='/api/events',404,'Page unavailable.')
   check(req.method==='POST' || (read && path==='/api/manage'),405,'Method not allowed.')
   const origin = req.headers.get('origin')
   check(!origin || origin===url.origin,403,'Unexpected origin.')
   if (path==='/api/events') return Response.json(await record(await database(env.DB),await payload(req)))
+  if (path==='/api/suggest') {
+    const {query,product} = await payload(req)
+    check(typeof query==='string' && query.trim() && query.length<=160,400,'Enter a question of 1–160 characters.')
+    check(product===undefined || (typeof product==='string' && product.length<=64),400,'Invalid product.')
+    const matches = suggest(await published(await database(env.DB)),query,product)
+    return Response.json({articles:matches.map(({title,slug})=>({title,url:publicOrigin+'/a/'+slug}))})
+  }
   const key = agent ? env.AGENT_TOKEN : env.EDITOR_TOKEN
   check(key?.trim().length>=32 && env.AGENT_TOKEN!==env.EDITOR_TOKEN &&
     req.headers.get('authorization')==='Bearer '+key,401,'Check your access key.')
