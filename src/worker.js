@@ -1,3 +1,5 @@
+import {page, discovery} from './pages.js'
+import {record} from './analytics.js'
 import {Problem, database, drafts, published, mutate} from './store.js'
 import {rpc} from './mcp.js'
 
@@ -22,38 +24,25 @@ async function payload(request) {
   check(data && typeof data==='object' && !Array.isArray(data),400,'Invalid JSON.')
   return data
 }
-async function feedback(db,request) {
-  const {id,helpful} = await payload(request)
-  check(typeof id==='string' && id.length<=64 && typeof helpful==='boolean',400,'Invalid feedback.')
-  const voter = request.headers.get('cookie')?.match(/(?:^|; *)fh_vote=([a-f0-9-]{36})(?:;|$)/)?.[1] || crypto.randomUUID()
-  const row = await db.prepare(`INSERT INTO votes(article,voter,helpful)
-    SELECT id,?,? FROM answers WHERE id=? AND live IS NOT NULL
-    ON CONFLICT(article,voter) DO UPDATE SET helpful=excluded.helpful RETURNING article`)
-    .bind(voter,Number(helpful),id).first()
-  check(row,404,'Article unavailable.')
-  return Response.json({ok:true},{headers:{'Set-Cookie':'fh_vote='+voter+'; HttpOnly; Secure; SameSite=Strict; Path=/api/feedback; Max-Age=7776000'}})
-}
 async function route(req,env) {
   const url = new URL(req.url)
   const path = url.pathname
   const read = req.method==='GET'
   const site = {name:env.SITE_NAME || 'Fellowship Help',locale:env.LOCALE==='es'?'es':'en',description:env.DESCRIPTION||''}
-  if (read && (path==='/' || path==='/studio' || path.startsWith('/a/'))) {
-    let missing = false
-    if (path.startsWith('/a/')) {
-      const db = await database(env.DB)
-      missing = !await db.prepare('SELECT id FROM answers WHERE slug=? AND live IS NOT NULL').bind(path.slice(3)).first()
-    }
-    const page = await env.ASSETS.fetch(new Request(new URL(path==='/studio'?'/studio.html':'/index.html',url)))
-    return missing ? new Response(page.body,{status:404,headers:page.headers}) : page
+  if (read && path==='/studio') return env.ASSETS.fetch(new Request(new URL('/studio.html',url)))
+  if (read && (path==='/' || path.startsWith('/a/') || path==='/sitemap.xml' || path==='/robots.txt')) {
+    const origin = env.PUBLIC_ORIGIN ? new URL(env.PUBLIC_ORIGIN).origin : url.origin
+    const articles = path==='/robots.txt' ? [] : (await published(await database(env.DB))).articles
+    if (path==='/sitemap.xml' || path==='/robots.txt') return discovery(path,origin,articles)
+    return page(env.ASSETS,new URL(path,origin),site,articles)
   }
   if (read && path==='/api/public') return Response.json({site,...await published(await database(env.DB))})
   const agent = path==='/mcp'
-  check(agent || path==='/api/manage' || path==='/api/feedback',404,'Page unavailable.')
+  check(agent || path==='/api/manage' || path==='/api/events',404,'Page unavailable.')
   check(req.method==='POST' || (read && path==='/api/manage'),405,'Method not allowed.')
   const origin = req.headers.get('origin')
   check(!origin || origin===url.origin,403,'Unexpected origin.')
-  if (path==='/api/feedback') return feedback(await database(env.DB),req)
+  if (path==='/api/events') return Response.json(await record(await database(env.DB),await payload(req)))
   const key = agent ? env.AGENT_TOKEN : env.EDITOR_TOKEN
   check(key?.trim().length>=32 && env.AGENT_TOKEN!==env.EDITOR_TOKEN &&
     req.headers.get('authorization')==='Bearer '+key,401,'Check your access key.')
@@ -75,6 +64,7 @@ export default {
     const out = new Response(res.body,res)
     out.headers.set('Cache-Control','no-store')
     out.headers.set('X-Content-Type-Options','nosniff')
+    if (/^\/(studio|api|mcp)\b/.test(new URL(req.url).pathname)) out.headers.set('X-Robots-Tag','noindex')
     if (res.status===405) out.headers.set('Allow','POST')
     return out
   }

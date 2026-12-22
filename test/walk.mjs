@@ -54,7 +54,14 @@ async function reader(page, device) {
   await page.locator('.group').first().waitFor()
   await capture(page, device+'-home')
   const input = page.locator('#query')
+  const events = []
+  page.on('request', req=>{
+    if (req.url().endsWith('/api/events')) events.push(req.postDataJSON())
+  })
   await input.fill('zzzzzzzzz')
+  const miss = page.waitForRequest(req=>req.url().endsWith('/api/events') && req.postDataJSON().event==='miss')
+  await input.press('Enter')
+  await miss
   await page.locator('#results button').click()
   assert.equal(await input.inputValue(),'')
   if (device === 'desktop') {
@@ -80,12 +87,17 @@ async function reader(page, device) {
   await page.locator('.tools button').click()
   await page.waitForFunction(() => navigator.clipboard.readText().then(text => text === location.href))
   const [response] = await Promise.all([
-    page.waitForResponse(r => r.url().endsWith('/api/feedback')),
+    page.waitForResponse(r => r.url().endsWith('/api/events') && r.request().postDataJSON().event==='yes'),
     page.locator('.vote button').first().click()
   ])
   assert(response.ok())
   assert.equal('query' in response.request().postDataJSON(),false)
   await page.locator('.vote button').first().waitFor({state:'detached'})
+  assert.equal(events.filter(e=>e.event==='miss').length,1)
+  assert.equal(events.filter(e=>e.event==='search').length,1)
+  assert.equal(events.filter(e=>e.event==='first_open').length,1)
+  assert.doesNotMatch(JSON.stringify(events), /sailng|zzzzzzzzz/)
+  assert.deepEqual(await page.context().cookies(),[])
   await page.goBack()
   await first.waitFor()
   assert.equal(await input.inputValue(),'sailng')
