@@ -1,3 +1,4 @@
+import {membership,owner,team} from './team.js'
 import {betterAuth} from 'better-auth/minimal'
 import {OAuthProvider} from '@cloudflare/workers-oauth-provider'
 import {escape} from '../public/format.js'
@@ -16,10 +17,6 @@ function google(env) {
   })
 }
 
-function allowed(env,email) {
-  return !!email && env.EDITOR_EMAILS.toLowerCase().split(',').map(s=>s.trim()).includes(email)
-}
-
 async function identity(req,env) {
   const session = await google(env).api.getSession({headers:req.headers})
   return session?.user.emailVerified === true ? session.user.email.toLowerCase() : null
@@ -35,18 +32,20 @@ async function login(req,env,path) {
   if (req.method!=='POST' || req.headers.get('origin')!==env.PUBLIC_ORIGIN) return error(403)
   if (path==='/api/auth/sign-out') return auth.handler(req)
   if (path!=='/api/auth/sign-in/social') return error(404)
-  const {connect} = await req.json()
+  const {connect,invite} = await req.json()
   if (connect && (typeof connect!=='string' || !connect.startsWith('?') || connect.length>4096)) return error(400)
-  const callbackURL = connect ? '/authorize'+connect : '/studio'
+  if (invite && !/^[a-f0-9-]{36}$/.test(invite)) return error(400)
+  const callbackURL = connect ? '/authorize'+connect : invite ? '/studio?invite='+invite : '/studio'
   return auth.handler(new Request(req.url,{method:'POST',headers:req.headers,
     body:JSON.stringify({provider:'google',callbackURL,errorCallbackURL:'/studio?error=google',disableRedirect:true})}))
 }
 
 async function consent(req,env,email) {
   const oauth = env.OAUTH_PROVIDER
+  const member = await membership(env,email)
   if (req.method==='GET') {
     const request = await oauth.parseAuthRequest(req)
-    if (!allowed(env,email)) {
+    if (!member) {
       const back = new URL('/studio',env.PUBLIC_ORIGIN)
       back.searchParams.set('connect',new URL(req.url).search)
       if (email) back.searchParams.set('error','denied')
@@ -77,7 +76,7 @@ async function consent(req,env,email) {
       <button name="decision" value="deny">${es?'Cancelar':'Cancel'}</button>
       <button class="primary" name="decision" value="approve">${es?'Permitir acceso':'Allow access'}</button></form></html>`,{headers})
   }
-  if (req.method!=='POST' || !allowed(env,email) || req.headers.get('origin')!==env.PUBLIC_ORIGIN) return error(403)
+  if (req.method!=='POST' || !member || req.headers.get('origin')!==env.PUBLIC_ORIGIN) return error(403)
   const form = await req.clone().formData()
   const handle = form.get('handle')
   if (form.get('decision')!=='approve') {
@@ -86,7 +85,7 @@ async function consent(req,env,email) {
   }
   const {request,headers} = await oauth.approveConsent(req,handle,{scope:['mcp']})
   const {redirectTo} = await oauth.completeAuthorization({
-    request,userId:email,metadata:{},scope:request.scope,props:{email,until:Date.now()+30*86400000}
+    request,userId:email,metadata:{},scope:request.scope,props:{email,member,until:Date.now()+30*86400000}
   })
   headers.set('Location',redirectTo)
   return new Response(null,{status:302,headers})
@@ -99,8 +98,9 @@ function provider(origin,identify) {
     scopesSupported:['mcp'],requiredScopes:['mcp'],allowTokenExchangeGrant:false,
     resourceMetadata:{resource:origin+'/mcp',authorization_servers:[origin]},
     accessTokenTTL:3600, refreshTokenTTL:2592000,
-    apiHandler:{fetch(req,env,ctx) {
-      if (!allowed(env,ctx.props?.email) || !(ctx.props.until>Date.now())) return error(403)
+    apiHandler:{async fetch(req,env,ctx) {
+      const member = await membership(env,ctx.props?.email)
+      if (!member || member!==(ctx.props.member ?? 'configured') || !(ctx.props.until>Date.now())) return error(403)
       return app.fetch(req,env,'agent')
     }},
     defaultHandler:{async fetch(req,env) {
@@ -118,15 +118,17 @@ export function worker(identify) {
     try {
       if (path==='/api/access') {
         const email = enabled && await identify(req,env)
-        return Response.json({google:enabled,editor:!!email && allowed(env,email),denied:!!email && !allowed(env,email)},
+        const editor = !!(email && await membership(env,email))
+        return Response.json({google:enabled,editor,owner:!!email && owner(env,email),email:email||null,denied:!!email && !editor},
           {headers:{'Cache-Control':'no-store'}})
       }
       if (!enabled) return app.fetch(req,env)
       if (path.startsWith('/api/auth/')) return await login(req,env,path)
+      if (path==='/api/team') return await team(req,env,await identify(req,env))
       const authorization = req.headers.get('authorization')
       if (path==='/api/manage' && !authorization) {
         if (req.method!=='GET' && req.headers.get('origin')!==origin) return error(403)
-        if (!allowed(env,await identify(req,env))) return error(401)
+        if (!await membership(env,await identify(req,env))) return error(401)
         return app.fetch(req,env,'editor')
       }
       if (path==='/mcp' && env.AGENT_TOKEN && authorization==='Bearer '+env.AGENT_TOKEN) return app.fetch(req,env)

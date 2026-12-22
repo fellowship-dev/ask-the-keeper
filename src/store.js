@@ -16,6 +16,9 @@ const initialized = new WeakSet()
 export async function database(db) {
   if (!initialized.has(db)) {
     await db.batch([
+      db.prepare(`CREATE TABLE IF NOT EXISTS team (
+        id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, invitedBy TEXT NOT NULL,
+        expires INTEGER NOT NULL, accepted INTEGER)`),
       db.prepare(`CREATE TABLE IF NOT EXISTS branding (
         id INTEGER PRIMARY KEY, settings TEXT NOT NULL, logo TEXT, favicon TEXT,
         revision INTEGER NOT NULL)`),
