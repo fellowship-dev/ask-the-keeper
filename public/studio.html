@@ -33,12 +33,7 @@
     <p class="intro" id="welcome" data-t="welcome"></p>
     <button type="button" hidden id="join" class="primary" data-t="join"></button>
     <button type="button" hidden id="google" class="primary" data-t="google"></button>
-    <template id="localKey">
-    <label for="key" data-t="key"></label>
-    <input id="key" type="password" required autocomplete="current-password" spellcheck="false">
-    <p class="hint" data-t="access"></p>
-    <button class="primary" data-t="enter"></button>
-    </template>
+
   </form>
   <div id="workspace" hidden>
     <details id="library" open>
@@ -164,6 +159,7 @@
   </form>
   <p role="status" id="feedback"></p>
   <div id="members"></div>
+  <button id="backTeam" hidden data-t="backTeam"></button>
 </dialog>
 <dialog class="panel" id="agents" aria-labelledby="agentsTitle">
   <div class="row"><h1 id="agentsTitle" data-t="agent"></h1><button data-close data-t="close"></button></div>

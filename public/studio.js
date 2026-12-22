@@ -3,6 +3,7 @@ import { render } from './format.js'
 const $ = id => document.getElementById(id)
 const copy = {
   welcome:['Sign in with your invited account.','Ingresa con la cuenta que recibió la invitación.'],
+  backTeam:['Back to team','Volver al equipo'],shareTitle:['Invitation ready','Invitación lista'],
   team:['Team','Equipo'],options:['Settings','Ajustes'],close:['Close','Cerrar'],
   agent:['Connect an agent','Conectar un agente'],
   agentHelp:['Paste the address into your agent’s MCP settings. Sign in with Google and approve the connection.','Pega la dirección en los ajustes MCP de tu agente. Ingresa con Google y autoriza la conexión.'],
@@ -33,7 +34,6 @@ const copy = {
   badImage:['Select a PNG, JPEG or WebP up to 5 MB.','Selecciona un PNG, JPEG o WebP de hasta 5 MB.'],
   studio:['Article studio','Editor de artículos'],site:['Help center ↗','Centro de ayuda ↗'],
   logout:['Sign out','Salir'],key:['Editor token','Clave de edición'],
-  access:['Use the editor token from your site administrator.','Usa la clave que te entregó quien administra el sitio.'],
   enter:['Sign in','Entrar'],library:['Articles','Artículos'],new:['+ New article','+ Nuevo artículo'],
   filter:['Find an article','Buscar un artículo'],empty:['No matching articles','Sin coincidencias'],
   draft:['Draft','Borrador'],published:['Published','Publicado'],revision:['Draft · previous version live','Borrador · versión anterior publicada'],
@@ -241,8 +241,14 @@ async function start() {
   if (state.editor && !invite) return run(load)
   if (!state.google) {
     $('welcome').hidden = true
-    $('login').append($('localKey').content.cloneNode(true))
-    localize(state.site)
+    const label = element('label',t('key'))
+    label.htmlFor = 'key'
+    const key = document.createElement('input')
+    Object.assign(key,{id:'key',type:'password',required:true,autocomplete:'current-password'})
+    const enter = element('button',t('enter'))
+    enter.dataset.t = 'enter'
+    enter.className = 'primary'
+    $('login').append(label,key,enter)
   } else {
     $('google').hidden = false
     if (invite) {
@@ -258,7 +264,9 @@ async function start() {
     }
   }
   $('login').hidden = false
+  notice()
 }
+notice(t('wait'))
 start().catch(()=>notice(t('offline'),true))
 
 function menu(open) {
@@ -291,8 +299,11 @@ async function copyValue(value,button,input) {
 }
 $('copyAgent').onclick = ()=>copyValue(location.origin+'/mcp',$('copyAgent'),$('manual'))
 $('team').onclick = ()=>{
+  $('members').replaceChildren()
+  $('inviteForm').hidden = false
+  $('backTeam').hidden = true
+  $('peopleTitle').textContent = t('team')
   $('people').showModal()
-  $('address').focus()
   refreshTeam()
 }
 $('inviteForm').onsubmit = event=>{
@@ -304,7 +315,8 @@ function element(tag,text) {
   el.textContent = text
   return el
 }
-function memberRow(person) {
+$('backTeam').onclick = ()=>refreshTeam()
+function memberRow(person,sharing) {
   const active = !!person.accepted
   const expired = !active && person.expires<=Date.now()
   const row = element('section','')
@@ -316,6 +328,7 @@ function memberRow(person) {
   if (!active && !expired) {
     const link = location.origin+'/studio?invite='+person.id
     const copy = element('button',t('copy'))
+    if (sharing) copy.className = 'primary'
     const input = element('input','')
     input.hidden = input.readOnly = true
     input.setAttribute('aria-label',t('copy'))
@@ -330,7 +343,7 @@ function memberRow(person) {
   remove.onclick = ()=>{
     if (confirm(remove.textContent+' · '+person.email+'?')) refreshTeam({action:'remove',id:person.id,active})
   }
-  actions.append(remove)
+  if (!sharing) actions.append(remove)
   row.append(actions)
   return row
 }
@@ -341,14 +354,24 @@ async function refreshTeam(data) {
   $('inviteForm').inert = $('members').inert = true
   try {
     const {members} = await request('/api/team',data)
-    $('members').replaceChildren(...members.map(memberRow))
-    if (data?.action==='invite') $('address').value = ''
+    const sharing = data?.action==='invite'
+    const visible = sharing ? members.filter(m=>m.email===data.email) : members
+    $('members').replaceChildren(...visible.map(m=>memberRow(m,sharing)))
+    $('peopleTitle').textContent = t(sharing?'shareTitle':'team')
+    $('inviteForm').hidden = sharing
+    $('backTeam').hidden = !sharing
+    if (sharing) $('address').value = ''
     $('feedback').textContent = data?.action==='invite'?t('ready'):data?t('accessUpdated'):''
   } catch (err) {
     $('feedback').textContent = err.status===409?t('conflict'):t('offline')
   } finally {
     $('people').setAttribute('aria-busy','false')
     $('inviteForm').inert = $('members').inert = false
+    if ($('people').open) {
+      $('people').scrollTop = 0
+      if ($('inviteForm').hidden) $('members').querySelector('button')?.focus()
+      else $('address').focus()
+    }
   }
 }
 $('out').onclick = async () => {

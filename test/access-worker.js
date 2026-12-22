@@ -1,3 +1,9 @@
 // Only this CI entry substitutes a fictional identity for Google's callback.
 import {worker} from '../src/worker.js'
-export default worker(req=>req.headers.get('x-test-user'))
+const app = worker(req=>req.headers.get('x-test-user'))
+
+export default {
+  fetch(req,env,ctx) {
+    return app.fetch(req,{...env,LOCALE:req.headers.get('x-test-language') || 'en'},ctx)
+  }
+}
