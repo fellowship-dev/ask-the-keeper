@@ -56,7 +56,7 @@ export function productPath(name) {
 }
 
 export function topicPath(category, product) {
-  const prefix = product ? productPath(product) + '/' : '#'
+  const prefix = product !== undefined ? productPath(product) + '/' : '#'
   return prefix + 'topic-' + encodeURIComponent(category || 'General')
 }
 
@@ -78,15 +78,17 @@ export function directory(articles, es, hash = '') {
   const names = [...products.keys()].sort((a,b)=>a.localeCompare(b))
   const label = name => escape(name || (es?'Otras guías':'Other guides'))
   const many = names.length > 1
+  const legacyTopic = hash.startsWith('#topic-') && articles.some(a=>topicPath(a.category)===hash)
   const switcher = many ? '<div class="products"><a href="/" '+(current===null?'aria-current="page"':'')+'>'+
     (es?'Todos los productos':'All products')+'</a>'+names.map(name=>
     '<a href="/'+escape(productPath(name))+'" '+(current===name?'aria-current="page"':'')+'>'+label(name)+'</a>').join('')+'</div>' : ''
   return switcher + names.map(name=>{
     if (current!==null && current!==name) return ''
     const items = products.get(name)
+    if (legacyTopic && !items.some(a=>topicPath(a.category)===hash)) return ''
     const title = name || many ? '<div class="product-title"><h2><a href="/'+escape(productPath(name))+'">'+
       label(name)+'</a></h2><small>'+items.length+(es?(items.length===1?' guía':' guías'):(items.length===1?' guide':' guides'))+'</small></div>' : ''
-    return title + topicGrid(items, es, hash, name, !many || current!==null)
+    return title + topicGrid(items, es, hash, name || many ? name : undefined, !many || current!==null)
   }).join('')
 }
 
@@ -98,7 +100,7 @@ function topicGrid(articles, es, hash, name, showFilters) {
     groups.get(category).push(item)
   }
   const active = [...groups.keys()].find(c => topicPath(c,name)===hash || topicPath(c)===hash)
-  const all = name ? productPath(name) : ''
+  const all = name !== undefined ? productPath(name) : ''
   const filters = '<div class="topics"><a href="/'+escape(all)+'" '+(!active?'aria-current="page"':'')+'>'+
     (es?'Todas las guías':'All guides')+'</a>'+[...groups.keys()].map(c =>
     '<a href="/'+escape(topicPath(c,name))+'" '+(active===c?'aria-current="page"':'')+'>'+escape(c)+'</a>').join('')+'</div>'

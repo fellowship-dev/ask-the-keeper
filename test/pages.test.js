@@ -58,3 +58,22 @@ test('a single product keeps topics visible and old topic links useful',async()=
     assert.doesNotMatch(one,/a\/dos/)
   }
 })
+
+test('legacy topic links exclude unrelated products and unassigned topics keep their own scope',async()=>{
+  const {directory}=await import('../public/format.js')
+  const items=[
+    {product:'A',category:'Start',slug:'one'},
+    {product:'B',category:'Pay',slug:'two'},
+    {category:'Start',slug:'three'},
+    {category:'Pay',slug:'four'}
+  ].map(a=>({...a,title:a.slug}))
+  const old=directory(items,false,'#topic-Start')
+  assert.match(old,/a\/one/)
+  assert.match(old,/a\/three/)
+  assert.doesNotMatch(old,/a\/(two|four)/)
+  const unassigned=directory(items,false,'#product-/topic-Start')
+  assert.match(unassigned,/href="\/#product-"/)
+  assert.match(unassigned,/href="\/#product-\/topic-Pay"/)
+  assert.match(unassigned,/a\/three/)
+  assert.doesNotMatch(unassigned,/a\/(one|two|four)/)
+})

@@ -157,6 +157,8 @@ function openArticle(article) {
   current = article
   if (narrow.matches) $('library').open = false
   for (const k of Object.keys(fields)) $(k).value = article?.[k] ?? (k === 'category' ? t('general') : '')
+  const products = new Set(articles.map(a=>a.product || ''))
+  if (!article && products.size===1) $('product').value = articles[0].product || ''
   initial = JSON.stringify(values())
   $('state').textContent = state(article)
   $('sharing').hidden = !hasLive(article)
@@ -164,7 +166,7 @@ function openArticle(article) {
     $('live').href = '/a/' + encodeURIComponent(article.slug)
     verify(article)
   }
-  $('products').replaceChildren(...Array.from(new Set(articles.map(a => a.product).filter(Boolean)), x => new Option(x,x)))
+  $('products').replaceChildren(...Array.from(products).filter(Boolean).map(x => new Option(x,x)))
   $('groups').replaceChildren(...Array.from(new Set(articles.map(a => a.category)), x => new Option(x,x)))
   list()
   changed()

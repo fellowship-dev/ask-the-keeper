@@ -126,7 +126,7 @@ function article(item, items) {
   }
   if (item.category) {
     add(crumbs,'span','›')
-    add(crumbs,'a',item.category).href = '/'+topicPath(item.category,item.product)
+    add(crumbs,'a',item.category).href = '/'+topicPath(item.category,item.product || (items.some(a=>a.product)?'':undefined))
   }
   const columns = add(content, 'div', '', 'columns')
   const reader = add(columns, 'article')
