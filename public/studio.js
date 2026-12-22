@@ -204,6 +204,7 @@ request('/api/access').then(access => {
   if (!access.google || token) return
   googleEnabled = true
   $('google').hidden = false
+  document.querySelector('#login [data-t=enter]').classList.remove('primary')
   if (access.denied || params.has('error')) notice(t('restricted'),true)
   if (access.editor) run(load)
 }).catch(() => {})
