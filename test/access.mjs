@@ -1,9 +1,12 @@
+import {createServer} from 'node:http'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 import {randomBytes, createHash} from 'node:crypto'
 
 const base = 'https://127.0.0.1:8791'
 const browser = await chromium.launch()
+const callback = createServer((req,res)=>res.end('Complete'))
+await new Promise(resolve=>callback.listen(0,'127.0.0.1',resolve))
 try {
   const ctx = await browser.newContext({ignoreHTTPSErrors:true,baseURL:base})
   const api = ctx.request
@@ -24,7 +27,7 @@ try {
   assert.equal((await api.get('/api/manage',{headers:guest})).status(),401)
   assert.equal((await api.get('/api/manage',{headers:user})).status(),200)
   assert.equal((await api.post('/api/manage',{headers:user,data:{}})).status(),403)
-  const redirect_uri = 'http://127.0.0.1:6543/callback'
+  const redirect_uri = 'http://127.0.0.1:'+callback.address().port+'/callback'
   const client = await api.post('/oauth/register',{data:{client_name:'Ferry',redirect_uris:[redirect_uri],
     grant_types:['authorization_code','refresh_token'],response_types:['code'],token_endpoint_auth_method:'none'}})
   assert.equal(client.status(),201)
@@ -38,7 +41,6 @@ try {
   const page = await ctx.newPage()
   page.setDefaultTimeout(6000)
   await page.setExtraHTTPHeaders(user)
-  await page.route(url=>url.origin==='http://127.0.0.1:6543',route=>route.fulfill({body:'Complete'}))
   for (const action of ['Cancel','Allow access']) {
     await page.goto(url)
     const returned = page.waitForResponse(r=>r.url()===base+'/authorize' && r.request().method()==='POST')
@@ -47,6 +49,7 @@ try {
     assert.equal(res.status(),302)
     const target = new URL(res.headers().location)
     assert.equal(target.origin+target.pathname,redirect_uri)
+    await page.waitForURL(u=>u.href===target.href)
     const params = target.searchParams
     assert.equal(params.get('state'),'ferry')
     if (action==='Cancel') { assert.equal(params.get('error'),'access_denied'); continue }
@@ -59,4 +62,4 @@ try {
     assert.equal(result.status(),200)
     assert.deepEqual((await result.json()).result.tools.map(t=>t.name),['search','usefulness_report','list_drafts','save_draft'])
   }
-} finally { await browser.close() }
+} finally { callback.close(); await browser.close() }
