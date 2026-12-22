@@ -130,8 +130,10 @@ function article(item, items) {
   add(tools, 'small', t('Updated ', 'Actualizado el ') + date)
   const copy = add(tools, 'button', t('Copy link', 'Copiar enlace'))
   copy.setAttribute('aria-live', 'polite')
-  const url = location.origin + location.pathname
   copy.onclick = async () => {
+    const hash = location.hash
+    const section = /^#section-\d+$/.test(hash) && reader.querySelector(hash)
+    const url = location.origin + location.pathname + (section ? hash : '')
     try {
       await navigator.clipboard.writeText(url)
       emit({event:'copy',id:item.id})

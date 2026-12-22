@@ -4,9 +4,11 @@ import {chromium} from 'playwright'
 const url = new URL(process.argv[2])
 const local = ['localhost','127.0.0.1','[::1]'].includes(url.hostname)
 assert(url.protocol==='https:' || (local && url.protocol==='http:'), 'Use HTTPS for public links')
-assert(!url.username && !url.password && !url.search && !url.hash && /^\/a\/[a-z0-9-]+$/.test(url.pathname),
+assert(!url.username && !url.password && !url.search && (!url.hash || /^#section-\d+$/.test(url.hash)) && /^\/a\/[a-z0-9-]+$/.test(url.pathname),
   'Use the public article URL from Copy link')
 
+const section = url.hash
+url.hash = ''
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage()
@@ -25,6 +27,10 @@ try {
   }
   await checkArticle(await page.goto(url.href))
   await checkArticle(await page.reload())
+  if (section) {
+    await page.goto(url.href+section)
+    await page.locator('article h2'+section).waitFor()
+  }
   await page.goto(url.origin)
   await page.locator('#query').fill(guide.title)
   await page.locator('#results a[href="'+url.pathname+'"]').first().click()

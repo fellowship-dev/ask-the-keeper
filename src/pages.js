@@ -28,7 +28,7 @@ export async function page(assets,url,site,articles) {
     (missing ? '<meta name="robots" content="noindex">' : '<link rel="canonical" href="'+e(url.href)+'">')+
     '<meta property="og:title" content="'+e(title)+'"><meta property="og:description" content="'+e(description)+'">'
   let shell = await template.text()
-  if (site.logo) shell = shell.replace('<body>', '<body class="branded">')
+  if (site.logo) shell = shell.replace('<body>', site.wordmark?'<body class="branded wordmark">':'<body class="branded">')
     .replace(/<svg viewBox="0 0 40 40".*?<\/svg>/,()=>'<img class="logo" src="'+e(site.logo)+'" alt="">')
     .replace(/<svg class="coast"[\s\S]*?<\/svg>/,'')
   const html = shell

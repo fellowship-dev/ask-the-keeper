@@ -29,7 +29,7 @@ function image(value,previous,icon) {
       raw.slice(-8,-4)!=='IEND') {
     throw new Problem(400,'Choose a smaller PNG image.')
   }
-  return encoded
+  return {encoded,wide:header.getUint32(16) > 1.7*header.getUint32(20)}
 }
 
 export async function saveBranding(db,env,site) {
@@ -52,6 +52,7 @@ export async function saveBranding(db,env,site) {
   const settings = {
     name:site.name.trim(), description:site.description.trim(), support:site.support,
     accent:site.accent, attribution:site.attribution, revision,
+    wordmark:logo===null ? !!previous.wordmark : !!logo.wide,
     logo:site.logo?'/brand/logo.png?v='+revision:'',
     favicon:site.favicon?'/brand/favicon.png?v='+revision:''
   }
@@ -59,7 +60,7 @@ export async function saveBranding(db,env,site) {
     VALUES (1,?,?,?,?) ON CONFLICT(id) DO UPDATE SET settings=excluded.settings,
     logo=COALESCE(excluded.logo,branding.logo),favicon=COALESCE(excluded.favicon,branding.favicon),
     revision=excluded.revision WHERE branding.revision=? RETURNING revision`)
-    .bind(JSON.stringify(settings),logo,favicon,revision,previous.revision).first()
+    .bind(JSON.stringify(settings),logo?.encoded ?? logo,favicon?.encoded ?? favicon,revision,previous.revision).first()
   if (!row) conflict()
   return {...settings,locale:previous.locale}
 }

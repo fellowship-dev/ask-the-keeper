@@ -101,8 +101,9 @@ footer a {display:inline-block;padding:12px 0;color:inherit}
 .branded #hero h1,.branded article h1 {font-family:inherit;font-weight:720;letter-spacing:-.04em}
 .branded #hero h1 {max-width:none;font-size:clamp(2rem,4vw,3.25rem)}
 .branded #description {max-width:64ch}
-.branded #name {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.wordmark #name {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 .logo {width:auto;max-width:min(165px,40vw);max-height:50px;object-fit:contain}
+.branded:not(.wordmark) .logo {max-width:46px;max-height:42px}
 .branded label,.branded button,.branded .entry {border-color:var(--edge)}
 .branded label {box-shadow:0 5px 18px #152d550c}
 .branded .group h2:before {background:var(--accent)}
