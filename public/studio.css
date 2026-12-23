@@ -60,6 +60,7 @@ nav small,#members small,.change small,#tabs small{display:block;font-weight:400
 #original{margin-top:var(--md);padding:var(--md);background:var(--paper);border:1px solid var(--edge);border-radius:var(--small)}
 #original article{padding-top:var(--sm)}
 #originalBody h2{font:var(--label);font-size:1.05rem}
+#originalNote:empty{display:none}
 #match{margin-top:var(--sm)}
 #reload,#withdraw,#back,#backTeam{border-color:transparent;text-decoration:underline;text-underline-offset:.21em}
 #reload,#withdraw,#back,#cancelBrand,[data-close],#members .remove{margin-left:auto}

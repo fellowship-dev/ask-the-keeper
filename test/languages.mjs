@@ -162,7 +162,11 @@ let passes = 0
 async function studio(page, device, ui) {
   const pass = passes++
   const t = key => words[key][ui === 'en' ? 0 : 1]
-  const shot = (name,fullPage = true) => capture(page,device+'-studio-'+name+'-'+ui,fullPage)
+  // The whole page on a wide screen. On a narrow one the screen as a person sees it, from the language tabs down.
+  const shot = async (name,from) => {
+    if (from && device === 'mobile') await page.locator(from).evaluate(el => el.scrollIntoView())
+    await capture(page,device+'-studio-'+name+'-'+ui,!!from && device === 'desktop')
+  }
   if (ui === 'en') {
     // The site's interface is Spanish. The English pass reads the same data with the interface language changed.
     await page.route(url => ['/api/access','/api/manage'].includes(url.pathname), async route => {
@@ -201,7 +205,7 @@ async function studio(page, device, ui) {
   assert.equal(await tab('es').getAttribute('aria-current'), 'true')
   assert.equal(await page.locator('#original:visible,#behind:visible,#match:visible').count(), 0)
   await library()
-  await shot('translations')
+  await shot('translations','header')
 
   // The translation is the same editor, beside the live text of the original.
   await tab('en').click()
@@ -213,7 +217,7 @@ async function studio(page, device, ui) {
   const [source,form] = await Promise.all(['#original','#edit'].map(id => page.locator(id).boundingBox()))
   assert(device === 'desktop' ? source.x+source.width <= form.x && Math.abs(source.y-form.y) < 40 : source.y+source.height <= form.y, 'The original sits beside the editor, or above it on a narrow screen')
   assert(await page.locator('#original').evaluate(el => el.scrollWidth <= el.clientWidth))
-  await shot('side-by-side')
+  await shot('side-by-side','#tabs')
 
   // Publishing the original is never blocked. The review says which translations it leaves behind.
   await tab('es').click()
@@ -223,7 +227,7 @@ async function studio(page, device, ui) {
   await page.locator('#preview').click()
   await page.locator('#publicNote',{hasText:t('note')}).waitFor()
   assert.equal(await page.locator('#review .primary:visible').count(), 1)
-  await shot('publish-note',false)
+  await shot('publish-note')
   await page.locator('#publish').click()
   await message(t('published'))
   await library()
@@ -236,13 +240,12 @@ async function studio(page, device, ui) {
   assert.equal(await page.locator('#behind').innerText(), t('behindOriginal'))
   await page.locator('#match').waitFor()
   assert((await page.locator('#originalNote').innerText()).includes(t('matches')))
-  await library()
-  await shot('behind')
+  await shot('behind','#tabs')
   await page.locator('#match').click()
   assert.equal(await page.locator('#correctTitle').innerText(), t('matches'))
   await page.locator('#correctReason').fill('Only the cutoff example changed in the original')
   assert.equal(await page.locator('#correctDialog .primary:visible').count(), 1)
-  await shot('matches',false)
+  await shot('matches')
   await page.locator('#correctSubmit').click()
   await message(t('matched'))
   assert.equal(await page.locator('#behind:visible,#match:visible').count(), 0)
