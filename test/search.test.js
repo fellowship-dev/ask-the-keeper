@@ -109,7 +109,8 @@ const german = [
   {id: 'lake', title: 'Parken an der Seestrasse', category: 'Am Anleger', keywords: 'Parkhaus, Nachtgebuehr', body: 'Das Parkhaus an der Seestrasse ist über Nacht geöffnet.', updated: 6},
   {id: 'change', title: 'Änderung einer Buchung', category: 'Fahrkarten', keywords: 'umbuchen', body: 'Öffnen Sie **Meine Reisen** und wählen Sie eine andere Abfahrt.', updated: 7}
 ]
-const found = (query, lang = 'de') => rank(german, query, undefined, lang).map(article => article.id)
+const within = (query, lang) => rank(german, query, undefined, lang).map(article => article.id)
+const found = query => within(query, 'de')
 
 test('German reads ß as ss and an umlaut as ae, oe or ue, whichever way the guide or the question spells it', () => {
   for (const [query, expected] of [
@@ -123,7 +124,7 @@ test('German reads ß as ss and an umlaut as ae, oe or ue, whichever way the gui
   assert.deepEqual(found('über'), ['lake', 'bike'])
   // Outside German none of these rules exist.
   for (const lang of [undefined, 'en', 'es']) {
-    for (const query of ['Hafenstrasse', 'Seestraße', 'Ueberfahrt', 'Stellplaetze', 'Fussweg']) assert.deepEqual(found(query, lang), [], query)
+    for (const query of ['Hafenstrasse', 'Seestraße', 'Ueberfahrt', 'Stellplaetze', 'Fussweg']) assert.deepEqual(within(query, lang), [], query)
   }
 })
 
@@ -146,7 +147,7 @@ test('a German compound answers the word inside it, below a guide that starts wi
   assert.deepEqual(found('plan'), [])
   assert.deepEqual(found('karten'), [])
   assert.deepEqual(found('schrift'), [])
-  for (const lang of [undefined, 'en', 'es']) assert.deepEqual(found('Änderung', lang), ['change'])
+  for (const lang of [undefined, 'en', 'es']) assert.deepEqual(within('Änderung', lang), ['change'])
 })
 
 test('German questions lose German filler only, and conversation needs two clues', () => {
@@ -165,7 +166,7 @@ test('German questions lose German filler only, and conversation needs two clues
     assert.deepEqual(rank(english, 'will the hat die', undefined, lang).map(a => a.id), ['will'])
     assert.deepEqual(rank(english, 'the hat', undefined, lang).map(a => a.id), ['hat', 'will'])
     assert.deepEqual(rank(english, 'will sizes', undefined, lang), [])
-    assert.deepEqual(found('Wo ist der Anleger?', lang), [])
+    assert.deepEqual(within('Wo ist der Anleger?', lang), [])
   }
   assert.deepEqual(rank(english, 'will sizes', undefined, 'de').map(a => a.id), ['hat'])
 })
