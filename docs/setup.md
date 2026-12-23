@@ -33,10 +33,10 @@ The screenshots use fictional test data. Each installation starts empty. This is
 
 ## Invite your team
 
-| Role | Save drafts | Publish and unpublish | Change branding | Connect an agent |
-| --- | --- | --- | --- | --- |
-| Reviewer | Yes | Yes | Yes | Yes, for drafts only |
-| Writer | Yes | No | No | Yes, for drafts only |
+| Role | Save drafts | Record a check | Publish and unpublish | Change branding | Connect an agent |
+| --- | --- | --- | --- | --- | --- |
+| Reviewer | Yes | Yes | Yes | Yes | Yes, for drafts and checks |
+| Writer | Yes | Yes | No | No | Yes, for drafts and checks |
 
 The Worker enforces the role on every request. A writer sees no **Publish**, **Unpublish** or **Branding** control and gets a 403 for those actions. EDITOR_TOKEN acts as a reviewer.
 
@@ -47,9 +47,9 @@ The Worker enforces the role on every request. A writer sees no **Publish**, **U
 
 ## Bring your own agent
 
-When signed in with Google, choose **Settings → Connect an agent → Copy MCP address**. Add `https://YOUR-WORKER/mcp` to a Streamable HTTP client that supports OAuth and dynamic registration. Omit custom headers. Start a connection, sign in if prompted, check the return host, and allow only the app you just opened. Ask for a list of tools. Expect search, usefulness_report, list_drafts and save_draft. Reconnect after 30 days at the latest. A client name alone does not prove who operates it. An agent connected by a writer or a reviewer saves drafts only.
+When signed in with Google, choose **Settings → Connect an agent → Copy MCP address**. Add `https://YOUR-WORKER/mcp` to a Streamable HTTP client that supports OAuth and dynamic registration. Omit custom headers. Start a connection, sign in if prompted, check the return host, and allow only the app you just opened. Ask for a list of tools. Expect search, usefulness_report, list_drafts, save_draft, list_due and record_check. Reconnect after 30 days at the latest. A client name alone does not prove who operates it. An agent connected by a writer or a reviewer saves drafts and records checks. It never publishes.
 
-For a key-based connection, connect a client supporting Streamable HTTP and custom bearer headers to https://YOUR-WORKER/mcp. Supply AGENT_TOKEN from your client's secret storage as an Authorization bearer token. Only connect a trusted agent. It can read and replace every draft. It cannot publish.
+For a key-based connection, connect a client supporting Streamable HTTP and custom bearer headers to https://YOUR-WORKER/mcp. Supply AGENT_TOKEN from your client's secret storage as an Authorization bearer token. Only connect a trusted agent. It can read and replace every draft and record a check of any published article. It cannot publish.
 
 > Search for how to change a sailing. If no guide covers it, ask me for the approved policy and save a draft for review. Never invent a fee.
 
@@ -57,10 +57,20 @@ For a key-based connection, connect a client supporting Streamable HTTP and cust
 - **search** takes a query and returns up to five published answers with links.
 - **list_drafts** returns every draft including IDs, versions and the latest change under `change`.
 - **save_draft** takes title, body, category, keywords and a required `reason` of 1 to 300 characters. Add `sources` as up to 10 strings of at most 300 characters each, such as a decision ID or a link. Pass both id and version for a complete replacement. Read again on a conflict. Omitted category or keywords become empty.
+- **list_due** returns the published articles that are [due](#check-published-articles), the longest wait first. Each has id, slug, title, the public `url`, the `published` time and the last check under `checked` with its person, agent, reason, sources and time, or null.
+- **record_check** takes the article id, a required `reason` of 1 to 300 characters and the same optional `sources`. It records that the published article was compared with the product and is still correct. Use save_draft instead when the article is wrong.
+
+## Check published articles
+
+A published article is **due** when the newer of its last publish and its last check is older than REVIEW_DAYS days. REVIEW_DAYS is a Worker variable in wrangler.jsonc. It defaults to 90. A missing, negative or non-numeric value also means 90. Set it to 0 to turn this off. Then nothing is due and Studio shows no mark. After an upgrade, every article published longer ago than the interval is due.
+
+A check records that a person or an agent compared the published article with the real product and found it still correct. It needs a reason of 1 to 300 characters and takes the same optional sources as save_draft. It changes no text and no version, and readers see nothing of it. Only a published article can be checked. Publishing again also makes the article current.
+
+In Studio a due article carries **Check due** in **Articles** and beside its status. Open it, compare it with the product and choose **Still correct**. Enter the reason, add sources one per line and choose **Record check**. Writers and reviewers can both do this. When the article is wrong, edit and publish it instead. To let your own agent do the comparison, follow [the periodic check guide](../openwiki/guides/check.md). The help center has no scheduler, sends no reminders and never signs in to your product.
 
 ## Who changed an article and why
 
-Every save, publish and unpublish adds a history entry with the resulting version, the action, the person, the time and for an agent its client name, reason and sources. The person is the signed-in Google address, or `key` when EDITOR_TOKEN or AGENT_TOKEN was used. An agent approved before this feature has no stored client name until it reconnects. A publish also stores the published text. Studio shows the latest change under the open article. Before **Publish**, the review lists the latest 10 changes since the published version, or since creation for an unpublished article, so an agent’s reason and sources stay visible after a later edit. Open **History** for the latest 50 entries, newest first. Members can read the same list from `GET /api/manage?history=ARTICLE_ID`. Reasons and sources stay private and are never part of the public article. Changes made before this feature have no entry.
+Every save, publish, unpublish and check adds a history entry with the resulting version, the action, the person, the time and for an agent its client name, reason and sources. The person is the signed-in Google address, or `key` when EDITOR_TOKEN or AGENT_TOKEN was used. An agent approved before this feature has no stored client name until it reconnects. A publish also stores the published text. Studio shows the latest change under the open article. Before **Publish**, the review lists the latest 10 changes since the published version, or since creation for an unpublished article, so an agent’s reason and sources stay visible after a later edit. Open **History** for the latest 50 entries, newest first. Members can read the same list from `GET /api/manage?history=ARTICLE_ID`. Reasons and sources stay private and are never part of the public article. Changes made before this feature have no entry.
 
 An agent can record an unanswered question as a draft with the missing information in its body. Expert assignment and notifications are still manual. Content supports paragraphs, level-two headings, bullets, bold, inline code and links.
 

@@ -48,6 +48,7 @@
       <h1 id="sheetTitle" class="sr" data-t="studio"></h1>
       <div class="row">
         <strong id="state"></strong>
+        <strong id="due" hidden data-t="due"></strong>
         <span id="unsaved" hidden data-t="unsaved"></span>
         <button id="reload" data-t="refresh"></button>
       </div>
@@ -92,6 +93,7 @@
         <div class="row">
           <a id="live" target="_blank" rel="noopener" data-t="live"></a>
           <button id="copy" data-t="copy"></button>
+          <button id="correct" data-t="stillCorrect"></button>
           <button id="withdraw" data-t="unpublish"></button>
         </div>
         <p class="hint" id="check"></p>
@@ -178,6 +180,17 @@
   <p role="status" id="feedback"></p>
   <div id="members"></div>
   <button id="backTeam" hidden data-t="backTeam"></button>
+</dialog>
+<dialog class="panel" id="correctDialog" aria-labelledby="correctTitle">
+  <div class="row"><h1 id="correctTitle" data-t="stillCorrect"></h1><button data-close data-t="close"></button></div>
+  <form id="correctForm">
+    <p class="hint" data-t="checkHelp"></p>
+    <label for="correctReason" data-t="reason"></label>
+    <textarea autofocus id="correctReason" rows="2" required maxlength="300"></textarea>
+    <label for="correctSources" data-t="sourceLines"></label>
+    <textarea id="correctSources" rows="3"></textarea>
+    <button class="primary" data-t="recordCheck"></button>
+  </form>
 </dialog>
 <dialog class="panel" id="agents" aria-labelledby="agentsTitle">
   <div class="row"><h1 id="agentsTitle" data-t="agent"></h1><button data-close data-t="close"></button></div>

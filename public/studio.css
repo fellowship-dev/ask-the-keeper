@@ -5,7 +5,7 @@ header,.row,.tools,.confirm,.inviteFields,#members section div{
 header{background:var(--surface);border-bottom:1px solid var(--edge);padding:var(--md) max(4vw,(100vw - 1200px)/2)}
 .brand{margin-right:auto;min-width:0}
 #mark{max-width:158px;max-height:40px;object-fit:contain}
-header a,.row a,label,#state{font:var(--label)}
+header a,.row a,label,#state,#due{font:var(--label)}
 header a{margin-right:var(--md)}
 label{display:block;margin:var(--md) 0 var(--xs)}
 input,textarea{width:100%}
@@ -44,7 +44,9 @@ nav button{display:block;text-align:left;width:100%;background:transparent;borde
 nav button[aria-current]{background:var(--surface);border-color:var(--edge);box-shadow:inset var(--xs) 0 var(--accent)}
 nav small,#members small,.change small{display:block;font-weight:400;margin-top:var(--xs)}
 #sheet{min-width:0;background:var(--surface);padding:var(--md) var(--xl) var(--lg);border:1px solid var(--edge);border-radius:var(--large)}
-#state{padding:var(--xs) var(--md);color:var(--sea);background:var(--mist);border-radius:var(--pill)}
+#state,#due{padding:var(--xs) var(--md);border-radius:var(--pill)}
+#state{color:var(--sea);background:var(--mist)}
+#due{border:1px solid var(--signal)}
 #reload,#withdraw,#back,#backTeam{border-color:transparent;text-decoration:underline;text-underline-offset:.21em}
 #reload,#withdraw,#back,#cancelBrand,[data-close],#members .remove{margin-left:auto}
 #title{font:var(--heading);letter-spacing:-.02em}
@@ -88,7 +90,7 @@ article pre{white-space:pre-wrap}
 .panel{width:min(94%,540px);padding-bottom:var(--lg)}
 .inviteFields input{flex:1 1 200px}
 #members section,.changes>li{padding:var(--md) 0;border-top:1px solid var(--edge)}
-#members section div,#feedback,#agents p,#agents input,#copyAgent{margin-top:var(--md)}
+#members section div,#feedback,#agents p,#agents input,#copyAgent,#correctForm button{margin-top:var(--md)}
 #members a{padding-block:var(--sm)}
 #feedback:not(:empty){color:var(--muted);margin-bottom:var(--md)}
 
@@ -118,7 +120,7 @@ article pre{white-space:pre-wrap}
   #edit input,#body{scroll-margin-block:80px}
 }
 @media(max-width:480px){
-  .inviteFields button,#copyAgent{width:100%}
+  .inviteFields button,#copyAgent,#correctForm button{width:100%}
   #members .remove{margin-left:0}
   #login{padding:var(--lg)}
   .taxonomy{display:block}

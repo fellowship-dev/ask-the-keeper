@@ -10,16 +10,20 @@ const copy = {
   team:['Team','Equipo'],options:['Settings','Ajustes'],close:['Close','Cerrar'],
   agent:['Connect an agent','Conectar un agente'],
   agentHelp:['Paste the address into your agent’s MCP settings. Sign in with Google and approve the connection.','Pega la dirección en los ajustes MCP de tu agente. Ingresa con Google y autoriza la conexión.'],
-  agentRights:['Agents can search, read reports and save drafts with a reason. Only a reviewer can publish, in Studio.','El agente podrá buscar, ver informes y guardar borradores con un motivo. Solo un revisor puede publicar, en el editor.'],
+  agentRights:['Agents can search, read reports, save drafts with a reason and record a check of a published article. Only a reviewer can publish, in Studio.','El agente podrá buscar, ver informes, guardar borradores con un motivo y registrar la comprobación de un artículo publicado. Solo un revisor puede publicar, en el editor.'],
   copyAgent:['Copy MCP address','Copiar dirección MCP'],
   invite:['Create invitation','Crear invitación'],workEmail:['Google account email','Correo de Google'],
-  rights:['A reviewer publishes, unpublishes and changes branding. A writer saves drafts for a reviewer to publish.','Un revisor publica, retira y cambia la marca. Un redactor guarda borradores para que un revisor los publique.'],
+  rights:['A reviewer publishes, unpublishes and changes branding. A writer saves drafts for a reviewer to publish. Both can record a check.','Un revisor publica, retira y cambia la marca. Un redactor guarda borradores para que un revisor los publique. Ambos pueden registrar una comprobación.'],
   role:['Role','Rol'],reviewer:['Reviewer','Revisor'],writer:['Writer','Redactor'],
   writerNote:['A reviewer publishes your saved draft.','Un revisor publica tu borrador guardado.'],
   reviewerOnly:['A reviewer has to do this. Reload to see your current role.','Esto lo debe hacer un revisor. Recarga para ver tu rol actual.'],
   history:['History','Historial'],reason:['Reason','Motivo'],sources:['Sources','Fuentes'],
   saveBy:['Draft saved by','Borrador guardado por'],publishBy:['Published by','Publicado por'],
-  unpublishBy:['Unpublished by','Retirado por'],through:['through','mediante'],
+  unpublishBy:['Unpublished by','Retirado por'],checkBy:['Checked by','Comprobado por'],through:['through','mediante'],
+  due:['Check due','Comprobación pendiente'],stillCorrect:['Still correct','Sigue correcto'],
+  checkHelp:['Record that you compared the published article with the product and it is still correct. Nothing changes for readers.','Registra que comparaste el artículo publicado con el producto y que sigue correcto. Nada cambia para los lectores.'],
+  sourceLines:['Sources, one per line (optional)','Fuentes, una por línea (opcional)'],
+  recordCheck:['Record check','Registrar comprobación'],checkSaved:['Check recorded','Comprobación registrada'],
   keyHolder:['an access key','una clave de acceso'],
   invited:['Join the help center team. Use the invited Google account.','Únete al equipo del centro de ayuda. Usa la cuenta de Google invitada.'],
   joining:['Accept the invitation as','Acepta la invitación con'],
@@ -146,7 +150,7 @@ const state = a => t(!hasLive(a) ? 'draft' : a.publishedVersion === a.version ? 
 function changed() {
   $('unsaved').hidden = !dirty()
   $('save').disabled = !!current && !dirty()
-  $('withdraw').disabled = dirty()
+  $('withdraw').disabled = $('correct').disabled = dirty()
   $('publish').hidden = writer() || hasLive(current) && current.version === current.publishedVersion && !dirty()
   $('preview').textContent = t($('publish').hidden ? 'preview' : 'reviewPublish')
 }
@@ -162,6 +166,7 @@ function list() {
     b.textContent = a.title
     const status = document.createElement('small')
     status.textContent = [a.product,state(a)].filter(Boolean).join(' · ')
+    if (a.due) status.append(' · ',element('strong',t('due')))
     b.append(status)
     if (current?.id === a.id) b.setAttribute('aria-current','page')
     b.onclick = () => {
@@ -200,10 +205,13 @@ function openArticle(article) {
   initial = JSON.stringify(values())
   $('state').textContent = state(article)
   $('sharing').hidden = !hasLive(article)
-  $('trail').hidden = !article?.change
+  $('due').hidden = !article?.due
+  const pending = article?.version !== article?.publishedVersion
+  const latest = [article?.change,!pending && article?.checked].filter(Boolean).sort((a,b) => b.time-a.time)[0]
+  $('trail').hidden = !latest
   $('past').open = false
   $('changes').replaceChildren()
-  $('lastChange').replaceChildren(...article?.change ? [describe(article.change)] : [])
+  $('lastChange').replaceChildren(...latest ? [describe(latest)] : [])
   if (hasLive(article)) {
     $('live').href = '/a/' + encodeURIComponent(article.slug)
     verify(article)
@@ -512,6 +520,23 @@ function transition(action) {
 }
 $('publish').onclick = () => { $('review').close(); transition('publish') }
 $('withdraw').onclick = () => { if (confirm(t('withdraw'))) transition('unpublish') }
+$('correct').onclick = () => {
+  $('correctForm').reset()
+  $('correctDialog').showModal()
+}
+$('correctForm').onsubmit = event => {
+  event.preventDefault()
+  const {id} = current
+  const reason = $('correctReason').value
+  const sources = $('correctSources').value.split('\n').map(line => line.trim()).filter(Boolean)
+  $('correctDialog').close()
+  run(async () => {
+    const {article} = await request('/api/manage',{action:'check',id,reason,sources})
+    articles = articles.map(a => a.id === id ? article : a)
+    openArticle(article)
+    return t('checkSaved')
+  })
+}
 $('copy').onclick = async () => {
   const url = $('live').href
   await copyValue(url)
