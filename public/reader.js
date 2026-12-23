@@ -10,8 +10,10 @@ const content = get('content')
 const results = get('results')
 const status = get('status')
 const search = document.querySelector('search')
-// The Worker chose the language from the address and wrote it on the page.
+// The Worker chose the language from the address and wrote it on the page. Only a language
+// under its own prefix is asked for by name, so the default language loads the catalog as it always did.
 const lang = document.documentElement.lang
+const named = location.pathname.startsWith('/' + lang + '/') ? '?lang=' + lang : ''
 let t = text(lang)
 let catalog
 
@@ -225,7 +227,7 @@ function page() {
 
 async function start() {
   try {
-    const response = await fetch('/api/public?lang=' + encodeURIComponent(lang), {signal: AbortSignal.timeout(12000)})
+    const response = await fetch('/api/public' + named, {signal: AbortSignal.timeout(12000)})
     if (!response.ok) throw new Error()
     catalog = await response.json()
     const {site, articles} = catalog
