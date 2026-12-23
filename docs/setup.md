@@ -20,7 +20,7 @@ The demo binds to your computer’s loopback address and uses temporary local st
 
 ## Your first answer
 
-1. [Deploy to your own Cloudflare account](https://deploy.workers.cloudflare.com/?url=https://github.com/fellowship-dev/ask-the-keeper). Use one Worker and a new D1 database per site. Choose a unique Worker and database name if you already have a site. Keep the DB binding. Set SITE_NAME, DESCRIPTION and LOCALE (en or es) in wrangler.jsonc.
+1. [Deploy to your own Cloudflare account](https://deploy.workers.cloudflare.com/?url=https://github.com/fellowship-dev/ask-the-keeper). Use one Worker and a new D1 database per site. Choose a unique Worker and database name if you already have a site. Keep the DB binding. Set SITE_NAME, DESCRIPTION and LOCALE (en or es) in wrangler.jsonc. To publish guides in both, see [Offer more than one language](#offer-more-than-one-language).
 2. Generate two independent random keys in a password manager (at least 32 characters each). Set EDITOR_TOKEN and AGENT_TOKEN as Worker secrets in the deploy form or under Settings → Variables and Secrets. Leave AGENT_TOKEN unset to disable key-based agent access. Never put keys into source, article text or a URL.
 3. Open /studio with Google if configured, otherwise paste EDITOR_TOKEN into **Editor key**. Write a question customers already ask. Put the short answer first, then steps and an example. Add terms customers use. Everything in a published guide, including search terms, is public.
 4. Save the draft and select **Review & publish**. After publishing, Studio verifies the public URL and published data without credentials. Copy the link and try it in a private window. For an automated signed-out check, see [Verify a link](agent-install.md#verify-a-link). Later edits stay private until you publish again. Unpublishing removes the public entry on the next load. Previously downloaded copies may remain.
@@ -105,19 +105,19 @@ For CLI deployment, authenticate with Wrangler, check your selected account, run
 
 An installation made before December 23, 2026 has a Worker and a database named `fellowship-help`. Keep those names in your own configuration when you upgrade; deploying with the new defaults would create a second, empty Worker and database.
 
-The Worker creates missing tables and adds the team role column on its first request after a deploy, so an existing database needs no manual migration. Existing members become reviewers.
+The Worker creates missing tables and adds the team role column on its first request after a deploy, so an existing database needs no manual migration. Existing members become reviewers. Existing guides stay originals in the default language.
 
-Before upgrading, export D1 to protected storage with `npx wrangler d1 export ask-the-keeper --remote --output=backup.sql` using your actual database name and a fresh filename. Verify the export in a separate database. Preserve the binding on redeploy. Keep the prior Worker version for rollback. Rolling back code does not roll back data. A Worker version from before roles ignores them: after such a rollback every member, including a writer, can publish until you restore the newer version, and changes made meanwhile get no history entry.
+Before upgrading, export D1 to protected storage with `npx wrangler d1 export ask-the-keeper --remote --output=backup.sql` using your actual database name and a fresh filename. Verify the export in a separate database. Preserve the binding on redeploy. Keep the prior Worker version for rollback. Rolling back code does not roll back data. A Worker version from before roles ignores them: after such a rollback every member, including a writer, can publish until you restore the newer version, and changes made meanwhile get no history entry. Once a translation is published, see [Rolling back](#rolling-back) first.
 
 ## How search works
 
-The browser downloads all published answers once per page load. Suggestions update as you type. Titles, keywords, categories and the words of each article address support prefixes, accent folding and typo matching. Helpful votes adjust the order within relevance bands on subsequent loads. Search text stays in the browser. The reader uses no visitor cookie or persistent identifier. Anonymous counters record one search after 1.5 seconds, submission or selection. Only a fixed topic label and whether there were matches leave the browser. Adjust the vocabulary in public/topics.js for your audience. The database stores daily counts, without query text, visitor addresses or user agents. Review hosting logs separately.
+The browser downloads all published answers in the page’s language once per page load. Each language is searched on its own. Suggestions update as you type. Titles, keywords, categories and the words of each article address support prefixes, accent folding and typo matching. Helpful votes adjust the order within relevance bands on subsequent loads. Search text stays in the browser. The reader uses no visitor cookie or persistent identifier. Anonymous counters record one search after 1.5 seconds, submission or selection. Only a fixed topic label and whether there were matches leave the browser. Adjust the vocabulary in public/topics.js for your audience. The database stores daily counts, without query text, visitor addresses or user agents. Review hosting logs separately.
 
 A read is 15 seconds visible on the page. Counts include repeated visits and votes. Earlier votes still affect ranking but stay out of the report. Bots and missing events may distort rates. A missing denominator returns null. Never interpret these aggregates as unique visitors or resolved tickets.
 
 ## Public discovery
 
-The Worker renders HTML and serves /sitemap.xml and /robots.txt. For agents it also serves each published article as Markdown at its address plus `.md`, and an index of them at /llms.txt. Drafts and withdrawn articles are never included. Set PUBLIC_ORIGIN to the final HTTPS origin if you also serve another hostname. Only publish content that can be indexed. Do not create an indexable copy on a second domain. Add links to related guides and submit the sitemap to Search Console. For local images or silent video, deploy public/media files and write `![Description](/media/example.webp)` or `![Walkthrough](/media/example.webm)`. Include the steps as text.
+The Worker renders HTML and serves /sitemap.xml and /robots.txt. For agents it also serves each published article as Markdown at its address plus `.md`, and an index of them at /llms.txt. Drafts and withdrawn articles are never included. With [several languages](#offer-more-than-one-language) each has its own addresses and the sitemap covers them all. Set PUBLIC_ORIGIN to the final HTTPS origin if you also serve another hostname. Only publish content that can be indexed. Do not create an indexable copy on a second domain. Add links to related guides and submit the sitemap to Search Console. For local images or silent video, deploy public/media files and write `![Description](/media/example.webp)` or `![Walkthrough](/media/example.webm)`. Include the steps as text.
 
 For small libraries only. Catalog requests read published articles and aggregate their votes. MCP search also ranks on the Worker. Measure CPU, D1 reads, writes and transfer with your library before relying on the free allowance. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) · [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)
 
@@ -129,7 +129,7 @@ Run [the browser walks](../CONTRIBUTING.md#run-the-browser-walks) against an iso
 
 Sign in at `/studio` and open **Settings → Branding**. Set the name, welcome message and accent color. You can upload a logo and browser icon (PNG, JPEG or WebP, up to 5 MB each). The browser resizes them to PNG. A wide logo replaces the text name. A square mark appears beside it. Before your first settings save, uploading a logo can suggest an accent color. Use **Show lighthouse illustration** to control the artwork separately from your logo. Add an HTTPS support link if you have one. The footer credit is optional. Select **Preview** to return to the reader header. **Publish branding** applies the changes immediately.
 
-Published settings live in D1 and take precedence over SITE_NAME and DESCRIPTION. LOCALE still comes from the deployment. Changing the branding does not change article addresses. The agent key cannot change branding.
+Published settings live in D1 and take precedence over SITE_NAME and DESCRIPTION. LOCALE and LANGUAGES still come from the deployment. Changing the branding does not change article addresses. The agent key cannot change branding.
 
 ## Make an answer easy to follow
 
@@ -146,6 +146,53 @@ The first field captions an ordered list. The steps stack on phones. Write a con
 ## Move a help center
 
 Attach the new hostname to the same Worker and verify HTTPS, the catalog and Studio before switching. Keep both custom domains bound. Set PUBLIC_ORIGIN to the new HTTPS origin and LEGACY_HOST to the exact previous hostname, without a scheme or path. The old homepage, guides, Studio and discovery files permanently redirect to the new address. Existing API and MCP clients continue to work directly. MCP search returns canonical article links. Remove LEGACY_HOST to stop issuing new redirects. Browsers can cache permanent redirects, so keep both hostnames available.
+
+## Offer more than one language
+
+A guide can exist in several languages. English (`en`) and Spanish (`es`) are available. Set the Worker variable LANGUAGES in wrangler.jsonc to a comma-separated list with the language of your existing guides first, such as `"LANGUAGES": "es,en"`, and deploy. The first entry is the default language. With LANGUAGES set, LOCALE is ignored. An entry that is not an available language, or that repeats an earlier one, is skipped. If nothing usable is left, the site has the one language LOCALE names. `site.default` in `GET /api/public` shows the default in effect.
+
+**List the language your guides are written in first.** Every guide you already have is an original in the default language, and the Worker cannot read which language a text is in. With the order wrong, nothing moves and nothing is lost: each guide keeps its address and its text. But its page is announced in the wrong language, with the interface text and the `lang` attribute of the first entry, until you correct the order and deploy again. Correct it before you create a translation. A translation is stored with its language code, so changing the first entry once translations exist is unsupported: a translation stored under the new default code is no longer shown.
+
+### Addresses
+
+| | Default language | Another language, here `en` |
+| --- | --- | --- |
+| Home | `/` | `/en/` |
+| Guide | `/a/SLUG` | `/en/a/SLUG` |
+| Markdown copy | `/a/SLUG.md` | `/en/a/SLUG.md` |
+| Index for agents | `/llms.txt` | `/en/llms.txt` |
+
+The default language keeps the addresses it always had. A translation has its own slug, and no two guides share a slug in any language. /sitemap.xml, /robots.txt, /studio, /api and /mcp have no language form.
+
+- A language is offered once it has a published translation. Until then its addresses answer 404 and nothing links to it.
+- Three kinds of address answer with one permanent redirect to the address in the table: a language without its closing slash (`/en`), the default language written with its code (`/es/a/SLUG` on a site whose default is Spanish) and a translation's slug without its language (`/a/SLUG`). Everything else is 404, including `/en/studio` and a code that is not in LANGUAGES. With LEGACY_HOST, the old hostname redirects straight to the final address. Nothing redirects by browser language.
+- The language comes from the address alone. The reader sets no cookie for it. The header lists the offered languages as plain links, which work without JavaScript. From a guide, a link opens the same guide in that language when it is published there, otherwise that language’s home.
+- A second language lists and searches only its own guides, and its home links to the default language, which has them all.
+- A translation is public only while its original is. It cannot be published before its original, and unpublishing the original takes its translations out of the reader, the sitemap and search until the original is published again. In Studio they still read as published.
+- Each page names itself as canonical. A guide published in several languages links them with `hreflang`, with the default language as `x-default`. The sitemap lists every language with the same links. A Markdown copy carries `Content-Language`. /llms.txt stays the default language’s index and links each other language’s index.
+- `GET /api/public?lang=en` returns that language’s catalog and `POST /api/suggest` accepts `"lang":"en"`. A missing or unoffered language gets the default. `site.languages` lists the offered languages, `site.default` the default and `site.base` the address prefix of the catalog returned, `""` or `"/en"`. Each article has its `lang` and `alternates`, the addresses of the same guide in the other languages.
+
+Name, welcome message and support link are shared by all languages for now.
+
+### Create a translation
+
+A translation is an article of its own with its own slug, history, votes, checks and due date. Studio lists it in **Articles** with its language code once the first one exists. Edit, review and publish it like any article. **Open public article** leads to its address. Publishing a translation while its original is unpublished is refused. Studio shows the message it uses for a conflicting edit. Publish the original first.
+
+Studio and the agent tools cannot create a translation yet. Until they can, send one request with the editor key:
+
+```sh
+curl -s https://YOUR-WORKER/api/manage -H "Authorization: Bearer $EDITOR_TOKEN" -H 'Content-Type: application/json' -d '{"action":"save","article":{"translates":"ORIGINAL_ID","lang":"en","basis":2,"title":"How do I change my sailing?","body":"Change it up to 30 minutes before departure.","category":"Tickets"}}'
+```
+
+`translates` is the `id` of the original and `basis` its `publishedVersion`, the version this text was translated from. Both are in `GET /api/manage`. Add `slug` to choose the address. The reply is the new draft, which a reviewer publishes. The request is refused with 409 when the original is not published at that version, when the guide already has a translation in that language (the message names its id and version) or when the slug is taken. It is refused with 400 when `lang` is not one of the site’s other languages. Only an original can be translated. The translation keeps its `basis` through later edits; nothing marks it as behind its original yet.
+
+### A site with one language
+
+Without LANGUAGES nothing changes for readers or editors: the same addresses, canonical links, sitemap, search results and Studio. `GET /api/public` gains `site.languages`, `site.default`, `site.base` and each article’s `lang` and `alternates`, and a Markdown copy gains `Content-Language`. Nothing is removed or renamed. The Worker adds an empty `translations` table on its first request.
+
+### Rolling back
+
+Until a translation is published, an earlier Worker version runs on the same database as before. After that, the first version with languages is the oldest one to roll back to. An earlier version knows nothing of languages and would list every published translation as an ordinary guide at `/a/SLUG`, in the default catalog, the sitemap and search. Unpublish the translations first if you must go further back.
 
 ## Organize guides by product
 
