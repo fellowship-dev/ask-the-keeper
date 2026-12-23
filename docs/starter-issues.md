@@ -1,6 +1,6 @@
 # Starter tasks
 
-Choose one of these small changes and check [open issues](https://github.com/fellowship-dev/fellowship-help/issues) for work already in progress. Follow the [contributor guide](../CONTRIBUTING.md) and use [Cove Ferry](setup.md#try-cove-ferry-locally) for examples.
+Choose one of these small changes and check [open issues](https://github.com/fellowship-dev/ask-the-keeper/issues) for work already in progress. Follow the [contributor guide](../CONTRIBUTING.md) and use [Cove Ferry](setup.md#try-cove-ferry-locally) for examples.
 
 ## Test keyboard focus when switching articles
 

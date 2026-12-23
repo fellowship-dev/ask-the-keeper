@@ -22,7 +22,7 @@ export async function rpc(db,msg,origin) {
   if (id === undefined) return new Response(null,{status:202})
   if (method==='initialize') return reply({result:{
     protocolVersion:['2025-03-26','2025-06-18','2025-11-25'].includes(params?.protocolVersion) ? params.protocolVersion : '2025-06-18',
-    capabilities:{tools:{}},serverInfo:{name:'fellowship-help',version:'1.0.0'}
+    capabilities:{tools:{}},serverInfo:{name:'ask-the-keeper',version:'1.0.0'}
   }})
   if (method==='ping') return reply({result:{}})
   if (method==='tools/list') return reply({result:{tools}})

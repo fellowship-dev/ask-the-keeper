@@ -1,5 +1,5 @@
 {
-  "name": "fellowship-help",
+  "name": "ask-the-keeper",
   "private": true,
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "1.5.0",
