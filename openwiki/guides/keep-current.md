@@ -1,0 +1,43 @@
+# Keep the help center current with your own agent
+
+A help center falls behind in two ways. A change ships and a guide still describes the old screen. Or nothing announces itself and a guide drifts until a customer finds out. Your own agent can watch for both. It proposes drafts and records checks over MCP. It never publishes. A reviewer does that in Studio.
+
+The help center stores what the agent sends. It has no scheduler, never reads your repository, never signs in to your product and does not retake screenshots. Your agent runs where you run agents, such as a CI job, a scheduled agent or your own session, with the access you give it. It follows [the keep-current skill](../../.agents/skills/keep-current/SKILL.md).
+
+## The two jobs
+
+- **After a change ships.** When a pull request merges into your product repository, the agent reads the merged change and decides whether a user would notice it. It searches the help center for the affected guides and saves one draft per guide, with a reason and the pull request as a source. If no guide covers a new feature, it proposes a new one and says so. It skips reverts and changes a user cannot see, and says in its own output that nothing was needed and why.
+- **On a schedule.** The agent calls `list_due` and follows each [due](../../docs/setup.md#check-published-articles) guide in your real product. If every step still matches, it records a check. If a step, label or screen changed, it saves a draft with the correction. If it could not verify a guide, it records nothing and reports the step where it got stuck. [The periodic check guide](check.md) covers this job alone.
+
+## Set it up
+
+1. Choose how the agent [connects](../../docs/setup.md#bring-your-own-agent). A writer or reviewer signed in with Google can approve an MCP client from **Settings → Connect an agent**. Each change is then recorded with that person's address and the client's name. The approval lasts 30 days at the latest and needs a person at a browser, so it suits an agent someone starts. An unattended job uses the AGENT_TOKEN key from its own secret storage. Its changes are recorded as `key` with no client name, so tell the agent to name the automation in every reason. The key identifies no person. Whoever holds it can read and replace every draft and record a check of any published article.
+2. Choose the level and write it into the agent's instructions. The help center has no setting for it.
+3. For the first job, start the agent when a pull request closes as merged, and pass it the pull request. It needs read access to that repository. This project ships no CI workflow for this and has not run one.
+4. For the second job, start the agent from your own scheduler, such as a weekly job. Give it a test account in your product, never a customer's.
+
+| Level | The agent drafts when |
+| --- | --- |
+| Major features only | A merge adds, removes or replaces something you would tell users about. |
+| User-facing changes | A merge changes anything a user would notice, such as a label, a step, a limit or an error message. This is the default. |
+| Every merge | Any merge, including one that looks internal, made a guide untrue. |
+
+> Use the keep-current skill at the level User-facing changes. Read merged pull request 212 in the Cove Ferry app. If a passenger would notice the change, find the affected guides and save one draft for each, with the reason and the pull request as its source. Leave out anything the change does not confirm. If nothing is needed, say why.
+
+## What the reviewer sees
+
+In **Articles**, a guide with a proposed edit shows **Draft · previous version live**. A proposed new guide shows **Draft**. Readers still see the published text.
+
+Open the guide. Under it, the latest change reads **Draft saved by** with the person's address, **through** and the client's name, then the time, the **Reason** and the **Sources**. For the key it reads **Draft saved by an access key**. **Review & publish** lists the latest 10 changes since the published version, so an earlier reason stays visible after a later edit. **History** holds the latest 50 entries.
+
+A due guide carries **Check due** in **Articles** and beside its status. When the agent records a check, the mark goes and **History** shows **Checked by** with the reason and sources. A draft does not clear the mark. Publishing does.
+
+The agent replaces the waiting draft of a guide instead of adding a second one. If a person edited the draft first, the agent builds on that text. Read the proposed text before you publish. The agent treats merged code as the truth, and leaves out what the change does not confirm.
+
+## Limits
+
+- The agent cannot publish, unpublish or change branding by either connection.
+- MCP uploads no media. When a screenshot is outdated, the agent names it. A person deploys the new file.
+- Reasons and sources are private to the team. Keep customer names, secrets and internal identifiers out of them anyway. Keep screenshots and recordings in the tenant's private storage, as [the evidence decision](../decisions/evidence.md) describes.
+- Nothing notifies a reviewer of a new draft. Read the agent's own report, or look for **Draft** in **Articles**.
+- With REVIEW_DAYS set to 0, nothing is due and the scheduled job finds nothing.

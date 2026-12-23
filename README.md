@@ -38,7 +38,7 @@ Press Ctrl+C to stop. The next run starts with the original nine fictional guide
 
 Run a Worker and a D1 database in your Cloudflare account. Each installation starts empty. Choose English or Spanish, [add your logo and colors](docs/setup.md#brand-your-help-center), and decide whether to show the footer credit. Published guides and their search terms are public.
 
-Write in Studio or [connect an agent over MCP](docs/setup.md#bring-your-own-agent). An agent can search guides, read feedback reports and save drafts. Each agent draft records who connected the agent, its reason and its sources. Publishing takes a reviewer in Studio. Published guides come [due for a check](docs/setup.md#check-published-articles) against your product, by a person or by your agent. You can also [invite writers and reviewers with Google](docs/setup.md#invite-your-team) or [suggest guides before someone opens a ticket](openwiki/reference/suggestions.md).
+Write in Studio or [connect an agent over MCP](docs/setup.md#bring-your-own-agent). An agent can search guides, read feedback reports and save drafts. Each agent draft records who connected the agent, its reason and its sources. Publishing takes a reviewer in Studio. Published guides come [due for a check](docs/setup.md#check-published-articles) against your product, by a person or by your agent. The same agent can [propose drafts when a change ships](openwiki/guides/keep-current.md). You can also [invite writers and reviewers with Google](docs/setup.md#invite-your-team) or [suggest guides before someone opens a ticket](openwiki/reference/suggestions.md).
 
 ## Work on Ask the Keeper
 
