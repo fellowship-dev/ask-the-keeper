@@ -24,6 +24,18 @@ test('multilingual top results on distinct search intents', () => {
   for (const [query, expected] of cases) assert.equal(ids(query)[0], expected, query)
 })
 
+test('the words of an address find its guide, its generated ending does not', () => {
+  const guides = [
+    {id: 'resume', slug: 'resume-boarding', title: 'I closed the window before boarding', body: 'Open the link again.', updated: 1},
+    {id: 'other', slug: 'window-seat-0fac1234', title: 'Choose a seat', body: 'See [resume](/a/resume-boarding).', updated: 2}
+  ]
+  const found = query => rank(guides, query).map(article => article.id)
+  assert.deepEqual(found('How do I resume boarding?'), ['resume', 'other'])
+  assert.equal(found('resume')[0], 'resume')
+  assert.deepEqual(found('0fac1234'), [])
+  assert.deepEqual(found('0fac'), [])
+})
+
 test('no result for nonsense, unrelated extra terms, or approximate short codes', () => {
   for (const query of ['kraken', 'billing kraken', '!!!', 'carr', 'tax', '💸']) {
     assert.deepEqual(ids(query), [], query)
