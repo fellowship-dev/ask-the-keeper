@@ -46,13 +46,26 @@
     </details>
     <section id="sheet" aria-labelledby="sheetTitle">
       <h1 id="sheetTitle" class="sr" data-t="studio"></h1>
+      <div id="tabs" role="group" hidden></div>
       <div class="row">
         <strong id="state"></strong>
         <strong id="due" hidden data-t="due"></strong>
+        <strong id="behind" hidden></strong>
         <span id="unsaved" hidden data-t="unsaved"></span>
         <button id="reload" data-t="refresh"></button>
       </div>
       <p class="hint" id="writerNote" hidden data-t="writerNote"></p>
+      <div id="pair">
+      <aside id="original" hidden tabindex="0" aria-labelledby="originalLabel">
+        <small id="originalLabel"></small>
+        <p class="hint" id="originalNote"></p>
+        <p id="originalChanges"></p>
+        <button type="button" id="match" hidden data-t="matches"></button>
+        <article>
+          <h2 id="originalTitle"></h2>
+          <div id="originalBody"></div>
+        </article>
+      </aside>
       <form id="edit">
         <label for="title" data-t="question"></label>
         <input id="title" required>
@@ -84,11 +97,13 @@
             <input id="keywords">
           </div>
         </fieldset>
+        <label id="followsLabel" hidden><input id="follows" type="checkbox"> <span data-t="follows"></span></label>
         <div class="row actions">
           <button type="submit" id="save" data-t="save"></button>
           <button type="button" id="preview" class="primary" data-t="preview"></button>
         </div>
       </form>
+      </div>
       <div id="sharing" hidden>
         <div class="row">
           <a id="live" target="_blank" rel="noopener" data-t="live"></a>
@@ -182,14 +197,14 @@
   <button id="backTeam" hidden data-t="backTeam"></button>
 </dialog>
 <dialog class="panel" id="correctDialog" aria-labelledby="correctTitle">
-  <div class="row"><h1 id="correctTitle" data-t="stillCorrect"></h1><button data-close data-t="close"></button></div>
+  <div class="row"><h1 id="correctTitle"></h1><button data-close data-t="close"></button></div>
   <form id="correctForm">
-    <p class="hint" data-t="checkHelp"></p>
+    <p class="hint" id="correctHelp"></p>
     <label for="correctReason" data-t="reason"></label>
     <textarea autofocus id="correctReason" rows="2" required maxlength="300"></textarea>
     <label for="correctSources" data-t="sourceLines"></label>
     <textarea id="correctSources" rows="3"></textarea>
-    <button class="primary" data-t="recordCheck"></button>
+    <button class="primary" id="correctSubmit"></button>
   </form>
 </dialog>
 <dialog class="panel" id="agents" aria-labelledby="agentsTitle">
@@ -197,7 +212,7 @@
   <p data-t="agentHelp"></p>
   <button type="button" autofocus class="primary" id="copyAgent" data-t="copyAgent"></button>
   <input id="manual" readonly hidden aria-label="MCP">
-  <p class="hint" data-t="agentRights"></p>
+  <p class="hint" id="agentRights" data-t="agentRights"></p>
 </dialog>
 </body>
 </html>

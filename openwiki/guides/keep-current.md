@@ -4,10 +4,11 @@ A help center falls behind in two ways. A change ships and a guide still describ
 
 The help center stores what the agent sends. It has no scheduler, never reads your repository, never signs in to your product and does not retake screenshots. Your agent runs where you run agents, such as a CI job, a scheduled agent or your own session, with the access you give it. It follows [the keep-current skill](../../.agents/skills/keep-current/SKILL.md). Copy `.agents/skills/keep-current` and `.agents/skills/support-guide` from this repository into the agent's skills folder. The first links to the second for the article pattern and the capture checklist. Only one trial run has used this skill, against a local help center. Review its first drafts closely.
 
-## The two jobs
+## The jobs
 
 - **After a change ships.** When a pull request merges into your product repository, the agent reads the merged change and decides whether a user would notice it. It searches the help center for the affected guides and saves one draft per guide, with a reason and the pull request as a source. If no guide covers a new feature, it proposes a new one and says so. It skips changes a user cannot see, and says in its own output that nothing was needed and why. A revert of a visible change is handled like any other change.
 - **On a schedule.** The agent calls `list_due` and follows each [due](../../docs/setup.md#check-published-articles) guide in your real product. If every step still matches, it records a check. If a step, label or screen changed, it saves a draft with the correction. If it could not verify a guide, it records nothing and reports the step where it got stuck. [The periodic check guide](check.md) covers this job alone.
+- **Translate what changed.** On a site with [several languages](../../docs/setup.md#offer-more-than-one-language), the agent calls `list_behind`. For a translation that is behind its original it translates again only the sections that changed and leaves a person's wording elsewhere alone. For a missing one it translates the whole guide. Each is saved as a draft with a reason and the original as its source. It never publishes and cannot use **Matches the original**. This job was added after the trial run below and has not been tried by an agent.
 
 ## Set it up
 
@@ -15,6 +16,7 @@ The help center stores what the agent sends. It has no scheduler, never reads yo
 2. Choose the level and write it into the agent's instructions. The help center has no setting for it. Also tell the agent whether a merge counts or only a release does. A merge behind a flag or a staged release is not yet what your users see.
 3. For the first job, start the agent when a pull request closes as merged, and pass it the pull request. It needs read access to that repository. This project ships no CI workflow for this and has not run one. Both jobs were tried once by a fresh agent against a local help center with fictional pull requests given as files; no real repository, `gh` call or product sign-in was involved.
 4. For the second job, start the agent from your own scheduler, such as a weekly job. Give it a test account in your product, never a customer's.
+5. For the third job, start the agent from the same scheduler or after a reviewer publishes an original. It needs no product access. Put the vocabulary your translations must keep, such as product labels in each language, into the agent's instructions. The help center has no glossary.
 
 | Level | The agent drafts when |
 | --- | --- |
@@ -29,6 +31,8 @@ The help center stores what the agent sends. It has no scheduler, never reads yo
 In **Articles**, a guide with a proposed edit shows **Draft · previous version live**. A proposed new guide shows **Draft**. Readers still see the published text.
 
 Open the guide. Under it, the latest change reads **Draft saved by** with the person's address, **through** and the client's name, then the time, the **Reason** and the **Sources**. For the key it reads **Draft saved by the agent key**. **Review & publish** lists the latest 10 changes since the published version, so an earlier reason stays visible after a later edit. **History** holds the latest 50 entries.
+
+On a site with several languages, **Articles** shows a chip per language. A translation the agent updated reads **Update waiting** until a reviewer publishes it, and a new one reads **Draft**. Open the language to read the draft beside the published original. [When the original changes](../../docs/setup.md#when-the-original-changes) covers what the reviewer can do.
 
 A due guide carries **Check due** in **Articles** and beside its status. When the agent records a check, the mark goes and **History** shows **Checked by** with the reason and sources. A draft does not clear the mark. Publishing does.
 

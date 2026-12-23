@@ -62,6 +62,8 @@ async function consent(req,env,email) {
     headers.set('Content-Type','text/html; charset=utf-8')
     headers.set('Referrer-Policy','same-origin')
     const es = (env.LANGUAGES ? languages(env)[0] : env.LOCALE)?.startsWith('es')
+    const translating = languages(env).length>1 ? es ? ' Un borrador puede ser una traducción a otro idioma del sitio.' :
+      ' A draft can be a translation into another language of the site.' : ''
     const name = '<bdi>'+escape(d.clientName)+'</bdi>'
     const warning = es ? 'Cualquier aplicación local podría estar escuchando en este puerto.' :
       'Any local app could be listening on this port.'
@@ -72,8 +74,8 @@ async function consent(req,env,email) {
       <main><form id="login" class="consent" method="post" action="/authorize">
       <h1>${es?'¿Conectar con':'Connect'} ${name}?</h1>
       <p class="identity">${escape(email)}</p>
-      <p>${es?'Durante 30 días esta aplicación podrá buscar artículos, ver estadísticas, leer y guardar borradores y registrar comprobaciones de artículos publicados. No podrá publicar. Cada borrador que guarde y cada comprobación que registre quedarán registrados con tu correo, el nombre de la aplicación y su motivo.':
-        'This app can search, read analytics, read and save drafts and record checks of published articles for up to 30 days. It cannot publish. Each draft it saves and each check it records is stored with your address, the app name and its reason.'}</p>
+      <p>${es?'Durante 30 días esta aplicación podrá buscar artículos, ver estadísticas, leer y guardar borradores y registrar comprobaciones de artículos publicados. No podrá publicar. Cada borrador que guarde y cada comprobación que registre quedarán registrados con tu correo, el nombre de la aplicación y su motivo.'+translating:
+        'This app can search, read analytics, read and save drafts and record checks of published articles for up to 30 days. It cannot publish. Each draft it saves and each check it records is stored with your address, the app name and its reason.'+translating}</p>
       <p>${es?'Permiso':'Scope'} <strong>mcp</strong>. ${es?
         'El nombre de la aplicación no está verificado. Continúa solo si iniciaste esta conexión.':
         'The app name is unverified. Only continue if you started this connection.'}</p>

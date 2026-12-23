@@ -150,6 +150,8 @@ async function studio(editor, visitor, device) {
   assert.equal(await editor.locator('#state').innerText(),'Published')
   assert.equal(await editor.locator('#library').evaluate(el=>el.open),device==='desktop')
   await capture(editor,device+'-switched')
+  // A site with one language has no language tabs, chips or original pane.
+  assert.equal(await editor.locator('#tabs:visible,#original:visible,#behind:visible,#match:visible,.chip,.split').count(),0)
   await editor.locator('#options').click()
   await editor.locator('#appearance').click()
   const logo = await editor.evaluate(() => {

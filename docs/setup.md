@@ -43,7 +43,7 @@ The screenshots use fictional test data. Each installation starts empty. This is
 | Reviewer | Yes | Yes | Yes | Yes | Yes, for drafts and checks |
 | Writer | Yes | Yes | No | No | Yes, for drafts and checks |
 
-The Worker enforces the role on every request. A writer sees no **Publish**, **Unpublish** or **Branding** control and gets a 403 for those actions. EDITOR_TOKEN acts as a reviewer.
+The Worker enforces the role on every request. A writer sees no **Publish**, **Unpublish**, **Branding** or **Matches the original** control and gets a 403 for those actions. EDITOR_TOKEN acts as a reviewer.
 
 **Team** appears only for the owner signed in with Google. A key sign-in and the local demo have no **Team**, so finish [Google sign-in](#google-sign-in) first.
 
@@ -54,7 +54,7 @@ The Worker enforces the role on every request. A writer sees no **Publish**, **U
 
 ## Bring your own agent
 
-When signed in with Google, choose **Settings → Connect an agent → Copy MCP address**. Add `https://YOUR-WORKER/mcp` to a Streamable HTTP client that supports OAuth and dynamic registration. Omit custom headers. Start a connection, sign in if prompted, check the return host, and allow only the app you just opened. Ask for a list of tools. Expect search, usefulness_report, list_drafts, save_draft, list_due and record_check. Reconnect after 30 days at the latest. A client name alone does not prove who operates it. An agent connected by a writer or a reviewer saves drafts and records checks. It never publishes.
+When signed in with Google, choose **Settings → Connect an agent → Copy MCP address**. Add `https://YOUR-WORKER/mcp` to a Streamable HTTP client that supports OAuth and dynamic registration. Omit custom headers. Start a connection, sign in if prompted, check the return host, and allow only the app you just opened. Ask for a list of tools. Expect search, usefulness_report, list_drafts, save_draft, list_due, list_behind and record_check. Reconnect after 30 days at the latest. A client name alone does not prove who operates it. An agent connected by a writer or a reviewer saves drafts and records checks. It never publishes.
 
 For a key-based connection, connect a client supporting Streamable HTTP and custom bearer headers to https://YOUR-WORKER/mcp. Supply AGENT_TOKEN from your client's secret storage as an Authorization bearer token. Only connect a trusted agent. It can read and replace every draft and record a check of any published article. It cannot publish.
 
@@ -74,6 +74,8 @@ Use `"method":"tools/list"` without `params` for the tool list. A tool’s resul
 - **save_draft** takes title, body, category, keywords and a required `reason` of 1 to 300 characters. Add `sources` as up to 10 strings of at most 300 characters each, such as a decision ID or a link. Pass both id and version for a complete replacement. Read again on a conflict. Omitted category or keywords become empty.
 - **list_due** returns the published articles that are [due](#check-published-articles), the longest wait first. Each has id, slug, title, the public `url`, the `published` time and the last check under `checked` with its person, agent, reason, sources and time, or null.
 - **record_check** takes the article id, a required `reason` of 1 to 300 characters and the same optional `sources`. It records that the published article was compared with the product and is still correct. Use save_draft instead when the article is wrong.
+- **list_behind** returns the translations to write on a site with [several languages](#translate-with-an-agent). On a site with one language it returns an empty list.
+- Every tool but usefulness_report also takes `lang`. A site with one language never needs it. A site with several requires it whenever a call names an article by `id`.
 
 ## Check published articles
 
@@ -178,15 +180,38 @@ Accent color, logo, browser icon, support link and footer credit are shared by a
 
 ### Create a translation
 
-A translation is an article of its own with its own slug, history, votes, checks and due date. Studio lists it in **Articles** with its language code once the first one exists. Edit, review and publish it like any article. **Open public article** leads to its address. Publishing a translation while its original is unpublished is refused. Studio shows the message it uses for a conflicting edit. Publish the original first.
+A translation is an article of its own with its own slug, history, votes, checks and due date. It records its `basis`: the published version of the original its text follows.
 
-Studio and the agent tools cannot create a translation yet. Until they can, send one request with the editor key:
+With two or more languages in LANGUAGES, **Articles** in Studio lists one entry per guide, with a chip for each language: **Published**, **Behind**, **Draft** or **Missing**. Open a guide and choose a language above the editor.
 
-```sh
-curl -s https://YOUR-WORKER/api/manage -H "Authorization: Bearer $EDITOR_TOKEN" -H 'Content-Type: application/json' -d '{"action":"save","article":{"translates":"ORIGINAL_ID","lang":"en","basis":2,"title":"How do I change my sailing?","body":"Change it up to 30 minutes before departure.","category":"Tickets"}}'
-```
+1. Publish the original. A language that is **Missing** opens an empty editor marked **New translation**, beside the published text of the original. On a narrow screen the original sits above the editor.
+2. Write the translation and select **Save draft**. This creates it. A writer or a reviewer can do this.
+3. A reviewer selects **Review & publish**. **Open public article** then leads to its address under the language. While the original is unpublished Studio answers **Publish the original first.**
 
-`translates` is the `id` of the original and `basis` its `publishedVersion`, the version this text was translated from. Both are in `GET /api/manage`. Add `slug` to choose the address. The reply is the new draft, which a reviewer publishes. The request is refused with 409 when the original is not published at that version, when the guide already has a translation in that language (the message names its id and version) or when the slug is taken. It is refused with 400 when `lang` is not one of the site’s other languages. Only an original can be translated. The translation keeps its `basis` through later edits; nothing marks it as behind its original yet.
+The topic and product of a translation are its own text, so translate them too. Their suggestions come from the guides in the same language.
+
+### When the original changes
+
+A translation is **behind** when it was published from an older version of its original than the one readers see now. Every publish of the original leaves its published translations behind. Before you publish, **Review & publish** names them next to **Publish**. Publishing is never held back for a translation. A check of the original and a saved draft of it change nothing for a translation.
+
+Open the behind language. Studio marks it **Behind the original**, shows the current original beside it and lists above it what changed: the section headings and, where they changed, the question, topic, product, search terms, opening text or order of sections.
+
+- If the meaning changed, update the translation, tick **This translation now says what the original beside it says** above **Save draft**, then save and publish. Until a reviewer publishes, the chip reads **Update waiting**. An edit saved without the tick, such as a corrected typo in the translation, changes nothing about its standing: it stays **Behind**, published or not. The box is offered only while the translation follows an older version of the original.
+- If the meaning did not change, such as a corrected typo, a reviewer selects **Matches the original**, gives a reason and selects **Publish as matching**. The same text is published again as following the current original. The reason is in **History**. The button is offered only while no draft of the translation is waiting.
+
+If the original was published again after you opened the translation, Studio refuses a save with the tick and asks you to reload, so a translation is never recorded as following a text you did not see.
+
+### Translate with an agent
+
+The [agent tools](#bring-your-own-agent) take the language as an optional argument. An agent drafts. A reviewer publishes in Studio.
+
+- **list_behind** returns one entry for each language of each published original where the translation is missing or behind. Each has `lang`, the live `original` (`id`, `version`, `url`, title, body, product, category and keywords) and `translation`: null when missing, otherwise its `id`, `version`, `basis` and `updateWaiting`, which is true when a saved draft already follows the live original. For a behind translation, `changed` lists the headings of the sections of the original that changed or were added since the version at `basis`, `removed` the headings that are gone and `fields` what else changed among `title`, `product`, `category`, `keywords`, `opening` (the text before the first heading) and `order` (the same sections in another sequence). `changed` is null for a missing translation, and for a behind one whose earlier original text was not kept. Then compare the whole text. A translation that was never published is in neither state and is not listed. An optional `lang` narrows the list.
+- **save_draft** creates a translation with `translates` (the `id` of the original), `lang` and `basis` (the `version` of the original it was translated from), without `id` and `version`. It is refused when the original is not published at that version, when the guide already has a translation in that language (the message names its id and version) or when `lang` is not one of the site’s other languages. To update a translation pass its `id` and `version`, `lang`, and `basis` when the text now follows the live original. A `basis` that is no longer the live version of the original is refused and the message names the live one. Without `basis` the draft keeps the one it had.
+- **The language guard.** On a site with several languages, `save_draft` and `record_check` require `lang` with `id`: the language of the text being saved or checked. A call with an `id` and no `lang` is refused, and the message names the language of that article. If the `id` belongs to an article in another language than `lang`, nothing is written and the message names the id and version of the right article, or says that the translation does not exist yet. The `id` under `original` in list_behind is the article in the default language, never the place for a translation.
+- **list_drafts** adds `lang` to each entry. A translation also has `translates`, `basis`, `behind` and `updateWaiting`. An original also has `languages`, the standing of each language of the guide as `status` (`published`, `behind`, `draft` or `missing`) with the `id` and `version` of that text, `updateWaiting` and `due`. An optional `lang` narrows the list.
+- **search** and **list_due** take an optional `lang`. Search covers one language per call, the default without `lang`. Results carry `lang` and the address under that language as `url`.
+
+`GET /api/manage` returns the same entries as list_drafts, and `languages`, the configured list. `GET /api/manage?behind=ID` returns the list_behind entry of one behind translation under `behind`, or null. `POST /api/manage` accepts the same `translates`, `lang` and `basis` on a save, `lang` as a guard on every action, and `{"action":"match","id":ID,"version":VERSION,"reason":"..."}` from a reviewer for **Matches the original**. A refusal about a translation adds a `code` beside `error`: `originalFirst`, `originalMoved`, `translationExists` or `wrongLanguage`.
 
 ### A site with one language
 
@@ -200,6 +225,13 @@ Without LANGUAGES nothing changes for readers or editors: the same addresses, ca
 - The filter links on the home page lost a stray space in their markup, so the browser no longer replaces the home page’s content with identical content after it loads.
 - When the guides cannot be loaded, the message is in the page’s language, not the browser’s.
 - The Worker adds an empty `translations` table on its first request.
+
+Studio and the agent tools for translations add these, and change no existing result:
+
+- The tool list gains `list_behind`, which returns an empty list.
+- `search`, `list_drafts`, `list_due`, `save_draft` and `record_check` accept an optional `lang`. It must be the site’s one language, and any other value is refused. `save_draft` also accepts `translates` and `basis`, which are refused.
+- The descriptions of these tools mention languages.
+- `POST /api/manage` accepts `lang` in the same way and refuses the action `match`.
 
 ### Rolling back
 

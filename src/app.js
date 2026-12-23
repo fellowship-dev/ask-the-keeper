@@ -3,7 +3,7 @@ import {page, discovery, agentText} from './pages.js'
 import {suggest} from '../public/search.js'
 import {articlePath, languageBase} from '../public/format.js'
 import {record} from './analytics.js'
-import {Problem, database, drafts, evidence, history, published, pairs, mutate, recordCheck, checkDays} from './store.js'
+import {Problem, database, behindTranslations, drafts, evidence, history, published, pairs, mutate, matchOriginal, recordCheck, checkDays} from './store.js'
 import {rpc} from './mcp.js'
 
 function check(ok,status,message) {
@@ -106,13 +106,22 @@ async function route(req,env,access) {
   const days = checkDays(env.REVIEW_DAYS)
   if (read) {
     const article = url.searchParams.get('history')
-    return Response.json(article ? {history:await history(db,article)} : {site:await branding(db,env),articles:await drafts(db,days)})
+    const behind = url.searchParams.get('behind')
+    // What changed in the original of one behind translation, from the list the agent tool returns.
+    if (behind) return Response.json({behind:(await behindTranslations(db,days,langs)).find(item=>item.translation?.id===behind) ?? null})
+    // A site with several languages also learns which ones it is configured for, offered to readers yet or not.
+    return Response.json(article ? {history:await history(db,article)} :
+      {site:await branding(db,env),articles:await drafts(db,days,langs),...(langs.length>1 ? {languages:langs} : {})})
   }
   const data = await payload(req)
   if (agent) return rpc(db,data,publicOrigin,by,days,langs)
   check(by.role==='reviewer' || data.action==='save' || data.action==='check',403,'Only a reviewer can publish, unpublish or change branding.')
   if (data.action==='branding') return Response.json({site:await saveBranding(db,env,data.site)})
-  if (data.action==='check') return Response.json({article:await recordCheck(db,data.id,{...by,...evidence(data.reason,data.sources)},days)})
+  if (data.action==='check' || data.action==='match') {
+    const actor = {...by,...evidence(data.reason,data.sources)}
+    return Response.json({article:data.action==='check' ? await recordCheck(db,data.id,actor,days,langs,data.lang) :
+      await matchOriginal(db,data,actor,days,langs)})
+  }
   return Response.json({article:await mutate(db,data,by,days,langs)})
 }
 
@@ -122,7 +131,7 @@ export default {
     let res
     try { res = await route(req,env,access) }
     catch (e) {
-      res = e instanceof Problem ? Response.json({error:e.message},{status:e.status}) :
+      res = e instanceof Problem ? Response.json({error:e.message,...(e.code && {code:e.code})},{status:e.status}) :
         Response.json({error:'Service temporarily unavailable.'},{status:500})
     }
     const out = new Response(req.method==='HEAD' ? null : res.body,res)
