@@ -66,10 +66,11 @@ try {
     await page.setViewportSize({width,height})
     await page.goto(url)
     assert.equal(await page.locator('html').getAttribute('lang'),'de')
+    assert.equal(await page.title(),consent.title[2])
     assert.equal(await page.locator('h1').innerText(),'Ferry verbinden?')
     const asked = await page.locator('form').innerText()
     for (const [key,[english,spanish,german]] of Object.entries(consent)) {
-      if (key==='heading' || key==='translating') continue
+      if (['title','heading','translating'].includes(key)) continue
       assert(asked.includes(german),key)
       assert(english===german || !asked.includes(english),key)
       assert(!asked.includes(spanish),key)
