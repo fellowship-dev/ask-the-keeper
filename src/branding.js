@@ -108,8 +108,8 @@ export async function saveBranding(db,env,site) {
     revision=excluded.revision WHERE branding.revision=? RETURNING revision`)
     .bind(JSON.stringify(settings),logo?.encoded ?? logo,favicon?.encoded ?? favicon,revision,previous.revision).first()
   if (!row) conflict()
-  const {locale,languages,default:first,base} = previous
-  return {...settings,locale,languages,default:first,base}
+  const {locale,languages:offered,default:first,base} = previous
+  return {...settings,locale,languages:offered,default:first,base}
 }
 
 export async function brandImage(db,path) {

@@ -182,7 +182,8 @@ const harbour = [
   {id: 'plan', title: 'Was passiert bei einer Fahrplanänderung?', category: 'Fahrkarten', keywords: 'Verspätung, Ausfall', body: 'Wir schreiben Ihnen eine E-Mail.', updated: 7},
   {id: 'ferry', title: 'Welche Fähre nimmt Autos mit?', category: 'An Bord', keywords: 'Autofähre', body: 'Die Autofähre legt stündlich ab.', updated: 8}
 ]
-const docked = (query, lang = 'de') => rank(harbour, query, undefined, lang).map(article => article.id)
+const moored = (query, lang) => rank(harbour, query, undefined, lang).map(article => article.id)
+const docked = query => moored(query, 'de')
 
 test('a German question with a reflexive verb or a negation finds its guide', () => {
   for (const [query, expected] of [
@@ -193,7 +194,7 @@ test('a German question with a reflexive verb or a negation finds its guide', ()
   ]) assert.deepEqual(docked(query), [expected], query)
   assert.deepEqual(suggest({articles: harbour}, 'Hallo, ich kann mich leider nicht im Kundenkonto einloggen', undefined, 'de').map(article => article.id), ['login'])
   // The pronouns are German filler only.
-  for (const lang of [undefined, 'en', 'es']) assert.deepEqual(docked('Wie kann ich mich anmelden?', lang), [])
+  for (const lang of [undefined, 'en', 'es']) assert.deepEqual(moored('Wie kann ich mich anmelden?', lang), [])
 })
 
 test('a German word is found inside a compound only where it starts one of its parts', () => {
@@ -211,9 +212,9 @@ test('a German word is found inside a compound only where it starts one of its p
   assert.deepEqual(docked('Lastschrfit'), ['pay'])
   // Outside German a missing first letter is still a typo, and no word is looked for inside another.
   for (const lang of [undefined, 'en', 'es']) {
-    assert.deepEqual(docked('Reise', lang), ['fares'])
-    assert.deepEqual(docked('Karte', lang), ['pay'])
-    assert.deepEqual(docked('Anderung', lang), ['hike'])
+    assert.deepEqual(moored('Reise', lang), ['fares'])
+    assert.deepEqual(moored('Karte', lang), ['pay'])
+    assert.deepEqual(moored('Anderung', lang), ['hike'])
   }
 })
 
