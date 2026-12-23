@@ -9,6 +9,7 @@ okf_version: "0.2"
 - [Turn a screen recording into a tested article](guides/recording.md) with private media.
 - [Review sources and links](guides/review.md) against a tenant's private wiki.
 - [Run a periodic check](guides/check.md) of published articles with your own agent.
+- [Keep the help center current](guides/keep-current.md) after a merge and on a schedule with your own agent.
 - [Suggest help before a ticket](reference/suggestions.md) from a server.
 - [Why evidence stays separate](decisions/evidence.md) covers approval and access.
 - [Contribute a change](../CONTRIBUTING.md) or [pick a starter task](../docs/starter-issues.md).
