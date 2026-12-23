@@ -1,4 +1,4 @@
-import {escape as e, directory} from '../public/format.js'
+import {escape as e, directory, flow, localLink} from '../public/format.js'
 
 import {rank} from '../public/search.js'
 import {readerHeader} from '../public/header.js'
@@ -14,6 +14,32 @@ export function discovery(path,origin,articles) {
     {headers:{'Content-Type':'application/xml; charset=utf-8'}})
 }
 
+// Plain copies for agents: the published article as Markdown and an index of them.
+export function agentText(path,origin,site,articles) {
+  const text = (body,status=200,extra={}) => new Response(body,{status,headers:{'Content-Type':'text/markdown; charset=utf-8',...extra}})
+  const line = value => String(value ?? '').replace(/\s+/g,' ').trim()
+  if (path==='/llms.txt') {
+    const groups = new Map()
+    for (const a of articles) {
+      const key = [a.product,a.category || 'General'].filter(Boolean).map(line).join(' · ')
+      groups.set(key,[...(groups.get(key) || []),a])
+    }
+    const lines = ['# '+line(site.name),...(line(site.description) ? ['','> '+line(site.description)] : [])]
+    for (const [name,list] of groups) {
+      lines.push('','## '+name,'',...list.map(a=>'- ['+line(a.title)+']('+origin+'/a/'+a.slug+'.md)'))
+    }
+    return text(lines.join('\n')+'\n')
+  }
+  const guide = articles.find(a=>'/a/'+a.slug+'.md'===path)
+  if (!guide) return text('# 404\n',404)
+  const body = guide.body.replace(localLink,(_,href)=>']('+origin+href+')').split(/\r?\n/).map(raw => {
+    const steps = flow(raw.trim())
+    return steps ? steps.caption+'\n\n'+steps.list.map((step,i)=>(i+1)+'. '+step.trim()).join('\n') : raw
+  }).join('\n')
+  return text('# '+line(guide.title)+'\n\n'+body.trim()+'\n',200,
+    {Link:'<'+origin+'/a/'+guide.slug+'>; rel="canonical"','Last-Modified':new Date(guide.updated).toUTCString()})
+}
+
 export async function page(assets,url,site,articles,signals) {
   const es = site.locale==='es'
   const home = url.pathname==='/'
@@ -27,6 +53,7 @@ export async function page(assets,url,site,articles,signals) {
   if (!template.ok) return template
   const tags = '<title>'+e(title)+'</title><meta name="description" content="'+e(description)+'">'+
     (missing ? '<meta name="robots" content="noindex">' : '<link rel="canonical" href="'+e(url.href)+'">')+
+    (guide ? '<link rel="alternate" type="text/markdown" href="'+e(url.origin+url.pathname)+'.md">' : '')+
     '<meta property="og:title" content="'+e(title)+'"><meta property="og:description" content="'+e(description)+'">'
   const slots = {
     locale:e(site.locale),

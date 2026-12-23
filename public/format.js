@@ -4,8 +4,12 @@ export function escape(value) {
   return String(value).replace(/[&<>"']/g, c => escapes[c])
 }
 
+// A link or media address on this site: one leading slash, no backslash.
+const local = String.raw`\/(?![\/\\])[^\s)\\]*`
+export const localLink = new RegExp(String.raw`\]\((${local})\)`, 'g')
+const pattern = new RegExp(String.raw`\*\*([^*\n]+)\*\*|\`([^\`\n]+)\`|(!?)\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|${local})\)`, 'gi')
+
 function inline(line, textOnly = false) {
-  const pattern = /\*\*([^*\n]+)\*\*|`([^`\n]+)`|(!?)\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|\/(?![\/\\])[^\s)\\]*)\)/gi
   let offset = 0, html = ''
   for (const match of line.matchAll(pattern)) {
     html += escape(line.slice(offset, match.index))
@@ -23,6 +27,13 @@ function inline(line, textOnly = false) {
   return html + escape(line.slice(offset))
 }
 
+// A caption and at least two steps, or the line is ordinary text.
+export function flow(line) {
+  if (!line.startsWith('!flow ')) return null
+  const [caption,...list] = line.slice(6).split(' | ')
+  return caption && list.length>=2 && list.every(s=>s.trim()) ? {caption,list} : null
+}
+
 export function headingText(line) {
   return line.startsWith('## ') ? line.slice(3) : null
 }
@@ -34,14 +45,12 @@ export function markup(body, sectionIds, onHeading) {
   for (const raw of body.split(/\r?\n/)) {
     const line = raw.trim()
     if (!line) { group = null; continue }
-    if (line.startsWith('!flow ')) {
-      const [caption,...steps] = line.slice(6).split(' | ')
-      if (caption && steps.length>=2 && steps.every(s=>s.trim())) {
-        blocks.push({tag:'figure',lines:['<figcaption>'+escape(caption)+'</figcaption><ol>'+
-          steps.map(s=>'<li>'+escape(s)+'</li>').join('')+'</ol>']})
-        group = null
-        continue
-      }
+    const steps = flow(line)
+    if (steps) {
+      blocks.push({tag:'figure',lines:['<figcaption>'+escape(steps.caption)+'</figcaption><ol>'+
+        steps.list.map(s=>'<li>'+escape(s)+'</li>').join('')+'</ol>']})
+      group = null
+      continue
     }
     const tag = headingText(line) !== null ? 'h2' : /^[-*] /.test(line) ? 'ul' : 'p'
     if (group?.tag !== tag || tag === 'h2') {

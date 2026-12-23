@@ -1,5 +1,5 @@
 import {branding, saveBranding, brandImage, brandCSS} from './branding.js'
-import {page, discovery} from './pages.js'
+import {page, discovery, agentText} from './pages.js'
 import {suggest} from '../public/search.js'
 import {record} from './analytics.js'
 import {Problem, database, drafts, published, mutate} from './store.js'
@@ -31,7 +31,7 @@ async function route(req,env,access) {
   const path = url.pathname
   const read = req.method==='GET'
   const publicOrigin = env.PUBLIC_ORIGIN ? new URL(env.PUBLIC_ORIGIN).origin : url.origin
-  const readerPath = path==='/' || path.startsWith('/a/') || path==='/sitemap.xml' || path==='/robots.txt'
+  const readerPath = path==='/' || path.startsWith('/a/') || path==='/sitemap.xml' || path==='/robots.txt' || path==='/llms.txt'
   const pageRead = read || req.method==='HEAD'
   if (pageRead && (readerPath || path==='/studio') &&
       url.hostname===env.LEGACY_HOST && publicOrigin!==url.origin) {
@@ -44,6 +44,7 @@ async function route(req,env,access) {
     const {articles,signals} = path==='/robots.txt' ? {articles:[]} : await published(await database(env.DB))
     if (path==='/sitemap.xml' || path==='/robots.txt') return discovery(path,publicOrigin,articles)
     const site = await branding(env.DB,env)
+    if (path==='/llms.txt' || /^\/a\/[^/]+\.md$/.test(path)) return agentText(path,publicOrigin,site,articles)
     return page(env.ASSETS,new URL(path,publicOrigin),site,articles,signals)
   }
   if (read && path==='/api/public') {
