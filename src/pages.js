@@ -1,4 +1,4 @@
-import {escape as e, directory} from '../public/format.js'
+import {escape as e, directory, flow, localLink} from '../public/format.js'
 
 import {rank} from '../public/search.js'
 import {readerHeader} from '../public/header.js'
@@ -17,28 +17,26 @@ export function discovery(path,origin,articles) {
 // Plain copies for agents: the published article as Markdown and an index of them.
 export function agentText(path,origin,site,articles) {
   const text = (body,status=200,extra={}) => new Response(body,{status,headers:{'Content-Type':'text/markdown; charset=utf-8',...extra}})
-  const absolute = body => body.replace(/\]\((\/(?![\/\\])[^\s)\\]*)\)/g,(_,href)=>']('+origin+href+')')
+  const line = value => String(value ?? '').replace(/\s+/g,' ').trim()
   if (path==='/llms.txt') {
     const groups = new Map()
     for (const a of articles) {
-      const key = [a.product,a.category].filter(Boolean).join(' · ') || (site.locale==='es'?'Guías':'Guides')
+      const key = [a.product,a.category || 'General'].filter(Boolean).map(line).join(' · ')
       groups.set(key,[...(groups.get(key) || []),a])
     }
-    const lines = ['# '+site.name,...(site.description ? ['','> '+site.description] : [])]
+    const lines = ['# '+line(site.name),...(line(site.description) ? ['','> '+line(site.description)] : [])]
     for (const [name,list] of groups) {
-      lines.push('','## '+name,'',...list.map(a=>'- ['+a.title+']('+origin+'/a/'+a.slug+'.md)'))
+      lines.push('','## '+name,'',...list.map(a=>'- ['+line(a.title)+']('+origin+'/a/'+a.slug+'.md)'))
     }
     return text(lines.join('\n')+'\n')
   }
   const guide = articles.find(a=>'/a/'+a.slug+'.md'===path)
   if (!guide) return text('# 404\n',404)
-  const body = absolute(guide.body).split(/\r?\n/).map(raw => {
-    const line = raw.trim()
-    if (!line.startsWith('!flow ')) return raw
-    const [caption,...steps] = line.slice(6).split(' | ')
-    return caption+'\n\n'+steps.map((step,i)=>(i+1)+'. '+step.trim()).join('\n')
+  const body = guide.body.replace(localLink,(_,href)=>']('+origin+href+')').split(/\r?\n/).map(raw => {
+    const steps = flow(raw.trim())
+    return steps ? steps.caption+'\n\n'+steps.list.map((step,i)=>(i+1)+'. '+step.trim()).join('\n') : raw
   }).join('\n')
-  return text('# '+guide.title+'\n\n'+body.trim()+'\n',200,
+  return text('# '+line(guide.title)+'\n\n'+body.trim()+'\n',200,
     {Link:'<'+origin+'/a/'+guide.slug+'>; rel="canonical"','Last-Modified':new Date(guide.updated).toUTCString()})
 }
 

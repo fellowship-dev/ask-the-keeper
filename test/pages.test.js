@@ -26,7 +26,8 @@ test('anonymous HTML has useful content and canonical URLs before JavaScript',as
 
 test('agents get each published guide as Markdown and an index of them',async()=>{
   const guides = [...articles,{slug:'dos',title:'Abordar',product:'Ferry',category:'Viaje',updated:2000,
-    body:'Mira ![el muelle](/media/muelle.png) y [la guía](/a/una).\n\n!flow Embarque | Llega | Muestra el pase\n\n[Fuera](https://example.org/x)'}]
+    body:'Mira ![el muelle](/media/muelle.png) y [la guía](/a/una).\n\n!flow Embarque | Llega | Muestra el pase\n\n!flow Solo | uno\n\n[Fuera](https://example.org/x) [No](//example.org/y)'},
+    {slug:'tres',title:'Sin\ntema',updated:3000,body:'Texto.'}]
   const index = await agentText('/llms.txt',origin,site,guides).text()
   assert.ok(index.startsWith('# Prueba & aliados\n\n> Busca una guía\n'))
   assert.match(index,/## Inicio\n\n- \[¿Cómo firmo\?\]\(https:\/\/guides\.example\/a\/una\.md\)/)
@@ -35,7 +36,9 @@ test('agents get each published guide as Markdown and an index of them',async()=
   assert.equal(copy.headers.get('content-type'),'text/markdown; charset=utf-8')
   assert.equal(copy.headers.get('link'),'<https://guides.example/a/dos>; rel="canonical"')
   assert.equal(await copy.text(),'# Abordar\n\nMira ![el muelle](https://guides.example/media/muelle.png) y [la guía](https://guides.example/a/una).\n\n'+
-    'Embarque\n\n1. Llega\n2. Muestra el pase\n\n[Fuera](https://example.org/x)\n')
+    'Embarque\n\n1. Llega\n2. Muestra el pase\n\n!flow Solo | uno\n\n[Fuera](https://example.org/x) [No](//example.org/y)\n')
+  assert.match(index,/## General\n\n- \[Sin tema\]\(https:\/\/guides\.example\/a\/tres\.md\)/)
+  assert.match(markup('!flow Solo | uno'),/^<p>!flow Solo \| uno<\/p>$/)
   assert.equal(agentText('/a/nada.md',origin,site,guides).status,404)
   const html = await (await page(assets,new URL(origin+'/a/una'),site,articles)).text()
   assert.ok(html.includes('<link rel="alternate" type="text/markdown" href="https://guides.example/a/una.md">'))
