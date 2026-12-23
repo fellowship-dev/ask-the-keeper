@@ -10,13 +10,14 @@ function words(value) {
 }
 
 function fields(article) {
-  const values = [article.title, article.keywords, article.category, article.body, article.product]
+  const values = [article.title, article.keywords, article.category, article.body, article.product, article.slug]
   const old = index.get(article)
   if (old && values.every((v, i) => old.values[i] === v)) return old
-  const [title, keywords, category, body, product] = values.map(words)
+  const [title, keywords, category, body, product, slug] = values.map(words)
   const entry = {
     values, title: title.join(' '),
-    headings: [title, keywords, category, product],
+    // The address names the task. Generated endings contain digits and stay out.
+    headings: [title, [...keywords, ...slug.filter(word => !/\d/.test(word))], category, product],
     body: new Set(body)
   }
   index.set(article, entry)
