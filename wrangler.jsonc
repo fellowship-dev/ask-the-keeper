@@ -10,5 +10,5 @@
     "html_handling": "none"
   },
   "d1_databases": [{ "binding": "DB", "database_name": "ask-the-keeper" }],
-  "vars": { "SITE_NAME": "Ask the Keeper", "LOCALE": "en", "DESCRIPTION": "" }
+  "vars": { "SITE_NAME": "Ask the Keeper", "LOCALE": "en", "DESCRIPTION": "", "REVIEW_DAYS": 90 }
 }

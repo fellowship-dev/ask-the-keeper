@@ -188,7 +188,7 @@ test('MCP can draft for editor review and search the public version', async t =>
   const ready = await call('/mcp',{jsonrpc:'2.0',method:'notifications/initialized'},env.AGENT_TOKEN)
   assert.equal(ready.status, 202)
   const list = await mcp('tools/list')
-  assert.deepEqual(list.result.tools.map(tool => tool.name).sort(), ['list_drafts','save_draft','search','usefulness_report'])
+  assert.deepEqual(list.result.tools.map(tool => tool.name).sort(), ['list_drafts','list_due','record_check','save_draft','search','usefulness_report'])
   assert.equal((await use('save_draft', guide)).error.code, -32602)
   const saved = await use('save_draft', {...guide,reason:'Customers ask this every week'})
   assert.ok(saved.result && !saved.result.isError)
@@ -504,4 +504,130 @@ test('the owner chooses a role with the invitation and can change it afterwards'
   assert.equal((await post(owner, {action:'role', id:'missing', role:'reviewer'})).status, 409)
   await json(post(owner, {action:'role', id:invited.id, role:'reviewer'}))
   assert.deepEqual({...await membership(env, email)}, {id:invited.id, role:'reviewer'})
+})
+
+test('a published article is due after the review interval until a check or a new publish', async t => {
+  const {env, call, json, manage, change, save, publish, catalog} = fixture(t)
+  const day = 86400000
+  let now = Date.UTC(2026,0,1)
+  t.mock.method(Date, 'now', () => now)
+  const tool = (name, args = {}, access) => json(call('/mcp', rpc('tools/call', {name, arguments:args}),
+    access ? undefined : env.AGENT_TOKEN, undefined, access))
+  const read = response => JSON.parse(response.result.content[0].text)
+  const due = async () => read(await tool('list_due'))
+  const ids = async () => (await due()).map(a => a.id)
+  const marks = async () => Object.fromEntries((await json(manage())).articles.map(a => [a.title, a.due]))
+  const reason = 'Compared with the booking screen'
+  const sources = ['Harbour notice 12']
+  const gate = await save({...sailing, title:'When does boarding close?'})
+  const live = await publish(await save(sailing))
+  const open = await catalog()
+  now += 90*day
+  assert.deepEqual(await marks(), {[gate.title]:false, [sailing.title]:false})
+  assert.deepEqual(await due(), [])
+  now += 1
+  assert.deepEqual(await marks(), {[gate.title]:false, [sailing.title]:true})
+  assert.deepEqual(await due(), [{id:live.id, slug:live.slug, title:sailing.title,
+    url:'https://guides.example/a/'+live.slug, published:Date.UTC(2026,0,1), checked:null}])
+  assert.equal((await manage({action:'check', id:gate.id, reason})).status, 409)
+  const refused = await tool('record_check', {id:gate.id, reason})
+  assert.equal(refused.result.isError, true)
+  assert.equal(refused.result.content[0].text, 'Only a published article can be checked.')
+  const silent = await manage({action:'check', id:live.id})
+  assert.equal(silent.status, 400)
+  assert.equal((await silent.json()).error, 'Give a reason of 1–300 characters.')
+  assert.equal((await manage({action:'check', id:live.id, reason, sources:['x'.repeat(301)]})).status, 400)
+  assert.deepEqual((await tool('record_check', {id:live.id, reason:' '})).error,
+    {code:-32602, message:'Give a reason of 1–300 characters.'})
+  assert.equal((await tool('record_check', {id:live.id, reason, version:live.version})).error.code, -32602)
+  assert.deepEqual(await ids(), [live.id])
+  const as = (who, body) => json(call('/api/manage', body, undefined, undefined, who))
+  const {article:checked} = await as(person('writer'), {action:'check', id:live.id, reason:' '+reason+' ', sources})
+  assert.deepEqual(checked, {...live,
+    checked:{action:'check', person:'writer@example.org', agent:null, reason, sources, time:now}})
+  assert.deepEqual(await catalog(), open)
+  assert.deepEqual(await marks(), {[gate.title]:false, [sailing.title]:false})
+  assert.deepEqual(await due(), [])
+  now += 90*day+1
+  assert.equal((await due())[0].checked.person, 'writer@example.org')
+  const byAgent = read(await tool('record_check', {id:live.id, reason, sources}, person('writer', true, 'Ferry Desk')))
+  assert.deepEqual([byAgent.version, byAgent.publishedVersion, byAgent.due], [live.version, live.version, false])
+  assert.deepEqual(byAgent.checked, {action:'check', person:'writer@example.org', agent:'Ferry Desk', reason, sources, time:now})
+  assert.deepEqual(await catalog(), open)
+  now += 90*day+1
+  const byKey = read(await tool('record_check', {id:live.id, reason}))
+  assert.deepEqual(byKey.checked, {action:'check', person:'key', agent:null, reason, sources:[], time:now})
+  assert.deepEqual(await due(), [])
+  const {history} = await json(call('/api/manage?history=' + live.id, undefined, env.EDITOR_TOKEN))
+  assert.deepEqual(history.map(h => [h.version, h.action, h.person, h.agent]), [
+    [2, 'check', 'key', null], [2, 'check', 'writer@example.org', 'Ferry Desk'], [2, 'check', 'writer@example.org', null],
+    [2, 'publish', 'key', null], [1, 'save', 'key', null]])
+  now += 90*day+1
+  const revision = await save({...byKey, body:'Change it up to 45 minutes before departure.'})
+  assert.equal(revision.due, true)
+  const next = await publish(revision)
+  assert.equal(next.due, false)
+  assert.deepEqual(await due(), [])
+  now += day
+  await publish(gate)
+  now += 90*day
+  assert.deepEqual(await ids(), [live.id])
+  now += 1
+  assert.deepEqual(await ids(), [live.id, gate.id])
+  const {article:kept} = await json(manage({action:'check', id:live.id, reason}))
+  assert.equal(kept.checked.person, 'key')
+  assert.equal(kept.version, next.version)
+  assert.deepEqual(await ids(), [gate.id])
+  now += 91*day
+  assert.deepEqual(await ids(), [gate.id, live.id])
+  env.REVIEW_DAYS = '0'
+  assert.deepEqual(await due(), [])
+  assert.deepEqual(await marks(), {[gate.title]:false, [sailing.title]:false})
+  env.REVIEW_DAYS = 'soon'
+  assert.deepEqual(await ids(), [gate.id, live.id])
+  env.REVIEW_DAYS = 400
+  assert.deepEqual(await due(), [])
+  delete env.REVIEW_DAYS
+  const removed = await change({action:'unpublish', id:kept.id, version:kept.version})
+  assert.equal(removed.due, false)
+  assert.equal((await manage({action:'check', id:live.id, reason})).status, 409)
+  assert.deepEqual(await ids(), [gate.id])
+  assert.doesNotMatch(JSON.stringify(await catalog()), /checked|Compared|Harbour|example\.org/)
+})
+
+test('a database created before checks keeps its history and accepts a check', async t => {
+  const {env, json, manage, change, catalog} = fixture(t)
+  for (const sql of [
+    `CREATE TABLE answers (id TEXT PRIMARY KEY, slug TEXT UNIQUE NOT NULL,
+      draft TEXT NOT NULL, version INTEGER NOT NULL, updated INTEGER NOT NULL,
+      live TEXT, liveVersion INTEGER, published INTEGER)`,
+    `CREATE TABLE history (article TEXT NOT NULL, version INTEGER NOT NULL, action TEXT NOT NULL,
+      person TEXT NOT NULL, agent TEXT, reason TEXT, sources TEXT, time INTEGER NOT NULL,
+      snapshot TEXT, PRIMARY KEY (article, version))`,
+    "INSERT INTO history VALUES('sailing',1,'save','crew@example.org','Ferry Desk','New route','[\"Harbour notice 12\"]',1,NULL)",
+    "INSERT INTO history VALUES('sailing',2,'publish','admin@example.org',NULL,NULL,NULL,2,'{}')"
+  ]) await env.DB.prepare(sql).run()
+  const old = JSON.stringify(sailing)
+  await env.DB.prepare('INSERT INTO answers VALUES(?,?,?,2,1,?,2,2)').bind('sailing','change-sailing',old,old).run()
+  const before = [[2, 'publish', 'admin@example.org', []], [1, 'save', 'crew@example.org', ['Harbour notice 12']]]
+  const [article] = (await json(manage())).articles
+  assert.equal(article.due, true)
+  assert.equal(article.change.action, 'publish')
+  const check = {action:'check', id:'sailing', reason:'Compared with the booking screen'}
+  for (const expected of [2,2]) assert.equal((await change(check)).version, expected)
+  const after = [[2, 'check', 'key', []], [2, 'check', 'key', []], ...before]
+  const rows = async () => (await env.DB.prepare('SELECT version,action,person,sources FROM history ORDER BY time DESC,rowid DESC').all())
+    .results.map(h => [h.version, h.action, h.person, JSON.parse(h.sources) ?? []])
+  assert.deepEqual(await rows(), after)
+  assert.equal((await catalog()).articles.length, 1)
+  // A later cold start meets the rebuilt table. A slower first request rebuilds it again.
+  const {prepare} = env.DB
+  for (const pk of [0,1]) {
+    env.DB = {...env.DB, prepare:sql => sql === 'PRAGMA table_info(history)' ? {all:async () => ({results:[{pk}]})} : prepare(sql)}
+    assert.equal((await catalog()).articles.length, 1)
+    assert.deepEqual(await rows(), after)
+  }
+  const saved = await change({action:'save', article:{...article, body:'Change it up to 45 minutes before departure.'}})
+  assert.deepEqual([saved.version, saved.change.action, saved.checked.action], [3, 'save', 'check'])
+  await assert.rejects(env.DB.prepare("INSERT INTO history VALUES('sailing',3,'publish','key',NULL,NULL,NULL,3,NULL)").run())
 })

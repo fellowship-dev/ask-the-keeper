@@ -12,9 +12,23 @@ function field(value, max, required = false) {
   return value.trim()
 }
 
-const current = `SELECT a.id,a.slug,a.draft,a.version,a.updated,a.liveVersion AS publishedVersion,
-  h.action,h.person,h.agent,h.reason,h.sources,h.time
-  FROM answers a LEFT JOIN history h ON h.article=a.id AND h.version=a.version`
+export function evidence(reason, sources = []) {
+  if (typeof reason !== 'string' || !reason.trim() || reason.length > 300) throw new Problem(400,'Give a reason of 1–300 characters.')
+  if (!Array.isArray(sources) || sources.length > 10 || sources.some(s => typeof s !== 'string' || !s.trim() || s.length > 300)) {
+    throw new Problem(400,'Give up to 10 sources of 1–300 characters each.')
+  }
+  return {reason:reason.trim(), sources}
+}
+export function reviewDays(value) {
+  const days = String(value ?? '').trim() ? Number(value) : NaN
+  return days >= 0 && days < Infinity ? days : 90
+}
+
+const current = `SELECT a.id,a.slug,a.draft,a.version,a.updated,a.liveVersion AS publishedVersion,a.published,
+  h.action,h.person,h.agent,h.reason,h.sources,h.time,
+  (SELECT json_object('action',action,'person',person,'agent',agent,'reason',reason,'sources',sources,'time',time)
+    FROM history WHERE article=a.id AND action='check' ORDER BY time DESC,rowid DESC LIMIT 1) AS checked
+  FROM answers a LEFT JOIN history h ON h.article=a.id AND h.version=a.version AND h.action<>'check'`
 function unpack({draft,...meta}) {
   const {lastSectionId,...article} = JSON.parse(draft)
   return {...article,...meta}
@@ -22,9 +36,21 @@ function unpack({draft,...meta}) {
 function entry({sources,...row}) {
   return {...row,sources:JSON.parse(sources) ?? []}
 }
-function described({action,person,agent,reason,sources,time,...row}) {
-  return {...unpack(row),change:action ? entry({action,person,agent,reason,sources,time}) : null}
+const reviewed = article => Math.max(article.published,article.checked?.time ?? 0)
+function described({action,person,agent,reason,sources,time,checked,...row}, days) {
+  const article = {...unpack(row),change:action ? entry({action,person,agent,reason,sources,time}) : null,
+    checked:checked ? entry(JSON.parse(checked)) : null}
+  article.due = !!days && article.published != null && reviewed(article) < Date.now()-days*86400000
+  return article
 }
+const trail = name => `CREATE TABLE IF NOT EXISTS ${name} (
+  article TEXT NOT NULL, version INTEGER NOT NULL, action TEXT NOT NULL,
+  person TEXT NOT NULL, agent TEXT, reason TEXT, sources TEXT, time INTEGER NOT NULL, snapshot TEXT)`
+// A check repeats the published version. Every other action owns its version.
+const trailIndexes = [
+  "CREATE UNIQUE INDEX IF NOT EXISTS history_versions ON history(article,version) WHERE action<>'check'",
+  'CREATE INDEX IF NOT EXISTS history_times ON history(article,time)'
+]
 const initialized = new WeakSet()
 export async function database(db) {
   if (!initialized.has(db)) {
@@ -39,10 +65,8 @@ export async function database(db) {
         id TEXT PRIMARY KEY, slug TEXT UNIQUE NOT NULL,
         draft TEXT NOT NULL, version INTEGER NOT NULL, updated INTEGER NOT NULL,
         live TEXT, liveVersion INTEGER, published INTEGER)`),
-      db.prepare(`CREATE TABLE IF NOT EXISTS history (
-        article TEXT NOT NULL, version INTEGER NOT NULL, action TEXT NOT NULL,
-        person TEXT NOT NULL, agent TEXT, reason TEXT, sources TEXT, time INTEGER NOT NULL,
-        snapshot TEXT, PRIMARY KEY (article, version))`),
+      db.prepare(trail('history')),
+      ...trailIndexes.map(sql => db.prepare(sql)),
       db.prepare(`CREATE TABLE IF NOT EXISTS votes (
         article TEXT NOT NULL, voter TEXT NOT NULL, helpful INTEGER NOT NULL,
         PRIMARY KEY (article, voter))`),
@@ -54,25 +78,39 @@ export async function database(db) {
     ])
     // Installations created before roles keep their team table. Add the column once.
     // Two first requests can both try. The later one finds the column already there.
-    const {results} = await db.prepare('PRAGMA table_info(team)').all()
+    const columns = async table => (await db.prepare('PRAGMA table_info('+table+')').all()).results
+    const results = await columns('team')
     if (!results.some(column => column.name === 'role')) {
       await db.prepare("ALTER TABLE team ADD COLUMN role TEXT NOT NULL DEFAULT 'reviewer'").run().catch(error => {
         if (!/duplicate column/i.test(error.message)) throw error
       })
+    }
+    // Installations created before checks key history by article and version. Rebuild it once.
+    // Running the rebuild twice copies the same rows again.
+    if ((await columns('history')).some(column => column.pk)) {
+      await db.batch([
+        trail('history_next'),
+        'INSERT INTO history_next SELECT article,version,action,person,agent,reason,sources,time,snapshot FROM history ORDER BY rowid',
+        'DROP TABLE history', 'ALTER TABLE history_next RENAME TO history', ...trailIndexes
+      ].map(sql => db.prepare(sql)))
     }
     initialized.add(db)
   }
   return db
 }
 
-export async function drafts(db) {
+export async function drafts(db, days) {
   const {results} = await db.prepare(current+' ORDER BY a.updated DESC').all()
-  return results.map(described)
+  return results.map(row => described(row,days))
+}
+
+export async function dueArticles(db, days) {
+  return (await drafts(db,days)).filter(article => article.due).sort((a,b) => reviewed(a)-reviewed(b))
 }
 
 export async function history(db, article) {
   const {results} = await db.prepare(`SELECT version,action,person,agent,reason,sources,time FROM history
-    WHERE article=? ORDER BY version DESC LIMIT 50`).bind(article).all()
+    WHERE article=? ORDER BY time DESC,rowid DESC LIMIT 50`).bind(article).all()
   return results.map(entry)
 }
 
@@ -95,7 +133,24 @@ export async function published(db) {
   return {articles,signals}
 }
 
-export async function mutate(db, data, by) {
+function log(db, action, by, snapshot, version, state, ...args) {
+  return db.prepare(`INSERT OR IGNORE INTO history(article,version,action,person,agent,reason,sources,time,snapshot)
+    SELECT id,${version},?,?,?,?,?,?,? FROM answers WHERE id=? AND ${state}`)
+    .bind(action,by.person,by.agent ?? null,by.reason ?? null,by.sources?.length ? JSON.stringify(by.sources) : null,
+      Date.now(),snapshot,...args)
+}
+
+export async function recordCheck(db, id, by, days) {
+  if (typeof id !== 'string') throw new Problem(400,'ID required.')
+  const [,{results:[row]}] = await db.batch([
+    log(db,'check',by,null,'liveVersion','live IS NOT NULL',id),
+    db.prepare(current+' WHERE a.id=?').bind(id)
+  ])
+  if (row?.publishedVersion == null) throw new Problem(409,'Only a published article can be checked.')
+  return described(row,days)
+}
+
+export async function mutate(db, data, by, days) {
   const {action} = data
   const a = action === 'save' ? data.article : data
   if (!a || typeof a !== 'object') throw new Problem(400,'Article required.')
@@ -137,12 +192,9 @@ export async function mutate(db, data, by) {
   // One transaction. The history row exists only when the article reached the next version.
   const [{results:[changed]},,{results:[row]}] = await db.batch([
     db.prepare(sql+' RETURNING id').bind(...args),
-    db.prepare(`INSERT OR IGNORE INTO history(article,version,action,person,agent,reason,sources,time,snapshot)
-      SELECT id,version,?,?,?,?,?,?,? FROM answers WHERE id=? AND version=?`)
-      .bind(action,by.person,by.agent ?? null,by.reason ?? null,by.sources?.length ? JSON.stringify(by.sources) : null,
-        Date.now(),live,id,a.id == null ? 1 : a.version+1),
+    log(db,action,by,live,'version','version=?',id,a.id == null ? 1 : a.version+1),
     db.prepare(current+' WHERE a.id=?').bind(id)
   ])
   if (!changed) throw new Problem(409,'The article changed or its URL is taken. Refresh before retrying.')
-  return described(row)
+  return described(row,days)
 }

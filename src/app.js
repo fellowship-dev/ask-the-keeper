@@ -2,7 +2,7 @@ import {branding, saveBranding, brandImage, brandCSS} from './branding.js'
 import {page, discovery, agentText} from './pages.js'
 import {suggest} from '../public/search.js'
 import {record} from './analytics.js'
-import {Problem, database, drafts, history, published, mutate} from './store.js'
+import {Problem, database, drafts, evidence, history, published, mutate, recordCheck, reviewDays} from './store.js'
 import {rpc} from './mcp.js'
 
 function check(ok,status,message) {
@@ -69,15 +69,17 @@ async function route(req,env,access) {
   check(by===access || key?.trim().length>=32 && env.AGENT_TOKEN!==env.EDITOR_TOKEN &&
     req.headers.get('authorization')==='Bearer '+key,401,'Check your access key.')
   const db = await database(env.DB)
+  const days = reviewDays(env.REVIEW_DAYS)
   if (read) {
     const article = url.searchParams.get('history')
-    return Response.json(article ? {history:await history(db,article)} : {site:await branding(db,env),articles:await drafts(db)})
+    return Response.json(article ? {history:await history(db,article)} : {site:await branding(db,env),articles:await drafts(db,days)})
   }
   const data = await payload(req)
-  if (agent) return rpc(db,data,publicOrigin,by)
-  check(by.role==='reviewer' || data.action==='save',403,'Only a reviewer can publish, unpublish or change branding.')
+  if (agent) return rpc(db,data,publicOrigin,by,days)
+  check(by.role==='reviewer' || data.action==='save' || data.action==='check',403,'Only a reviewer can publish, unpublish or change branding.')
   if (data.action==='branding') return Response.json({site:await saveBranding(db,env,data.site)})
-  return Response.json({article:await mutate(db,data,by)})
+  if (data.action==='check') return Response.json({article:await recordCheck(db,data.id,{...by,...evidence(data.reason,data.sources)},days)})
+  return Response.json({article:await mutate(db,data,by,days)})
 }
 
 export default {
