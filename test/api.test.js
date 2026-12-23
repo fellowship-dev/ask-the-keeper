@@ -644,8 +644,10 @@ const sitemapFor = (...guides) => '<?xml version="1.0" encoding="UTF-8"?><urlset
   new Date(a.published).toISOString()+'</lastmod></url>').join('') + '</urlset>'
 
 test('LANGUAGES keeps the shipped languages in order, once each, and falls back to LOCALE', () => {
-  assert.deepEqual(languages({LANGUAGES:' es, EN ,de,es,xx,'}), ['es','en'])
-  assert.deepEqual(languages({LANGUAGES:'de,fr', LOCALE:'es'}), ['es'])
+  assert.deepEqual(languages({LANGUAGES:' es, EN ,de,es,xx,'}), ['es','en','de'])
+  assert.deepEqual(languages({LANGUAGES:'de,fr', LOCALE:'es'}), ['de'])
+  assert.deepEqual(languages({LANGUAGES:'fr,it', LOCALE:'es'}), ['es'])
+  assert.deepEqual(languages({LOCALE:'de'}), ['en'])
   assert.deepEqual(languages({LANGUAGES:'en', LOCALE:'es'}), ['en'])
   assert.deepEqual(languages({LANGUAGES:'', LOCALE:'es'}), ['es'])
   assert.deepEqual(languages({}), ['en'])
@@ -768,7 +770,7 @@ test('a second language has its own addresses, catalog, search, sitemap entries 
   assert.ok(second.includes('<html lang="en">'))
   assert.match(second, /href="\/en\/a\/change-email"/)
   assert.doesNotMatch(second, /cambiar-correo|cerrar-cuenta|Cerrar la cuenta/)
-  assert.ok(second.includes('Every guide is available in <a href="/" lang="es" hreflang="es">Español</a>.'))
+  assert.ok(second.includes('<p class="elsewhere">1 more guide in <a href="/" lang="es" hreflang="es">Español</a>.</p>'))
   const page = await (await call('/en/a/change-email')).text()
   for (const part of ['<html lang="en">', '<link rel="canonical" href="https://guides.example/en/a/change-email">',
     '<link rel="alternate" type="text/markdown" href="https://guides.example/en/a/change-email.md">',
@@ -816,6 +818,144 @@ test('a second language has its own addresses, catalog, search, sitemap entries 
     ['https://guides.example/a/cambiar-correo', 'https://guides.example/a/cerrar-cuenta'])
   assert.deepEqual(await ask({query:'correo', lang:'en'}), [])
   assert.equal((await call('/api/suggest', {query:'correo', lang:5})).status, 400)
+})
+
+const deutsch = {title:'E-Mail-Adresse ändern', body:'Öffnen Sie Ihr Konto.', keywords:'email', category:'Profil'}
+// The same Spanish site with English and German: one guide in all three languages and one in Spanish only.
+async function trilingual(t) {
+  const site = bilingual(t)
+  site.env.LANGUAGES = 'es,en,de'
+  const original = await site.publish(await site.save({...guide, slug:'cambiar-correo'}))
+  const alone = await site.publish(await site.save({...guide, title:'Cerrar la cuenta', slug:'cerrar-cuenta'}))
+  const en = await site.publish((await site.json(site.translate(original, {...english, slug:'change-email'}))).article)
+  const de = await site.publish((await site.json(site.translate(original, {...deutsch, slug:'e-mail-aendern'}, 'de'))).article)
+  const open = async lang => site.json(site.call('/api/public'+(lang ? '?lang='+lang : '')))
+  const html = async path => (await site.call(path)).text()
+  return {...site, original, alone, en, de, open, html}
+}
+
+test('German is a third language with its own addresses, words and search rules', async t => {
+  const {json, call, open, html, de} = await trilingual(t)
+  const german = await open('de')
+  assert.deepEqual([german.site.locale, german.site.languages, german.site.default, german.site.base], ['de', ['es','en','de'], 'es', '/de'])
+  assert.deepEqual(german.articles.map(a => [a.id, a.lang, a.alternates]), [[de.id, 'de', {es:'/a/cambiar-correo', en:'/en/a/change-email'}]])
+  const home = await html('/de/')
+  for (const part of ['<html lang="de">', '<h1 id="question">Wie können wir Ihnen helfen?</h1>', 'href="/de/a/e-mail-aendern"',
+    '<span class="languages"><a href="/" lang="es" hreflang="es">Español</a><a href="/en/" lang="en" hreflang="en">English</a>' +
+      '<span lang="de" aria-current="true">Deutsch</span></span>',
+    '<noscript>Aktivieren Sie JavaScript, um zu suchen.</noscript>']) assert.ok(home.includes(part), part)
+  const page = await html('/de/a/e-mail-aendern')
+  for (const part of ['<h1>E-Mail-Adresse ändern</h1>', '<a class="back" href="/de/">← Alle Anleitungen</a>',
+    '<link rel="alternate" hreflang="de" href="https://guides.example/de/a/e-mail-aendern">',
+    '<a href="/a/cambiar-correo" lang="es" hreflang="es">Español</a><a href="/en/a/change-email" lang="en" hreflang="en">English</a>']) assert.ok(page.includes(part), part)
+  assert.ok((await html('/')).includes('<a href="/de/" lang="de" hreflang="de">Deutsch</a></span>'))
+  assert.ok((await html('/llms.txt')).endsWith('\n## Otros idiomas\n\n- [English](https://guides.example/en/llms.txt)\n- [Deutsch](https://guides.example/de/llms.txt)\n'))
+  assert.equal((await call('/de/a/e-mail-aendern.md')).headers.get('content-language'), 'de')
+  assert.equal((await call('/a/e-mail-aendern')).headers.get('location'), 'https://guides.example/de/a/e-mail-aendern')
+  const ask = async body => (await json(call('/api/suggest', body))).articles
+  const found = [{title:'E-Mail-Adresse ändern', url:'https://guides.example/de/a/e-mail-aendern'}]
+  for (const query of ['aendern', 'ändern', 'Adresse', 'Wie kann ich meine Adresse ändern?']) {
+    assert.deepEqual(await ask({query, lang:'de'}), found, query)
+    assert.deepEqual(await ask({query, lang:'en'}), [], query)
+    assert.deepEqual(await ask({query}), [], query)
+  }
+})
+
+test('another language can have its own name and description, and a site without them renders as before', async t => {
+  const {env, json, call, manage, open, html} = await trilingual(t)
+  const paths = ['/', '/en/', '/de/', '/de/a/e-mail-aendern', '/llms.txt', '/de/llms.txt']
+  const pages = async () => Promise.all(paths.map(html))
+  const before = await pages()
+  const {site} = await open()
+  for (const lang of [undefined, 'en', 'de']) {
+    const shared = (await open(lang)).site
+    assert.deepEqual([shared.name, shared.description, 'i18n' in shared], ['Guides', 'Ayuda', false])
+  }
+  const body = {action:'branding', site:{...site, i18n:{de:{name:' Hilfe ', description:'Fahrkarten & Reisen.'}, en:{description:'Tickets and travel.', name:''}}}}
+  for (const i18n of [null, [], 'de', {fr:{name:'Aide'}}, {es:{name:'Guías'}}, {de:'Hilfe'}, {de:[]}, {de:{name:5}}, {de:{name:'x'.repeat(81)}},
+    {de:{description:'x'.repeat(321)}}, {de:{support:'https://example.org'}}]) {
+    assert.equal((await manage({...body, site:{...body.site, i18n}})).status, 400, JSON.stringify(i18n))
+  }
+  assert.equal((await call('/api/manage', body, env.AGENT_TOKEN)).status, 401)
+  const {site:saved} = await json(manage(body))
+  const i18n = {de:{name:'Hilfe', description:'Fahrkarten & Reisen.'}, en:{description:'Tickets and travel.'}}
+  assert.deepEqual([saved.name, saved.description, saved.i18n], ['Guides', 'Ayuda', i18n])
+  assert.deepEqual((await open()).site, saved)
+  const names = async lang => { const {name, description, accent} = (await open(lang)).site; return [name, description, accent] }
+  assert.deepEqual(await names('de'), ['Hilfe', 'Fahrkarten & Reisen.', saved.accent])
+  assert.deepEqual(await names('en'), ['Guides', 'Tickets and travel.', saved.accent])
+  const [spanish, english, german, guide, index, germanIndex] = await pages()
+  assert.deepEqual([spanish, index], [before[0], before[4]])
+  for (const part of ['<title>Hilfecenter · Hilfe</title>', '<meta name="description" content="Fahrkarten &amp; Reisen.">',
+    '<span id="name">Hilfe</span>', '<p id="description">Fahrkarten &amp; Reisen.</p>']) assert.ok(german.includes(part), part)
+  assert.ok(guide.includes('<title>E-Mail-Adresse ändern · Hilfe</title>'))
+  assert.ok(english.includes('<span id="name">Guides</span>') && english.includes('<p id="description">Tickets and travel.</p>'))
+  assert.ok(germanIndex.startsWith('# Hilfe\n\n> Fahrkarten & Reisen.\n'))
+  // The shared fields saved without i18n keep it. An emptied one goes back to the shared name and description.
+  const {i18n:dropped, ...rest} = saved
+  const {site:kept} = await json(manage({action:'branding', site:{...rest, accent:'#123456'}}))
+  assert.deepEqual(kept.i18n, i18n)
+  assert.deepEqual(await names('de'), ['Hilfe', 'Fahrkarten & Reisen.', '#123456'])
+  const {site:cleared} = await json(manage({action:'branding', site:{...kept, i18n:{de:{name:' ', description:''}}}}))
+  assert.equal('i18n' in cleared, false)
+  assert.deepEqual(await names('de'), ['Guides', 'Ayuda', '#123456'])
+  assert.deepEqual(await pages(), before)
+})
+
+test('another language counts the guides it has no translation of', async t => {
+  const {env, json, change, publish, translate, open, html, alone, de} = await trilingual(t)
+  const line = async path => /<p class="elsewhere">.*?<\/p>|$/.exec(await html(path))[0]
+  assert.equal('untranslated' in (await open()).site, false)
+  assert.deepEqual([(await open('en')).site.untranslated, (await open('de')).site.untranslated], [1, 1])
+  assert.equal(await line('/'), '')
+  assert.equal(await line('/de/'), '<p class="elsewhere">1 weitere Anleitung auf <a href="/" lang="es" hreflang="es">Español</a>.</p>')
+  assert.equal(await line('/en/'), '<p class="elsewhere">1 more guide in <a href="/" lang="es" hreflang="es">Español</a>.</p>')
+  // A translation is never counted as a guide of the default language, whether its language is still configured or not.
+  env.LANGUAGES = 'es,en'
+  assert.equal((await open('en')).site.untranslated, 1)
+  env.LANGUAGES = 'es,en,de'
+  const second = await publish((await json(translate(alone, {...deutsch, title:'Konto schließen', slug:'konto-schliessen'}, 'de'))).article)
+  assert.equal((await open('de')).site.untranslated, 0)
+  assert.equal(await line('/de/'), '')
+  assert.equal((await open('en')).site.untranslated, 1)
+  // An unpublished translation is one the readers of that language do not have. An unpublished original is not missed.
+  await change({action:'unpublish', id:second.id, version:second.version})
+  assert.equal((await open('de')).site.untranslated, 1)
+  await change({action:'unpublish', id:alone.id, version:alone.version})
+  assert.deepEqual([(await open('en')).site.untranslated, (await open('de')).site.untranslated], [0, 0])
+  assert.equal(await line('/en/'), '')
+  await change({action:'unpublish', id:de.id, version:de.version})
+  assert.deepEqual([(await open('de')).site.locale, 'untranslated' in (await open('de')).site], ['es', false])
+})
+
+test('searches in another language are counted apart and the default language stores what it always did', async t => {
+  const {env, json, call, original, de} = await trilingual(t)
+  const send = data => call('/api/events', data)
+  const billing = {event:'search', topic:'billing'}
+  for (const data of [billing, {event:'miss', topic:'billing'}, {event:'miss', topic:'billing'}]) await json(send(data))
+  for (const lang of ['es', 'fr', 'xx', 'DE', 'de:other', '', 5, null]) assert.equal((await send({...billing, lang})).status, 400, String(lang))
+  assert.equal((await send({...billing, lang:'de', day:'2026-01-01'})).status, 400)
+  assert.equal((await send({event:'view', id:de.id, lang:'de'})).status, 400)
+  for (const data of [{...billing, lang:'de'}, {event:'miss', topic:'other', lang:'de'}, {event:'miss', topic:'other', lang:'de'},
+    {event:'search', topic:'access', lang:'en'}, {event:'view', id:original.id}, {event:'view', id:original.id}, {event:'view', id:de.id}]) await json(send(data))
+  const stored = async () => (await env.DB.prepare("SELECT event,dimension,total FROM activity WHERE event IN ('search','miss') ORDER BY event,dimension").all())
+    .results.map(row => [row.event, row.dimension, row.total])
+  assert.deepEqual(await stored(), [['miss','billing',2], ['miss','de:other',2], ['search','billing',1], ['search','de:billing',1], ['search','en:access',1]])
+  const report = JSON.parse((await json(call('/mcp', rpc('tools/call', {name:'usefulness_report'}), env.AGENT_TOKEN))).result.content[0].text)
+  assert.deepEqual(report.topics, [
+    {topic:'billing', searches:3, misses:2, missRate:2/3}, {topic:'other', lang:'de', searches:2, misses:2, missRate:1},
+    {topic:'billing', lang:'de', searches:1, misses:0, missRate:0}, {topic:'access', lang:'en', searches:1, misses:0, missRate:0}])
+  assert.deepEqual(report.gaps, ['billing', 'de:other'])
+  assert.deepEqual([report.totals.searches, report.totals.misses], [7, 4])
+  const rows = Object.fromEntries(report.articles.map(row => [row.slug, row]))
+  assert.deepEqual(Object.keys(rows['cambiar-correo']), ['slug','published','view','read','copy','yes','no','resultOpens','readRate','helpfulRate'])
+  assert.deepEqual([rows['e-mail-aendern'].lang, rows['e-mail-aendern'].view, rows['change-email'].lang, rows['cambiar-correo'].view], ['de', 1, 'en', 2])
+  // With one language no search can name one, so nothing but the bare topic is ever stored.
+  delete env.LANGUAGES
+  for (const lang of ['es', 'en', 'de']) assert.equal((await send({...billing, lang})).status, 400, lang)
+  await json(send(billing))
+  assert.deepEqual((await stored()).find(([event, dimension]) => event === 'search' && dimension === 'billing'), ['search','billing',2])
+  assert.equal((await stored()).length, 5)
 })
 
 test('every other address takes one redirect to its canonical form or is not found', async t => {

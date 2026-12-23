@@ -98,3 +98,110 @@ test('naming English or Spanish changes no result', () => {
   assert.equal(suggest({articles}, 'necesito ayuda con facturas y correo', undefined, 'en').length, 0)
   assert.equal(suggest({articles}, 'quiero cambiar otra vez mi correo por favor', undefined, 'en')[0].id, 'email')
 })
+
+// Fictional ferry guides in German.
+const german = [
+  {id: 'plan', title: 'Was passiert bei einer Fahrplanänderung?', category: 'Fahrkarten', keywords: 'Verspätung, Ausfall', body: 'Wir schreiben Ihnen eine E-Mail mit der neuen Abfahrtszeit.', updated: 1},
+  {id: 'pier', title: 'Wo liegt der Anleger an der Hafenstraße?', category: 'Am Anleger', keywords: 'Parkplatz, Fußweg', body: 'Der Anleger liegt am Ende der Hafenstraße. Vom Parkplatz sind es fünf Minuten zu Fuß.', updated: 2},
+  {id: 'bike', title: 'Kann ich ein Fahrrad mitnehmen?', category: 'An Bord', keywords: 'Räder, Gepäck', body: 'Wählen Sie bei der Buchung **Fahrrad hinzufügen**. Pro Überfahrt gibt es sechs Stellplätze.', updated: 3},
+  {id: 'now', title: 'Aktuelle Abfahrten', category: 'Fahrkarten', keywords: 'heute, aktuell', body: 'Die Abfahrten von heute stehen unter **Meine Reisen**.', updated: 4},
+  {id: 'refund', title: 'Wann erhalte ich meine Rückerstattung?', category: 'Fahrkarten', keywords: 'Geld zurück', body: 'Die Gutschrift erscheint nach drei bis fünf Werktagen auf Ihrer Karte. Den aktuellen Stand sehen Sie unter **Meine Reisen**.', updated: 5},
+  {id: 'lake', title: 'Parken an der Seestrasse', category: 'Am Anleger', keywords: 'Parkhaus, Nachtgebuehr', body: 'Das Parkhaus an der Seestrasse ist über Nacht geöffnet.', updated: 6},
+  {id: 'change', title: 'Änderung einer Buchung', category: 'Fahrkarten', keywords: 'umbuchen', body: 'Öffnen Sie **Meine Reisen** und wählen Sie eine andere Abfahrt.', updated: 7}
+]
+const within = (query, lang) => rank(german, query, undefined, lang).map(article => article.id)
+const found = query => within(query, 'de')
+
+test('German reads ß as ss and an umlaut as ae, oe or ue, whichever way the guide or the question spells it', () => {
+  for (const [query, expected] of [
+    ['Hafenstraße', 'pier'], ['Hafenstrasse', 'pier'], ['HAFENSTRASSE', 'pier'], ['Fussweg', 'pier'], ['Fuß', 'pier'], ['fuss', 'pier'],
+    ['Seestrasse', 'lake'], ['Seestraße', 'lake'],
+    ['Rückerstattung', 'refund'], ['Rueckerstattung', 'refund'], ['Ruckerstattung', 'refund'], ['zurueck', 'refund'],
+    ['Überfahrt', 'bike'], ['Ueberfahrt', 'bike'], ['uberfahrt', 'bike'], ['Raeder', 'bike'], ['Stellplaetze', 'bike'],
+    // A guide written with ue is one letter from the folded question. Typo matching in titles and keywords finds it.
+    ['Nachtgebühr', 'lake']
+  ]) assert.deepEqual(found(query), [expected], query)
+  assert.deepEqual(found('über'), ['lake', 'bike'])
+  // Outside German none of these rules exist.
+  for (const lang of [undefined, 'en', 'es']) {
+    for (const query of ['Hafenstrasse', 'Seestraße', 'Ueberfahrt', 'Stellplaetze', 'Fussweg']) assert.deepEqual(within(query, lang), [], query)
+  }
+})
+
+test('a question is never respelled, so aktuell stays one word', () => {
+  assert.deepEqual(found('aktuell'), ['now', 'refund'])
+  assert.deepEqual(found('Aktuelle Abfahrten'), ['now'])
+  assert.deepEqual(found('aktuelle Abfahrt'), ['now'])
+  // The text of a guide matches whole words and their beginnings only, so a respelled question would find nothing.
+  assert.deepEqual(found('aktuellen Stand'), ['refund'])
+})
+
+test('a German compound answers the word inside it, below a guide that starts with that word', () => {
+  assert.deepEqual(found('Fahrplan'), ['plan'])
+  assert.deepEqual(found('Änderung'), ['change', 'plan'])
+  assert.deepEqual(found('Aenderung'), ['change', 'plan'])
+  assert.deepEqual(found('Änder'), ['change', 'plan'])
+  assert.deepEqual(found('Fahrplan Änderung'), ['plan'])
+  assert.deepEqual(found('Abfahrtszeit Änderung'), ['plan'])
+  // Four letters are too few, and a topic or the text is no place to look inside words.
+  assert.deepEqual(found('plan'), [])
+  assert.deepEqual(found('karten'), [])
+  assert.deepEqual(found('schrift'), [])
+  for (const lang of [undefined, 'en', 'es']) assert.deepEqual(within('Änderung', lang), ['change'])
+})
+
+test('German questions lose German filler only, and conversation needs two clues', () => {
+  assert.deepEqual(found('Kann ich mein Fahrrad mitnehmen?'), ['bike'])
+  assert.deepEqual(found('Wo ist der Anleger?'), ['pier', 'lake'])
+  assert.deepEqual(found('die Rückerstattung'), ['refund'])
+  assert.deepEqual(found('wie kann ich'), [])
+  const ask = (query, lang = 'de') => suggest({articles: german}, query, undefined, lang).map(article => article.id)
+  assert.deepEqual(ask('Hallo, ich möchte bitte mein Fahrrad und Gepäck mitnehmen'), ['bike'])
+  assert.deepEqual(ask('Wann wird die Rückerstattung auf meine Karte gebucht?'), ['refund'])
+  assert.deepEqual(ask('Hallo, ich brauche bitte Hilfe'), [])
+  assert.deepEqual(ask('der die das'), [])
+  // English keeps its own filler: "die", "hat" and "will" are words of a question, and German ones are not dropped.
+  const english = [{id: 'will', title: 'Will the hat die?', body: 'No.', updated: 1}, {id: 'hat', title: 'Hat sizes', body: 'Small.', updated: 2}]
+  for (const lang of [undefined, 'en', 'es']) {
+    assert.deepEqual(rank(english, 'will the hat die', undefined, lang).map(a => a.id), ['will'])
+    assert.deepEqual(rank(english, 'the hat', undefined, lang).map(a => a.id), ['hat', 'will'])
+    assert.deepEqual(rank(english, 'will sizes', undefined, lang), [])
+    assert.deepEqual(within('Wo ist der Anleger?', lang), [])
+  }
+  assert.deepEqual(rank(english, 'will sizes', undefined, 'de').map(a => a.id), ['hat'])
+})
+
+test('without German every result is the one the release before German gave', async () => {
+  const before = await import('./frozen/search-302068e.js')
+  const guides = [
+    {id: 'resume', slug: 'resume-boarding', title: 'I closed the window before boarding', body: 'Open the link again.', updated: 1},
+    {id: 'other', slug: 'window-seat-0fac1234', title: 'Choose a seat', body: 'See [resume](/a/resume-boarding).', updated: 2}
+  ]
+  const corpus = Array.from({length: 40}, (_, id) => ({id, title: 'Article ' + id, keywords: 'setup, guides', body: 'Learn to configure your account.', updated: id}))
+  const queries = ['FACTURACION Y PAGOS', 'facturac', '¿Cómo cambiar mi correo?', 'direccion', 'correo elec', 'recibo impuestos',
+    'How do I change my card?', 'debit', 'billing hist', 'invoice', 'bililng history', 'facturcion', 'facturaciion', 'facturazion',
+    'kraken', 'billing kraken', '!!!', 'carr', 'tax', '💸', '', '  ', 'billing', 'bill', 'de la', 'my', 'card',
+    'I still need help with my billing card please', 'quiero cambiar otra vez mi correo por favor', 'necesito ayuda con facturas y correo',
+    'How do I resume boarding?', 'resume', '0fac1234', '0fac', 'window', 'a', 'art', 'article 37', 'setup guides',
+    'die hat will', 'Hafenstraße', 'Hafenstrasse', 'Seestraße', 'Änderung', 'Aenderung', 'über', 'ueber', 'Rueckerstattung', 'Fahrplan',
+    'aktuell', 'Wo ist der Anleger?', 'Hallo, ich möchte bitte mein Fahrrad und Gepäck mitnehmen', 'ich brauche hilfe mit dem Fahrrad']
+  const votes = {card: {yes: 500}, account: {no: 500}, history: {no: 100}, bike: {yes: 9}, plan: {no: 3}}
+  let compared = 0
+  for (const list of [articles, guides, corpus, german, [{title: 'Error 12345'}]]) {
+    // German first, on the same objects, so an index kept from a German search cannot answer another language.
+    rank(list, 'Änderung', votes, 'de')
+    for (const query of queries) {
+      for (const signals of [undefined, votes]) {
+        const ranked = before.rank(list, query, signals)
+        const suggested = before.suggest({articles: list, signals}, query)
+        for (const lang of [undefined, 'en', 'es']) {
+          assert.deepEqual(rank(list, query, signals, lang), ranked, query)
+          assert.deepEqual(suggest({articles: list, signals}, query, undefined, lang), suggested, query)
+          assert.equal(JSON.stringify(rank(list, query, signals, lang)), JSON.stringify(ranked), query)
+          compared++
+        }
+      }
+    }
+  }
+  assert.equal(compared, 5 * queries.length * 2 * 3)
+})

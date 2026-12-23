@@ -60,6 +60,7 @@ main {flex:1;padding:var(--lg) 0 var(--xl)}
 .product-title a {color:inherit;text-decoration:none}
 .grid + .product-title {margin-top:var(--xl)}
 .elsewhere {margin-top:var(--lg);color:var(--muted)}
+:lang(de) :is(h1,h2,.entry,.outline a,article details a) {hyphens:auto}
 .grid,.columns {display:grid;gap:var(--lg);grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))}
 .group {background:var(--surface);border:1px solid var(--edge);border-radius:var(--radius);padding:var(--lg) var(--lg) var(--sm);scroll-margin-top:var(--md)}
 .group h2 {display:flex;align-items:center;gap:12px;font:var(--heading);letter-spacing:-.025em;margin-bottom:var(--md)}

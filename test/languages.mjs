@@ -1,3 +1,4 @@
+import {originals, translated} from './ferry.mjs'
 import {guides} from '../scripts/demo.mjs'
 import {capture as screenshot} from '../scripts/capture.mjs'
 // Cove Ferry in Spanish, with two guides also in English. Run against its own isolated Wrangler
@@ -12,14 +13,6 @@ const token = process.env.EDITOR_TOKEN
 assert(token, 'EDITOR_TOKEN is required')
 await mkdir('test-results', {recursive:true})
 
-const originals = [
-  ['cambiar-salida','Pasajes y cambios','¿Cómo cambio mi salida?',
-    'Puedes mover tu pasaje a otra salida hasta **30 minutos antes de zarpar**.\n\n## Elige un nuevo horario\n- Abre **Mis viajes** y selecciona tu pasaje.\n- Elige **Cambiar salida** y escoge un horario.\n- Revisa la diferencia de precio y confirma.\n\nTu nuevo pase de abordaje reemplaza al original. Si lo guardaste en tu teléfono, descarga el nuevo pase antes de viajar.', 'reprogramar, cambiar'],
-  ['bicicletas','A bordo','¿Puedo llevar una bicicleta?', 'Elige **Agregar bicicleta** al reservar. Hay espacio para seis bicicletas por cruce.'],
-  ['mascotas','A bordo','¿Puede viajar mi perro conmigo?', 'Los perros viajan gratis en la cubierta abierta. Lleva a tu perro con correa corta.'],
-  ['llegada','En el muelle','¿Con cuánta anticipación debo llegar?', 'Llega a la puerta 15 minutos antes de zarpar. El embarque cierra cinco minutos antes de la salida.']
-].map(([slug,category,title,body,keywords = '']) => ({slug,category,title,body,keywords}))
-const translated = {'cambiar-salida':'change-sailing', bicicletas:'bikes'}
 const sailing = guides.find(guide => guide.slug === 'change-sailing')
 
 async function api(data) {

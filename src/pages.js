@@ -82,6 +82,7 @@ export async function page(assets,url,site,articles,signals) {
     locale:e(site.locale),
     metadata:tags+(site.favicon?'<link rel="icon" href="'+e(site.favicon)+'">':''),
     header:readerHeader(site,home,guide?.alternates),
+    noscript:t.noScript,
     content,
     credit:site.attribution===false?'':'<a href="https://github.com/fellowship-dev/ask-the-keeper">'+t.credit+'Ask the Keeper</a>'
   }

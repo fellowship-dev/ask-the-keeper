@@ -126,8 +126,11 @@ export function directory(articles, site, hash = '') {
   const switcher = many ? '<div class="products"><a href="'+home+'"'+(current===null?' aria-current="page"':'')+'>'+
     t.allProducts+'</a>'+names.map(name=>
     '<a href="'+home+escape(productPath(name))+'"'+(current===name?' aria-current="page"':'')+'>'+label(name)+'</a>').join('')+'</div>' : ''
-  // A second language lists only its own guides. The default language has them all.
-  const elsewhere = site.default && site.locale !== site.default ? '<p class="elsewhere">'+t.everyGuide+
+  // A second language lists only its own guides. The default language has them all, and the line counts
+  // the ones this language lacks when the catalog says how many.
+  const more = site.untranslated
+  const elsewhere = site.default && site.locale !== site.default && more !== 0 ? '<p class="elsewhere">'+
+    (more ? more+(more===1?t.moreGuide:t.moreGuides) : t.everyGuide)+
     '<a href="/" lang="'+site.default+'" hreflang="'+site.default+'">'+strings[site.default].language+'</a>.</p>' : ''
   return switcher + names.map(name=>{
     if (current!==null && current!==name) return ''

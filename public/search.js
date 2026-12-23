@@ -1,22 +1,36 @@
 // Shared by the public reader and the Worker. No query leaves this process.
 const index = new WeakMap()
 // English and Spanish share each list. A help center in either language gets questions in both.
-const shared = (list, words = new Set(list.split(' '))) => ({en:words, es:words})
-const noise = shared('a an and are can do does for from how i in is my of on the to what where with you your como cual cuando de del donde el en es la las los mi mis para puedo que se un una y')
+// German has its own. Shared, it would take "die", "hat" and "will" out of English questions.
+const shared = (list, german, words = new Set(list.split(' '))) => ({en:words, es:words, de:new Set(german.split(' '))})
+const noise = shared('a an and are can do does for from how i in is my of on the to what where with you your como cual cuando de del donde el en es la las los mi mis para puedo que se un una y',
+  'ab aber als am an auf aus bei bin bis da das dass dem den der des die du durch ein eine einem einen einer eines er es fuer fur habe haben hat ich ihr ihre ihrem ihren ihrer im in ist kann koennen konnen man mein meine meinem meinen meiner mit muss nach nicht ob oder sie sind um und vom von wann was welche welcher welches wenn wer wie will wir wird wo zu zum zur')
 const listed = (lists, lang) => lists[lang] ?? lists.en
 
-function words(value) {
-  return String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '')
-    .toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+// German also reads ß as ss.
+function words(value, lang) {
+  const folded = String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  return (lang === 'de' ? folded.replace(/ß/g, 'ss') : folded).match(/[\p{L}\p{N}]+/gu) ?? []
 }
 
-function fields(article) {
+// A German article answers to both spellings of an umlaut: "über" is found as "uber" and as "ueber".
+// Questions are left alone, or "aktuell" would turn into another word.
+const umlauts = {ä:'ae', ö:'oe', ü:'ue'}
+function indexed(value, lang) {
+  const plain = words(value, lang)
+  if (lang !== 'de') return plain
+  const spelled = words(String(value ?? '').normalize('NFC').replace(/[äöü]/gi, letter => umlauts[letter.toLowerCase()]), lang)
+  return [...plain, ...spelled.filter((word, i) => word !== plain[i])]
+}
+
+function fields(article, lang) {
+  const german = lang === 'de'
   const values = [article.title, article.keywords, article.category, article.body, article.product, article.slug]
   const old = index.get(article)
-  if (old && values.every((v, i) => old.values[i] === v)) return old
-  const [title, keywords, category, body, product, slug] = values.map(words)
+  if (old && old.german === german && values.every((v, i) => old.values[i] === v)) return old
+  const [title, keywords, category, body, product, slug] = values.map(value => indexed(value, lang))
   const entry = {
-    values, title: title.join(' '),
+    values, german, title: words(article.title, lang).join(' '),
     // The address names the task. Generated endings contain digits and stay out.
     headings: [title, [...keywords, ...slug.filter(word => !/\d/.test(word))], category, product],
     body: new Set(body)
@@ -47,6 +61,8 @@ function match(term, entry) {
     for (const word of entry.headings[i]) {
       if (word === term) return 9 - i
       if (word.startsWith(term)) best = Math.max(best, 5 - i)
+      // A German compound holds the word asked for: "Fahrplanänderung" answers "Änderung", below any prefix.
+      else if (entry.german && fuzzy && i < 2 && word.includes(term)) best = Math.max(best, 1.5)
       else if (!best && fuzzy && near(term, word)) best = 1
     }
   }
@@ -67,7 +83,7 @@ function helpful({yes = 0, no = 0} = {}) {
  * Every meaningful query term must match. Empty searches suggest popular articles.
  */
 export function rank(articles, query = '', signals = {}, lang) {
-  const tokens = words(query)
+  const tokens = words(query, lang)
   if (!tokens.length && String(query).trim()) return []
   const phrase = tokens.join(' ')
   const terms = [...new Set(tokens.filter(word => !listed(noise,lang).has(word)))]
@@ -78,7 +94,7 @@ export function rank(articles, query = '', signals = {}, lang) {
     let tier = 0
     let score = helpful(signals[article.id])
     if (terms.length) {
-      const entry = fields(article)
+      const entry = fields(article, lang)
       if (entry.title === phrase) tier = 4
       else {
         tier = 3
@@ -102,11 +118,12 @@ export function rank(articles, query = '', signals = {}, lang) {
 
 // A support question often includes words the article never uses. Keep strict
 // search first, then require at least two independent clues for partial matches.
-const conversational = shared('me my again please still another asks just want need otra otro otras otros vez pide quiero necesito favor todavia tengo hacer hago ayuda pueden podrias')
+const conversational = shared('me my again please still another asks just want need otra otro otras otros vez pide quiero necesito favor todavia tengo hacer hago ayuda pueden podrias',
+  'bitte danke hallo nochmal noch wieder immer schon brauche brauchen moechte mochte wollen wuerde wurde koennte konnte gerne mal einfach leider hilfe helfen mache machen geht')
 
 export function suggest({articles,signals}, query, product, lang) {
   const scope = product===undefined ? articles : articles.filter(a=>a.product===product)
-  const terms = [...new Set(words(query).filter(t=>!listed(noise,lang).has(t)))]
+  const terms = [...new Set(words(query,lang).filter(t=>!listed(noise,lang).has(t)))]
   if (!terms.length) return []
   const strict = rank(scope,query,signals,lang)
   if (strict.length || terms.length<2) return strict.slice(0,3)
