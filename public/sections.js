@@ -47,3 +47,22 @@ export function identifySections(body, previous) {
   const sectionIds = after.map(section => section.id ?? ++lastSectionId)
   return {sectionIds,lastSectionId}
 }
+
+// What a reader of the newer version finds different: the headings of sections that changed or are new,
+// the headings that are gone, and the fields outside the sections. `opening` is the text before the first heading.
+export function changedSections(before, after) {
+  const key = section => JSON.stringify([section.title,section.lines])
+  const opening = body => body.split(/\r?\n/).map(line => line.trim()).filter((line,i,lines) =>
+    line && !lines.slice(0,i+1).some(earlier => headingText(earlier) !== null)).join('\n')
+  const old = new Map(sections(before.body).map((section,i) => [before.sectionIds?.[i] ?? i+1,section]))
+  const kept = new Set()
+  const changed = sections(after.body).filter((section,i) => {
+    const id = after.sectionIds?.[i] ?? i+1
+    kept.add(id)
+    return !old.has(id) || key(old.get(id)) !== key(section)
+  }).map(section => section.title)
+  const removed = [...old].filter(([id]) => !kept.has(id)).map(([,section]) => section.title)
+  const fields = ['title','product','category','keywords'].filter(name => (before[name] ?? '') !== (after[name] ?? ''))
+  if (opening(before.body) !== opening(after.body)) fields.push('opening')
+  return {changed,removed,fields}
+}

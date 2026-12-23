@@ -1,5 +1,6 @@
 import {previewReader} from './preview.js'
 import { general, render, articlePath, languageBase } from './format.js'
+import {strings} from './strings.js'
 
 const $ = id => document.getElementById(id)
 const copy = {
@@ -11,6 +12,7 @@ const copy = {
   agent:['Connect an agent','Conectar un agente'],
   agentHelp:['Paste the address into your agent’s MCP settings. Sign in with Google and approve the connection.','Pega la dirección en los ajustes MCP de tu agente. Ingresa con Google y autoriza la conexión.'],
   agentRights:['Agents can search, read reports, save drafts with a reason and record a check of a published article. Only a reviewer can publish, in Studio.','El agente podrá buscar, ver informes, guardar borradores con un motivo y registrar la comprobación de un artículo publicado. Solo un revisor puede publicar, en el editor.'],
+  agentRightsLanguages:['Agents can search, read reports, save drafts with a reason, translations included, and record a check of a published article. Only a reviewer can publish, in Studio.','El agente podrá buscar, ver informes, guardar borradores con un motivo, también traducciones, y registrar la comprobación de un artículo publicado. Solo un revisor puede publicar, en el editor.'],
   copyAgent:['Copy MCP address','Copiar dirección MCP'],
   invite:['Create invitation','Crear invitación'],workEmail:['Google account email','Correo de Google'],
   rights:['A reviewer publishes, unpublishes and changes branding. A writer saves drafts for a reviewer to publish. Both can record a check.','Un revisor publica, retira y cambia la marca. Un redactor guarda borradores para que un revisor los publique. Ambos pueden registrar una comprobación.'],
@@ -75,9 +77,29 @@ const copy = {
   expiredSession:['Keep your changes here. Sign in again in another tab.','Conserva tus cambios aquí. Ingresa de nuevo en otra pestaña.'],
   denied:['Check your editor key.','Revisa tu clave de edición.'],
   stale:['Another edit was saved. Copy your changes before reloading.','Alguien guardó otros cambios. Copia tus cambios antes de recargar.'],
-  missing:['Enter a question, answer and category.','Escribe una pregunta, una respuesta y una categoría.']
+  missing:['Enter a question, answer and category.','Escribe una pregunta, una respuesta y una categoría.'],
+  languages:['Languages','Idiomas'],original:['Original','Original'],newTranslation:['New translation','Nueva traducción'],
+  behind:['Behind','Atrasado'],absent:['Missing','Falta'],updateWaiting:['Update waiting','Actualización pendiente'],
+  behindOriginal:['Behind the original','Atrasado respecto al original'],
+  translateHelp:['Write the translation beside the original. Saving creates its draft.','Escribe la traducción junto al original. Al guardar se crea su borrador.'],
+  behindHelp:['The original changed after this translation was published. Update the translation and publish it, or choose Matches the original if the meaning did not change.','El original cambió después de publicar esta traducción. Actualiza la traducción y publícala, o elige Coincide con el original si el significado no cambió.'],
+  writerBehind:['The original changed after this translation was published. Update the translation and save it for a reviewer.','El original cambió después de publicar esta traducción. Actualiza la traducción y guárdala para un revisor.'],
+  waitingHelp:['A saved draft follows the current original. It is waiting for a reviewer to publish it.','Un borrador guardado sigue al original actual. Espera a que un revisor lo publique.'],
+  originalHidden:['The original is not published, so readers cannot see this translation.','El original no está publicado, así que los lectores no ven esta traducción.'],
+  matches:['Matches the original','Coincide con el original'],
+  matchHelp:['For a change to the original that left its meaning as it was, such as a corrected typo. The translation is published again with the same text, as following the current original.','Para un cambio en el original que no alteró su significado, como una errata corregida. La traducción se publica de nuevo con el mismo texto, al día con el original actual.'],
+  confirmMatch:['Publish as matching','Publicar como coincidente'],matchSaved:['Translation published as matching','Traducción publicada como coincidente'],
+  behindNote:['After you publish, these translations are behind until someone updates them: ','Al publicar, estas traducciones quedan atrasadas hasta que alguien las actualice: '],
+  originalFirst:['Publish the original first. A translation goes public only after its original.','Publica primero el original. Una traducción solo se hace pública después de su original.'],
+  originalMoved:['The original was published again. Reload to read it before you save this translation.','El original se volvió a publicar. Recarga para leerlo antes de guardar esta traducción.'],
+  translationExists:['This guide already has that translation. Reload to open it.','Esta guía ya tiene esa traducción. Recarga para abrirla.'],
+  wrongLanguage:['This text belongs to another language of the guide. Reload before retrying.','Este texto pertenece a otro idioma de la guía. Recarga antes de reintentar.']
 }
+// The messages the Worker names by code, so a translation problem never reads as a conflicting edit.
+const coded = ['originalFirst','originalMoved','translationExists','wrongLanguage']
 let language = 0, token = '', articles = [], current = null, initial = '', busy = false
+// The site's languages when it has several, and the translation being started: {guide,lang}.
+let langs = [], pending = null
 const t = key => copy[key][language]
 const fields = { title:160, body:24000, product:64, category:64, keywords:300 }
 for (const [id, limit] of Object.entries(fields)) $(id).maxLength = limit
@@ -116,7 +138,7 @@ async function request(path, body) {
     redirect:'error', signal:AbortSignal.timeout(15000), body:JSON.stringify(body)
   })
   const data = await response.json()
-  if (!response.ok) throw Object.assign(new Error(response.status === 409 ? t('stale') :
+  if (!response.ok) throw Object.assign(new Error(coded.includes(data.code) ? t(data.code) : response.status === 409 ? t('stale') :
     response.status === 403 && path === '/api/manage' && !token ? t('reviewerOnly') :
     [401,403].includes(response.status) ? t(token?'denied':'expiredSession') : data.error || t('offline')),{status:response.status})
   return data
@@ -148,10 +170,16 @@ window.addEventListener('beforeunload', event => {
 const hasLive = a => a?.publishedVersion != null
 const writer = () => access.role === 'writer'
 const state = a => t(!hasLive(a) ? 'draft' : a.publishedVersion === a.version ? 'published' : 'revision')
+const several = () => langs.length > 1
+const speaks = () => current?.lang ?? pending?.lang ?? langs[0]
+const named = () => langs.includes(speaks()) ? {lang:speaks()} : {}
+// The original whose summary lists this article, or the article itself.
+const guideOf = a => a && (articles.find(o => o.languages && Object.values(o.languages).some(entry => entry.id === a.id)) ?? a)
+const standing = entry => t(entry.updateWaiting ? 'updateWaiting' : entry.status === 'missing' ? 'absent' : entry.status)
 function changed() {
   $('unsaved').hidden = !dirty()
   $('save').disabled = !!current && !dirty()
-  $('withdraw').disabled = $('correct').disabled = dirty()
+  $('withdraw').disabled = $('correct').disabled = $('match').disabled = dirty()
   $('publish').hidden = writer() || hasLive(current) && current.version === current.publishedVersion && !dirty()
   $('preview').textContent = t($('publish').hidden ? 'preview' : 'reviewPublish')
 }
@@ -161,17 +189,32 @@ function list() {
   const query = $('filter').value.trim().toLowerCase()
   const nav = $('articles')
   nav.replaceChildren()
-  // A language tag appears once the site has a translation.
-  const several = articles.some(a => a.translates)
+  // One entry per guide. A translation outside a guide's summary keeps its own entry and a language tag.
+  const grouped = new Set(articles.flatMap(a => Object.values(a.languages ?? {}).slice(1).map(entry => entry.id)))
+  const tagged = articles.some(a => a.translates && !grouped.has(a.id))
+  const open = pending?.guide ?? guideOf(current)
   for (const a of articles) {
-    if (![a.title,a.product,a.category].join(' ').toLowerCase().includes(query)) continue
+    if (grouped.has(a.id)) continue
+    const rows = a.languages ? articles.filter(row => guideOf(row) === a) : [a]
+    if (!rows.flatMap(row => [row.title,row.product,row.category]).join(' ').toLowerCase().includes(query)) continue
     const b = document.createElement('button')
     b.textContent = a.title
     const status = document.createElement('small')
-    status.textContent = [several && (a.lang ?? brand.default).toUpperCase(),a.product,state(a)].filter(Boolean).join(' · ')
-    if (a.due) status.append(' · ',element('strong',t('due')))
-    b.append(status)
-    if (current?.id === a.id) b.setAttribute('aria-current','page')
+    status.textContent = [tagged && !a.languages && (a.lang ?? brand.default).toUpperCase(),a.product,!a.languages && state(a)].filter(Boolean).join(' · ')
+    if (rows.some(row => row.due)) status.append(status.textContent && ' · ',element('strong',t('due')))
+    if (status.textContent) b.append(status)
+    if (a.languages) {
+      const chips = element('span','')
+      chips.className = 'chips'
+      chips.append(...langs.map(code => {
+        const chip = element('span',code.toUpperCase()+' · '+standing(a.languages[code]))
+        chip.className = 'chip'
+        chip.dataset.status = a.languages[code].status
+        return chip
+      }))
+      b.append(chips)
+    }
+    if (open?.id === a.id) b.setAttribute('aria-current','page')
     b.onclick = () => {
       if (canLeave()) { notice(); openArticle(a); $('title').focus({preventScroll:true}) }
     }
@@ -199,14 +242,62 @@ async function verify(article) {
   $('check').textContent = t(ok ? 'verified' : 'failed')
 }
 
-function openArticle(article) {
+function tabs(guide) {
+  $('tabs').hidden = !guide?.languages
+  $('tabs').replaceChildren(...!guide?.languages ? [] : langs.map(code => {
+    const entry = guide.languages[code]
+    const tab = element('button',strings[code].language)
+    tab.type = 'button'
+    tab.append(element('small',standing(entry)))
+    if (code === speaks()) tab.setAttribute('aria-current','true')
+    tab.onclick = () => {
+      if (code === speaks() || !canLeave()) return
+      const next = articles.find(a => a.id === entry.id)
+      if (!next && !hasLive(guide)) return notice(t('originalFirst'),true)
+      notice()
+      openArticle(next ?? null,next ? null : {guide,lang:code})
+      $('title').focus({preventScroll:true})
+    }
+    return tab
+  }))
+}
+// A translation is edited beside the live text of its original.
+async function showOriginal(guide) {
+  const article = current, start = pending
+  const translation = !!guide?.languages && guide !== article
+  $('pair').classList.toggle('split',translation)
+  $('original').hidden = !translation
+  $('behind').hidden = !article?.behind
+  $('match').hidden = true
+  if (!translation) return
+  $('behind').textContent = t(article?.updateWaiting ? 'updateWaiting' : 'behindOriginal')
+  $('originalLabel').textContent = t('original')+' · '+strings[langs[0]].language
+  $('originalTitle').textContent = ''
+  $('originalBody').replaceChildren()
+  $('originalNote').textContent = t('wait')
+  let live
+  try { live = (await request('/api/public')).articles.find(a => a.id === guide.id) } catch { /* The note says the original is unavailable. */ }
+  if (current !== article || pending !== start) return
+  $('originalNote').textContent = !live ? t('originalHidden') : start ? t('translateHelp') : article.updateWaiting ? t('waitingHelp') :
+    article.behind ? t(writer() ? 'writerBehind' : 'behindHelp') : ''
+  $('match').hidden = writer() || !live || !article?.behind || article.updateWaiting || article.version !== article.publishedVersion
+  if (!live) return
+  $('originalTitle').textContent = live.title
+  render($('originalBody'),live.body)
+  for (const a of $('originalBody').querySelectorAll('a')) a.target = '_blank'
+}
+
+function openArticle(article, start = null) {
   current = article
+  pending = article ? null : start
   if (narrow.matches) $('library').open = false
   for (const k of Object.keys(fields)) $(k).value = article?.[k] ?? (k === 'category' ? general : '')
-  const products = new Set(articles.map(a=>a.product || ''))
-  if (!article && products.size===1) $('product').value = articles[0].product || ''
+  // Suggestions come from the guides in the language being written.
+  const peers = several() ? articles.filter(a => (a.lang ?? langs[0]) === speaks()) : articles
+  const products = new Set(peers.map(a=>a.product || ''))
+  if (!article && products.size===1) $('product').value = peers[0].product || ''
   initial = JSON.stringify(values())
-  $('state').textContent = state(article)
+  $('state').textContent = pending ? t('newTranslation') : state(article)
   $('sharing').hidden = !hasLive(article)
   $('due').hidden = !article?.due
   $('title').setAttribute('aria-describedby',article?.due ? 'state due' : 'state')
@@ -221,7 +312,10 @@ function openArticle(article) {
     verify(article)
   }
   $('products').replaceChildren(...Array.from(products).filter(Boolean).map(x => new Option(x,x)))
-  $('groups').replaceChildren(...Array.from(new Set(articles.map(a => a.category)), x => new Option(x,x)))
+  $('groups').replaceChildren(...Array.from(new Set(peers.map(a => a.category)), x => new Option(x,x)))
+  const guide = pending?.guide ?? guideOf(article)
+  tabs(guide)
+  showOriginal(guide)
   list()
   changed()
   scrollTo(0,0)
@@ -232,6 +326,9 @@ async function load() {
   brand = data.site
   localize(data.site)
   articles = data.articles
+  langs = data.languages ?? []
+  $('tabs').setAttribute('aria-label',t('languages'))
+  $('agentRights').textContent = t(several() ? 'agentRightsLanguages' : 'agentRights')
   if ($('key')) $('key').value = ''
   $('team').hidden = !access.owner
   $('account').hidden = false
@@ -461,7 +558,7 @@ $('out').onclick = async () => {
   }
   $('account').hidden = true
   token = ''
-  articles = []
+  articles = langs = []
   $('appearance').hidden = $('workspace').hidden = $('out').hidden = true
   $('login').hidden = false
   $('filter').value = ''
@@ -477,10 +574,12 @@ $('new').onclick = () => {
 }
 $('reload').onclick = () => { if (canLeave()) run(load) }
 
-function accept(article) {
-  articles = [article,...articles.filter(a => a.id !== article.id)]
-  $('filter').value = ''
-  openArticle(article)
+// With several languages a change to one text can move another's standing, so the list is read again.
+async function accept(article, front = true) {
+  articles = several() ? (await request('/api/manage')).articles :
+    front ? [article,...articles.filter(a => a.id !== article.id)] : articles.map(a => a.id === article.id ? article : a)
+  if (front) $('filter').value = ''
+  openArticle(articles.find(a => a.id === article.id) ?? article)
 }
 function valid() {
   if (!$('edit').reportValidity()) return false
@@ -493,7 +592,12 @@ async function save() {
   if (current && !dirty()) return
   const article = values()
   if (current) Object.assign(article,{id:current.id,version:current.version,slug:current.slug})
-  accept((await request('/api/manage',{action:'save',article})).article)
+  const guide = pending?.guide ?? guideOf(current)
+  Object.assign(article,named())
+  if (pending) article.translates = guide.id
+  // A translation saved here follows the original shown beside it.
+  if (guide?.languages && guide !== current && hasLive(guide)) article.basis = guide.publishedVersion
+  await accept((await request('/api/manage',{action:'save',article})).article)
 }
 $('edit').onsubmit = event => {
   event.preventDefault()
@@ -514,7 +618,9 @@ $('preview').onclick = () => {
   listChanges($('reviewChanges'),current?.publishedVersion ?? 0,10)
   render($('reviewBody'),$('body').value)
   for (const a of $('reviewBody').querySelectorAll('a')) a.target = '_blank'
-  $('publicNote').textContent = t(writer() ? 'writerNote' : 'publicNote')
+  const left = !writer() && current?.languages ? langs.slice(1).filter(code => ['published','behind'].includes(current.languages[code].status)) : []
+  $('publicNote').textContent = t(writer() ? 'writerNote' : 'publicNote')+
+    (left.length ? ' '+t('behindNote')+left.map(code => strings[code].language).join(', ')+'.' : '')
   $('publicNote').hidden = !writer() && $('publish').hidden
   $('review').showModal()
   $('review').scrollTop = 0
@@ -524,28 +630,36 @@ function transition(action) {
   run(async () => {
     if (action === 'publish') await save()
     const {id,version} = current
-    accept((await request('/api/manage',{action,id,version})).article)
+    await accept((await request('/api/manage',{action,id,version,...named()})).article)
     if (action === 'publish') $('sharing').scrollIntoView({block:'nearest'})
     return t(action === 'publish' ? 'published' : 'removed')
   })
 }
 $('publish').onclick = () => { $('review').close(); transition('publish') }
 $('withdraw').onclick = () => { if (confirm(t('withdraw'))) transition('unpublish') }
-$('correct').onclick = () => {
+// One form takes the reason for a check and for a translation that still matches its original.
+function ask(action) {
+  const match = action === 'match'
   $('correctForm').reset()
+  $('correctForm').dataset.action = action
+  $('correctTitle').textContent = t(match ? 'matches' : 'stillCorrect')
+  $('correctHelp').textContent = t(match ? 'matchHelp' : 'checkHelp')
+  $('correctSubmit').textContent = t(match ? 'confirmMatch' : 'recordCheck')
   $('correctDialog').showModal()
 }
+$('correct').onclick = () => ask('check')
+$('match').onclick = () => ask('match')
 $('correctForm').onsubmit = event => {
   event.preventDefault()
-  const {id} = current
+  const {id,version} = current
+  const {action} = $('correctForm').dataset
   const reason = $('correctReason').value
   const sources = $('correctSources').value.split('\n').map(line => line.trim()).filter(Boolean)
   $('correctDialog').close()
   run(async () => {
-    const {article} = await request('/api/manage',{action:'check',id,reason,sources})
-    articles = articles.map(a => a.id === id ? article : a)
-    openArticle(article)
-    return t('checkSaved')
+    const {article} = await request('/api/manage',{action,id,version,reason,sources,...named()})
+    await accept(article,false)
+    return t(action === 'match' ? 'matchSaved' : 'checkSaved')
   })
 }
 $('copy').onclick = async () => {

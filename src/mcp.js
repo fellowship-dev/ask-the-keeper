@@ -1,7 +1,7 @@
 import {report} from './analytics.js'
 import {rank} from '../public/search.js'
 import {articlePath, languageBase} from '../public/format.js'
-import {drafts, dueArticles, evidence, mutate, published, recordCheck, Problem} from './store.js'
+import {behindTranslations, drafts, dueArticles, evidence, mutate, published, recordCheck, Problem} from './store.js'
 
 const string = {type:'string'}
 function tool(name,description,properties,required=[]) {
@@ -9,17 +9,22 @@ function tool(name,description,properties,required=[]) {
 }
 const reason = {type:'string',minLength:1,maxLength:300}
 const sources = {type:'array',maxItems:10,items:{type:'string',minLength:1,maxLength:300}}
+// Every `lang` is optional. A site with one language never needs it.
+const lang = {type:'string',description:'A language code of this site. On a site with several languages, name the language of the text you hold.'}
 const tools = [
-  tool('search','Find published answers. Optionally filter by exact product name.',{query:string,product:string},['query']),
+  tool('search','Find published answers. Optionally filter by exact product name. With `lang`, search that language. Without it, the default language.',
+    {query:string,product:string,lang},['query']),
   tool('usefulness_report','Anonymous search gaps, article views, reading, copies and feedback. Last 7 UTC days by default.',
     {days:{type:'integer',minimum:1,maximum:90}}),
-  tool('list_drafts','Read internal drafts, including IDs, versions and the latest change to each.',{}),
-  tool('save_draft','Create a private draft or replace it with all fields using id and version. Give the reason for the change and the sources it rests on. Both are recorded with the person who connected you, or as the agent key when you use it. A reviewer publishes in Studio.',
-    {id:string,version:{type:'integer'},title:string,body:string,product:string,category:string,keywords:string,reason,sources},
+  tool('list_drafts','Read internal drafts, including IDs, versions and the latest change to each. On a site with several languages each has its `lang`, a translation names its original under `translates` and says whether it is `behind`, and `lang` filters the list.',{lang}),
+  tool('save_draft','Create a private draft or replace it with all fields using id and version. Give the reason for the change and the sources it rests on. Both are recorded with the person who connected you, or as the agent key when you use it. A reviewer publishes in Studio. To create a translation give `translates` (the id of the original), `lang` and `basis` (the published version of the original you translated), without id and version. To update one give its id and version, `lang`, and `basis` when the text now follows the live original. An id in another language than `lang` is refused and the error names the right id.',
+    {id:string,version:{type:'integer'},title:string,body:string,product:string,category:string,keywords:string,
+      translates:string,lang,basis:{type:'integer'},reason,sources},
     ['title','body','reason']),
-  tool('list_due','Published articles due for a check, the longest wait first. An article is due when the newer of its last publish and its last check is older than REVIEW_DAYS days. Each has its public URL, when it was published and its last check under `checked`. Compare each with the real product, then call record_check or save_draft.',{}),
-  tool('record_check','Record that you compared a published article with the real product and it is still correct. Give what you compared as the reason and add the sources you used. Both are recorded with the person who connected you, or as the agent key when you use it. A check changes no text and publishes nothing. If the article is wrong, use save_draft instead.',
-    {id:string,reason,sources},['id','reason'])
+  tool('list_due','Published articles due for a check, the longest wait first. An article is due when the newer of its last publish and its last check is older than REVIEW_DAYS days. Each has its public URL, when it was published and its last check under `checked`. Compare each with the real product, then call record_check or save_draft. `lang` filters the list.',{lang}),
+  tool('list_behind','Translations to write on a site with several languages: for each published original, every language where the translation is missing, or is published from an older version of the original. Each has the live `original` with its `version` to use as `basis`, the `translation` id, version and basis when one exists, and `changed`, the headings of the sections of the original that differ from the version the translation followed. Translate only those and save with save_draft. `lang` filters the list.',{lang}),
+  tool('record_check','Record that you compared a published article with the real product and it is still correct. Give what you compared as the reason and add the sources you used. Both are recorded with the person who connected you, or as the agent key when you use it. A check changes no text and publishes nothing. If the article is wrong, use save_draft instead. An id in another language than `lang` is refused.',
+    {id:string,lang,reason,sources},['id','reason'])
 ]
 export async function rpc(db,msg,origin,by,days,languages) {
   const {id,method,params={}} = msg
@@ -43,23 +48,29 @@ export async function rpc(db,msg,origin,by,days,languages) {
     if (type==='integer' ? !Number.isSafeInteger(value) : type==='array' ? !Array.isArray(value) : typeof value!==type) return fail(-32602,'Invalid field type')
   }
   if (spec.inputSchema.properties.version && ('id' in args)!==('version' in args)) return fail(-32602,'Supply id and version together')
+  if (args.lang!==undefined && !languages.includes(args.lang)) return fail(-32602,'Unknown language. This site has '+languages.join(', '))
   const content = (text,isError=false) => reply({result:{content:[{type:'text',text}],isError}})
+  const [first] = languages
+  const url = (slug,code)=>origin+articlePath(slug,languageBase(code ?? first,first))
+  const spoken = list=>args.lang===undefined ? list : list.filter(a=>(a.lang ?? first)===args.lang)
   try {
     let value
     if (spec.name==='search') {
       if (typeof args.query!=='string' || !args.query.trim() || args.query.length>160) return fail(-32602,'Enter a query of 1–160 characters')
-      const {articles,signals} = await published(db,languages)
+      const {articles,signals} = await published(db,languages,args.lang)
       const scope = args.product === undefined ? articles : articles.filter(a=>(a.product || '')===args.product)
-      value = rank(scope,args.query,signals,languages[0]).slice(0,5).map(a=>({...a,url:origin+articlePath(a.slug)}))
+      value = rank(scope,args.query,signals,args.lang ?? first).slice(0,5).map(a=>({...a,url:url(a.slug,a.lang)}))
     } else if (spec.name==='usefulness_report') value = await report(db,args.days)
-    else if (spec.name==='list_drafts') value = await drafts(db,days)
-    else if (spec.name==='list_due') value = (await dueArticles(db,days)).map(({id,slug,title,published,checked,lang})=>
-      ({id,slug,title,url:origin+articlePath(slug,lang && languageBase(lang,languages[0])),published,checked}))
+    else if (spec.name==='list_drafts') value = spoken(await drafts(db,days,languages))
+    else if (spec.name==='list_due') value = spoken(await dueArticles(db,days,languages)).map(({id,slug,title,published,checked,lang})=>
+      ({id,slug,title,...(lang && {lang}),url:url(slug,lang),published,checked}))
+    else if (spec.name==='list_behind') value = (await behindTranslations(db,days,languages,args.lang)).map(({original:{slug,...original},...item})=>
+      ({...item,original:{...original,url:url(slug)}}))
     else {
       const {reason,sources,...article} = args
       let actor
       try { actor = {...by,...evidence(reason,sources)} } catch (error) { return fail(-32602,error.message) }
-      value = spec.name==='record_check' ? await recordCheck(db,article.id,actor,days) :
+      value = spec.name==='record_check' ? await recordCheck(db,article.id,actor,days,languages,article.lang) :
         await mutate(db,{action:'save',article},actor,days,languages)
     }
     return content(JSON.stringify(value))

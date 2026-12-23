@@ -1,8 +1,8 @@
-import {identifySections} from '../public/sections.js'
+import {identifySections, changedSections} from '../public/sections.js'
 import {articlePath, languageBase} from '../public/format.js'
 
 export class Problem extends Error {
-  constructor(status, message) { super(message); this.status = status }
+  constructor(status, message, code) { super(message); this.status = status; this.code = code }
 }
 
 export const limits = {title:160, body:24000, product:64, category:64, keywords:300}
@@ -26,11 +26,12 @@ export function checkDays(value) {
 }
 
 const current = `SELECT a.id,a.slug,a.draft,a.version,a.updated,a.liveVersion AS publishedVersion,a.published,
-  t.lang,t.origin AS translates,h.action,h.person,h.agent,h.reason,h.sources,h.time,
+  t.lang,t.origin AS translates,json_extract(a.live,'$.basis') AS liveBasis,o.liveVersion AS originalVersion,
+  h.action,h.person,h.agent,h.reason,h.sources,h.time,
   (SELECT json_object('action',action,'person',person,'agent',agent,'reason',reason,'sources',sources,'time',time)
     FROM history WHERE article=a.id AND action='check' ORDER BY time DESC,rowid DESC LIMIT 1) AS checked
   FROM answers a LEFT JOIN history h ON h.article=a.id AND h.version=a.version AND h.action<>'check'
-  LEFT JOIN translations t ON t.id=a.id`
+  LEFT JOIN translations t ON t.id=a.id LEFT JOIN answers o ON o.id=t.origin`
 function unpack({draft,...meta}) {
   const {lastSectionId,...article} = JSON.parse(draft)
   return {...article,...meta}
@@ -39,11 +40,29 @@ function entry({sources,...row}) {
   return {...row,sources:JSON.parse(sources) ?? []}
 }
 const confirmed = article => Math.max(article.published,article.checked?.time ?? 0)
-function described({action,person,agent,reason,sources,time,checked,lang,translates,...row}, days) {
-  const article = {...unpack(row),...(translates ? {lang,translates} : {}),change:action ? entry({action,person,agent,reason,sources,time}) : null,
+// The one definition of behind: the live text of a translation follows an older published version than the one its original has live.
+// A check of the original changes no version. A saved draft that follows the live version is an update waiting for a reviewer.
+function standing(article, liveBasis, originalVersion) {
+  const behind = article.publishedVersion != null && originalVersion != null && (liveBasis ?? 0) < originalVersion
+  return {behind, updateWaiting:behind && article.basis === originalVersion && article.version !== article.publishedVersion}
+}
+function described({action,person,agent,reason,sources,time,checked,lang,translates,liveBasis,originalVersion,...row}, days, [first,...others] = []) {
+  const article = {...unpack(row),...(translates ? {lang,translates} : others.length ? {lang:first} : {}),
+    change:action ? entry({action,person,agent,reason,sources,time}) : null,
     checked:checked ? entry(JSON.parse(checked)) : null}
+  if (translates) Object.assign(article,standing(article,liveBasis,originalVersion))
   article.due = !!days && article.published != null && confirmed(article) < Date.now()-days*86400000
   return article
+}
+// One entry per guide: where each language of the site stands. Studio and the agent tools read this one summary.
+function summarized(articles, [first,...others]) {
+  if (!others.length) return articles
+  const translated = new Map()
+  for (const a of articles) if (a.translates) translated.set(a.translates+' '+a.lang,a)
+  const stand = a => !a ? {status:'missing'} : {id:a.id, version:a.version, updateWaiting:!!a.updateWaiting, due:a.due,
+    status:a.publishedVersion == null ? 'draft' : a.behind ? 'behind' : 'published'}
+  return articles.map(a => a.translates ? a : {...a,languages:Object.fromEntries(
+    [[first,stand(a)],...others.map(code => [code,stand(translated.get(a.id+' '+code))])])})
 }
 const initialized = new WeakSet()
 export async function database(db) {
@@ -90,13 +109,38 @@ export async function database(db) {
   return db
 }
 
-export async function drafts(db, days) {
+export async function drafts(db, days, languages = []) {
   const {results} = await db.prepare(current+' ORDER BY a.updated DESC').all()
-  return results.map(row => described(row,days))
+  return summarized(results.map(row => described(row,days,languages)),languages)
 }
 
-export async function dueArticles(db, days) {
-  return (await drafts(db,days)).filter(article => article.due).sort((a,b) => confirmed(a)-confirmed(b))
+export async function dueArticles(db, days, languages) {
+  return (await drafts(db,days,languages)).filter(article => article.due).sort((a,b) => confirmed(a)-confirmed(b))
+}
+
+// Every translation an agent could write now: missing or behind, of an original that is live.
+// `changed` names the sections of the live original that differ from the version the translation followed.
+export async function behindTranslations(db, days, languages, lang) {
+  const result = []
+  for (const guide of await drafts(db,days,languages)) {
+    if (!guide.languages || guide.publishedVersion == null) continue
+    let live
+    for (const [code,{id,version,status,updateWaiting}] of Object.entries(guide.languages).slice(1)) {
+      if ((lang !== undefined && code !== lang) || (status !== 'missing' && status !== 'behind')) continue
+      live ??= JSON.parse((await db.prepare('SELECT live FROM answers WHERE id=?').bind(guide.id).first()).live)
+      const {sectionIds,lastSectionId,...fields} = live
+      const item = {lang:code,original:{id:guide.id,slug:guide.slug,version:guide.publishedVersion,...fields},translation:null,changed:null}
+      if (id) {
+        const followed = await db.prepare(`SELECT json_extract(a.live,'$.basis') AS basis,h.snapshot FROM answers a
+          LEFT JOIN history h ON h.article=? AND h.version=json_extract(a.live,'$.basis') AND h.action='publish'
+          WHERE a.id=?`).bind(guide.id,id).first()
+        item.translation = {id,version,basis:followed.basis,updateWaiting}
+        if (followed.snapshot) Object.assign(item,changedSections(JSON.parse(followed.snapshot),live))
+      }
+      result.push(item)
+    }
+  }
+  return result
 }
 
 export async function history(db, article) {
@@ -152,21 +196,42 @@ function log(db, action, by, snapshot, version, state, ...args) {
       Date.now(),snapshot,...args)
 }
 
-export async function recordCheck(db, id, by, days) {
+// A row never changes its language. A caller that names the language of the text it holds gets that row,
+// or a refusal that names the right one.
+async function guard(db, id, lang, translates, [first,...others] = []) {
+  if (lang == null && translates == null) return
+  if (lang != null && lang !== first && !others.includes(lang)) throw new Problem(400,'Name one of the languages of this site.')
+  const row = await db.prepare('SELECT t.origin,t.lang FROM answers a LEFT JOIN translations t ON t.id=a.id WHERE a.id=?').bind(id).first()
+  if (!row) return
+  const own = row.lang ?? first
+  if (translates != null && translates !== row.origin) {
+    throw new Problem(409,'This id is not a translation of that guide. Read the drafts again.','wrongLanguage')
+  }
+  if (lang == null || lang === own) return
+  const origin = row.origin ?? id
+  const right = await (lang === first ? db.prepare('SELECT id,version FROM answers WHERE id=?').bind(origin) :
+    db.prepare('SELECT a.id,a.version FROM translations t JOIN answers a ON a.id=t.id WHERE t.origin=? AND t.lang=?').bind(origin,lang)).first()
+  throw new Problem(409,'This id is the '+own+' text of the guide. '+(right ? 'Its '+lang+' text is '+right.id+' at version '+right.version+'.' :
+    'It has no '+lang+' translation yet. Create one with translates, lang and basis.'),'wrongLanguage')
+}
+
+export async function recordCheck(db, id, by, days, languages, lang) {
   if (typeof id !== 'string') throw new Problem(400,'ID required.')
+  await guard(db,id,lang,null,languages)
   const [{results:[written]},{results:[row]}] = await db.batch([
     log(db,'check',by,null,'liveVersion','live IS NOT NULL',id),
     db.prepare(current+' WHERE a.id=?').bind(id)
   ])
   if (row?.publishedVersion == null) throw new Problem(409,'Only a published article can be checked.')
   if (!written) throw new Problem(500,'The check was not recorded. Try again.')
-  return described(row,days)
+  return described(row,days,languages)
 }
 
 // A translation whose original is not live.
 const waiting = 'SELECT 1 FROM translations t JOIN answers o ON o.id=t.origin WHERE t.id=? AND o.live IS NULL'
 
-export async function mutate(db, data, by, days, [,...others] = []) {
+export async function mutate(db, data, by, days, languages = []) {
+  const [first,...others] = languages
   const {action} = data
   const a = action === 'save' ? data.article : data
   if (!a || typeof a !== 'object') throw new Problem(400,'Article required.')
@@ -175,6 +240,7 @@ export async function mutate(db, data, by, days, [,...others] = []) {
   let id = a.id, live = null, link = []
   if (action !== 'save' || a.id != null) {
     if (!Number.isSafeInteger(a.version) || typeof a.id !== 'string') throw new Problem(400,'ID and version required.')
+    await guard(db,a.id,a.lang,a.translates,languages)
     // Read and write against the same version. A concurrent edit fails the UPDATE.
     const row = await db.prepare('SELECT draft,live FROM answers WHERE id=? AND version=?').bind(a.id,a.version).first()
     if (!row) throw new Problem(409,'The article changed. Refresh before retrying.')
@@ -204,12 +270,21 @@ export async function mutate(db, data, by, days, [,...others] = []) {
             AND NOT EXISTS (SELECT 1 FROM answers WHERE slug=?) ON CONFLICT DO NOTHING`).bind(id,a.lang,a.translates,a.basis,slug)]
         sql = 'INSERT INTO answers(id,slug,draft,version,updated) SELECT ?,?,?,1,? FROM translations WHERE id=? ON CONFLICT DO NOTHING'
         args = [id,slug,JSON.stringify({...draft,basis:a.basis}),Date.now(),id]
+      } else if ((a.lang ?? first) !== first || a.basis != null) {
+        throw new Problem(400,'A new guide is written in the default language. A translation names its original with translates, lang and basis.')
       }
     } else {
       if (previous.basis != null) draft.basis = previous.basis
       if (a.product === undefined) draft.product = previous.product ?? ''
+      if (a.basis != null && !Number.isSafeInteger(a.basis)) throw new Problem(400,'The basis is the published version of the original.')
+      if (a.basis != null) draft.basis = a.basis
       sql = 'UPDATE answers SET draft=?, updated=?, version=version+1 WHERE id=? AND version=?'
       args = [JSON.stringify(draft),Date.now(),a.id,a.version]
+      if (a.basis != null) {
+        // The draft follows that version only if it is still the live one when the draft is written.
+        sql += ' AND EXISTS (SELECT 1 FROM translations t JOIN answers o ON o.id=t.origin WHERE t.id=? AND o.liveVersion=?)'
+        args.push(a.id,a.basis)
+      }
     }
   } else if (action === 'publish' || action === 'unpublish') {
     const snapshot = JSON.stringify(previous)
@@ -229,15 +304,35 @@ export async function mutate(db, data, by, days, [,...others] = []) {
     log(db,action,by,live,'version','version=?',id,a.id == null ? 1 : a.version+1),
     db.prepare(current+' WHERE a.id=?').bind(id)
   ])).slice(link.length)
-  if (changed) return described(row,days)
+  if (changed) return described(row,days,languages)
   if (link.length) {
     const existing = await db.prepare(`SELECT t.id,a.version FROM translations t JOIN answers a ON a.id=t.id
       WHERE t.origin=? AND t.lang=?`).bind(a.translates,a.lang).first()
-    throw new Problem(409,existing ? 'This guide already has a translation in '+a.lang+': '+existing.id+' at version '+existing.version+'.' :
-      'The original is not published at that version or the URL is taken. Refresh before retrying.')
+    if (existing) throw new Problem(409,'This guide already has a translation in '+a.lang+': '+existing.id+' at version '+existing.version+'.','translationExists')
+    throw new Problem(409,'The original is not published at that version or the URL is taken. Refresh before retrying.')
+  }
+  if (action === 'save' && a.basis != null && row) {
+    const original = await db.prepare('SELECT o.liveVersion AS version FROM translations t JOIN answers o ON o.id=t.origin WHERE t.id=?').bind(a.id).first()
+    if (!original) throw new Problem(400,'Only a translation has a basis.')
+    if (original.version == null) throw new Problem(409,'The original is not published. A translation can follow only a published version.','originalFirst')
+    if (original.version !== a.basis) {
+      throw new Problem(409,'The original is now published at version '+original.version+'. Read it again and save with that basis.','originalMoved')
+    }
   }
   if (action === 'publish' && await db.prepare(waiting).bind(a.id).first()) {
-    throw new Problem(409,'Publish the original before its translation.')
+    throw new Problem(409,'Publish the original before its translation.','originalFirst')
   }
   throw new Problem(409,'The article changed or its URL is taken. Refresh before retrying.')
+}
+
+// For an edit of the original that changed no meaning: the same text, now following the live original, published at once.
+export async function matchOriginal(db, {id,version,lang}, by, days, languages) {
+  if (!Number.isSafeInteger(version) || typeof id !== 'string') throw new Problem(400,'ID and version required.')
+  const row = await db.prepare(current+' WHERE a.id=?').bind(id).first()
+  const article = row && described(row,days,languages)
+  if (!article?.behind || article.version !== version || version !== article.publishedVersion) {
+    throw new Problem(409,'Only a published translation that is behind, with no draft waiting, can be marked as matching. Refresh before retrying.')
+  }
+  const saved = await mutate(db,{action:'save',article:{...article,lang:lang ?? article.lang,basis:row.originalVersion}},by,days,languages)
+  return mutate(db,{action:'publish',id,version:saved.version},by,days,languages)
 }

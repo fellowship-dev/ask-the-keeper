@@ -191,7 +191,7 @@ test('MCP can draft for editor review and search the public version', async t =>
   const ready = await call('/mcp',{jsonrpc:'2.0',method:'notifications/initialized'},env.AGENT_TOKEN)
   assert.equal(ready.status, 202)
   const list = await mcp('tools/list')
-  assert.deepEqual(list.result.tools.map(tool => tool.name).sort(), ['list_drafts','list_due','record_check','save_draft','search','usefulness_report'])
+  assert.deepEqual(list.result.tools.map(tool => tool.name).sort(), ['list_behind','list_drafts','list_due','record_check','save_draft','search','usefulness_report'])
   assert.equal((await use('save_draft', guide)).error.code, -32602)
   const saved = await use('save_draft', {...guide,reason:'Customers ask this every week'})
   assert.ok(saved.result && !saved.result.isError)
@@ -928,4 +928,325 @@ test('LANGUAGES with the wrong language first moves and loses nothing, and the r
   env.LANGUAGES = 'es,en'
   assert.deepEqual(await catalog(), before)
   assert.ok((await (await call('/a/cambiar-correo')).text()).includes('<html lang="es">'))
+})
+
+// The agent tools as an unattended job calls them, or as the person who approved a client when `access` is given.
+function agentOf({env, call, json}) {
+  const use = (name, args = {}, access) => json(call('/mcp', rpc('tools/call', {name, arguments:args}),
+    access ? undefined : env.AGENT_TOKEN, undefined, access))
+  const read = async (name, args, access) => {
+    const {result} = await use(name, args, access)
+    assert.equal(result.isError, false, result.content[0].text)
+    return JSON.parse(result.content[0].text)
+  }
+  const refused = async (name, args, access) => {
+    const {result} = await use(name, args, access)
+    assert.equal(result.isError, true)
+    return result.content[0].text
+  }
+  return {use, read, refused}
+}
+const reason = 'Translated from the published guide'
+
+test('a site without LANGUAGES gets the same Studio list and the same answers from every agent tool', async t => {
+  const site = fixture(t)
+  const {env, call, json, manage, save, publish} = site
+  const {use, read} = agentOf(site)
+  let now = Date.UTC(2026,0,1)
+  t.mock.method(Date, 'now', () => now)
+  const live = await publish(await save({...guide, slug:'cambiar-correo'}))
+  now += 1000
+  const draft = await save({...guide, title:'Cerrar la cuenta'})
+  now += 91*86400000
+  const before = await frozen.drafts(await frozen.database(env.DB), 90)
+  const listed = await json(manage())
+  assert.deepEqual(Object.keys(listed), ['site','articles'])
+  assert.deepEqual(listed.articles, before)
+  assert.deepEqual(Object.keys(listed.articles[0]).sort(), ['body','category','change','checked','due','id','keywords','product',
+    'published','publishedVersion','sectionIds','slug','title','updated','version'])
+  assert.deepEqual(await read('list_drafts'), before)
+  assert.deepEqual(await read('list_due'), [{id:live.id, slug:live.slug, title:guide.title,
+    url:'https://guides.example/a/cambiar-correo', published:live.published, checked:null}])
+  const [hit] = await read('search', {query:'email'})
+  assert.deepEqual(Object.keys(hit).sort(), ['alternates','body','category','id','keywords','lang','product','sectionIds','slug','title','updated','url'])
+  assert.equal(hit.url, 'https://guides.example/a/cambiar-correo')
+  assert.deepEqual(await read('list_behind'), [])
+  // Naming the one language changes nothing. Naming another is refused before anything is read or written.
+  assert.deepEqual(await read('search', {query:'email', lang:'es'}), [hit])
+  assert.deepEqual(await read('list_drafts', {lang:'es'}), before)
+  for (const [name, args] of [['search', {query:'email'}], ['list_drafts', {}], ['list_due', {}], ['list_behind', {}],
+    ['record_check', {id:live.id, reason}], ['save_draft', {...guide, id:draft.id, version:draft.version, reason}]]) {
+    assert.deepEqual((await use(name, {...args, lang:'en'})).error, {code:-32602, message:'Unknown language. This site has es'}, name)
+  }
+  const revision = await read('save_draft', {...guide, id:draft.id, version:draft.version, body:'Abre tu perfil.', lang:'es', reason})
+  assert.deepEqual(revision, (await json(manage())).articles.find(a => a.id === draft.id))
+  assert.deepEqual(Object.keys(revision).sort(), Object.keys(listed.articles[0]).sort())
+  const checked = await read('record_check', {id:live.id, lang:'es', reason})
+  assert.deepEqual(Object.keys(checked).sort(), Object.keys(revision).sort())
+  // Every argument an existing call sends is still accepted, and nothing new is required.
+  const {result:{tools}} = await json(call('/mcp', rpc('tools/list'), env.AGENT_TOKEN))
+  const schema = name => tools.find(tool => tool.name === name).inputSchema
+  assert.deepEqual(Object.fromEntries(tools.map(tool => [tool.name, tool.inputSchema.required])), {search:['query'], usefulness_report:[],
+    list_drafts:[], save_draft:['title','body','reason'], list_due:[], list_behind:[], record_check:['id','reason']})
+  assert.deepEqual(Object.keys(schema('save_draft').properties),
+    ['id','version','title','body','product','category','keywords','translates','lang','basis','reason','sources'])
+  for (const [name, added] of [['search', ['query','product','lang']], ['list_drafts', ['lang']], ['list_due', ['lang']],
+    ['record_check', ['id','lang','reason','sources']]]) assert.deepEqual(Object.keys(schema(name).properties), added)
+  // A translation cannot be made, and a refusal keeps its shape.
+  const stale = await manage({action:'save', article:{...guide, id:draft.id, version:draft.version}})
+  assert.equal(stale.status, 409)
+  assert.deepEqual(Object.keys(await stale.json()), ['error'])
+  assert.equal((await use('save_draft', {...english, basis:live.publishedVersion, reason})).result.isError, true)
+  assert.equal((await manage({action:'match', id:live.id, version:live.version, reason})).status, 409)
+  assert.equal((await json(manage())).articles.length, 2)
+})
+
+test('behind is one rule: a translation published from an older version of its original, never a check', async t => {
+  const site = bilingual(t)
+  const {json, manage, save, publish, change, translate} = site
+  const {read} = agentOf(site)
+  const original = await publish(await save({...guide, slug:'cambiar-correo'}))
+  const drafted = await publish(await save({...guide, title:'Cerrar la cuenta'}))
+  const alone = await publish(await save({...guide, title:'Cambiar la clave'}))
+  const live = await publish((await json(translate(original, {...english, slug:'change-email'}))).article)
+  const waiting = (await json(translate(drafted, {...english, title:'Close the account'}))).article
+  const listed = async () => {
+    const {articles, languages} = await json(manage())
+    assert.deepEqual(languages, ['es','en'])
+    assert.deepEqual(await read('list_drafts'), articles)
+    return articles
+  }
+  const entry = async id => (await listed()).find(a => a.id === id)
+  const standing = async id => {
+    const {languages} = await entry(id)
+    return [languages.es.status, languages.en.status, languages.en.updateWaiting]
+  }
+  assert.deepEqual([live.lang, live.translates, live.basis, live.behind, live.updateWaiting], ['en', original.id, 2, false, false])
+  assert.deepEqual((await entry(original.id)).languages, {
+    es:{id:original.id, version:2, updateWaiting:false, due:false, status:'published'},
+    en:{id:live.id, version:2, updateWaiting:false, due:false, status:'published'}})
+  assert.deepEqual(await standing(drafted.id), ['published', 'draft', false])
+  assert.deepEqual((await entry(alone.id)).languages.en, {status:'missing'})
+  assert.equal((await entry(original.id)).lang, 'es')
+  assert.equal('languages' in await entry(live.id), false)
+  assert.deepEqual((await read('list_drafts', {lang:'en'})).map(a => a.id).sort(), [live.id, waiting.id].sort())
+  assert.deepEqual((await read('list_drafts', {lang:'es'})).map(a => a.id).sort(), [original.id, drafted.id, alone.id].sort())
+  // A check and a saved draft of the original change no published version.
+  await change({action:'check', id:original.id, reason:'Compared with the account screen'})
+  const revision = await save({...original, body:'Abre tu perfil.'})
+  assert.deepEqual(await standing(original.id), ['published', 'published', false])
+  assert.equal((await entry(live.id)).behind, false)
+  const second = await publish(revision)
+  assert.deepEqual(await standing(original.id), ['published', 'behind', false])
+  assert.deepEqual([(await entry(live.id)).behind, (await entry(waiting.id)).behind], [true, false])
+  // An edit that does not name the new version leaves it behind. One that does is an update waiting.
+  const {basis, ...text} = live
+  const edited = await save({...text, body:'Open your account page.'})
+  assert.deepEqual([edited.basis, edited.behind, edited.updateWaiting], [2, true, false])
+  const followed = await save({...edited, body:'Open your profile.', basis:second.publishedVersion})
+  assert.deepEqual([followed.basis, followed.behind, followed.updateWaiting], [4, true, true])
+  assert.deepEqual(await standing(original.id), ['published', 'behind', true])
+  const current = await publish(followed)
+  assert.deepEqual([current.basis, current.behind, current.updateWaiting], [4, false, false])
+  assert.deepEqual(await standing(original.id), ['published', 'published', false])
+  // While the original is unpublished nothing is behind it.
+  const third = await publish(await save({...second, body:'Abre tu cuenta de nuevo.'}))
+  assert.equal((await entry(live.id)).behind, true)
+  await change({action:'unpublish', id:third.id, version:third.version})
+  assert.deepEqual(await standing(original.id), ['draft', 'published', false])
+  assert.equal((await entry(live.id)).behind, false)
+})
+
+test('a text never lands on the row of another language', async t => {
+  const site = bilingual(t)
+  const {env, json, manage, save, publish, change, translate} = site
+  const {use, read, refused} = agentOf(site)
+  const original = await publish(await save({...guide, slug:'cambiar-correo'}))
+  const bare = await publish(await save({...guide, title:'Cerrar la cuenta'}))
+  const translation = await read('save_draft', {...english, translates:original.id, lang:'en', basis:original.publishedVersion, reason})
+  assert.deepEqual([translation.lang, translation.translates, translation.basis, translation.version], ['en', original.id, 2, 1])
+  const untouched = async () => assert.deepEqual((await json(manage())).articles.map(a => [a.id, a.version, a.title]).sort(),
+    [[original.id, 2, guide.title], [bare.id, 2, 'Cerrar la cuenta'], [translation.id, 1, english.title]].sort())
+  // An id read earlier and replayed with the other language is refused, and the refusal names the row that language lives on.
+  assert.equal(await refused('save_draft', {...english, id:original.id, version:original.version, lang:'en', reason}),
+    'This id is the es text of the guide. Its en text is '+translation.id+' at version 1.')
+  assert.equal(await refused('save_draft', {...guide, id:translation.id, version:1, lang:'es', reason}),
+    'This id is the en text of the guide. Its es text is '+original.id+' at version 2.')
+  assert.equal(await refused('save_draft', {...english, id:bare.id, version:bare.version, lang:'en', reason}),
+    'This id is the es text of the guide. It has no en translation yet. Create one with translates, lang and basis.')
+  assert.equal(await refused('save_draft', {...english, id:translation.id, version:1, lang:'en', translates:bare.id, reason}),
+    'This id is not a translation of that guide. Read the drafts again.')
+  assert.equal(await refused('save_draft', {...english, id:original.id, version:original.version, translates:original.id, reason}),
+    'This id is not a translation of that guide. Read the drafts again.')
+  assert.equal(await refused('record_check', {id:original.id, lang:'en', reason}),
+    'This id is the es text of the guide. Its en text is '+translation.id+' at version 1.')
+  // A new text in another language is a translation or nothing.
+  for (const extra of [{lang:'en'}, {basis:2}, {lang:'en', basis:2}]) {
+    assert.match(await refused('save_draft', {...english, ...extra, reason}), /^A new guide is written in the default language\./)
+  }
+  assert.deepEqual((await use('save_draft', {...english, id:original.id, version:2, lang:'de', reason})).error.code, -32602)
+  for (const body of [{action:'publish', id:original.id, version:2, lang:'en'}, {action:'unpublish', id:original.id, version:2, lang:'en'},
+    {action:'check', id:original.id, lang:'en', reason}, {action:'save', article:{...english, id:original.id, version:2, lang:'en'}}]) {
+    const response = await manage(body)
+    assert.equal(response.status, 409, body.action)
+    assert.equal((await response.json()).code, 'wrongLanguage', body.action)
+  }
+  assert.equal((await manage({action:'save', article:{...guide, id:original.id, version:2, lang:'fr'}})).status, 400)
+  await untouched()
+  assert.equal((await json(site.call('/api/manage?history='+original.id, undefined, env.EDITOR_TOKEN))).history.length, 2)
+  // The right language passes, with the version rule unchanged.
+  assert.equal((await read('record_check', {id:original.id, lang:'es', reason})).checked.reason, reason)
+  assert.equal(await refused('save_draft', {...english, id:translation.id, version:7, lang:'en', reason}), 'The article changed. Refresh before retrying.')
+  const second = await read('save_draft', {...english, id:translation.id, version:1, lang:'en', translates:original.id, basis:2, reason})
+  assert.deepEqual([second.version, second.basis, second.lang], [2, 2, 'en'])
+
+  // The original is published again between an agent's read and its save.
+  const [task] = await read('list_behind', {lang:'en'})
+  assert.deepEqual([task.original.id, task.original.version, task.translation], [bare.id, 2, null])
+  const moved = await publish(await save({...original, body:'Abre tu perfil.'}))
+  assert.equal(await refused('save_draft', {...english, id:translation.id, version:2, lang:'en', basis:2, reason}),
+    'The original is now published at version 4. Read it again and save with that basis.')
+  const late = await manage({action:'save', article:{...english, id:translation.id, version:2, basis:2}})
+  assert.deepEqual([late.status, (await late.json()).code], [409, 'originalMoved'])
+  const again = await publish(await save({...bare, body:'Escribe a soporte.'}))
+  assert.equal(await refused('save_draft', {...english, title:'Close the account', translates:bare.id, lang:'en', basis:task.original.version, reason}),
+    'The original is not published at that version or the URL is taken. Refresh before retrying.')
+  assert.equal((await json(manage())).articles.length, 3)
+  assert.equal((await read('save_draft', {...english, id:translation.id, version:2, lang:'en', basis:moved.publishedVersion, reason})).basis, 4)
+  assert.equal(await refused('save_draft', {...guide, id:original.id, version:moved.version, basis:4, reason}), 'Only a translation has a basis.')
+
+  // Two creations race for the same language: one row, and the loser learns its id.
+  const create = () => use('save_draft', {...english, title:'Close the account', translates:bare.id, lang:'en', basis:again.publishedVersion, reason})
+  const race = (await Promise.all([create(), create()])).map(({result}) => result)
+  assert.deepEqual(race.map(result => result.isError).sort(), [false, true])
+  const made = JSON.parse(race.find(result => !result.isError).content[0].text)
+  assert.equal(race.find(result => result.isError).content[0].text, 'This guide already has a translation in en: '+made.id+' at version 1.')
+  assert.equal((await json(manage())).articles.filter(a => a.translates === bare.id).length, 1)
+
+  // The original is unpublished: its translations can be edited, but follow, appear and publish only once it is back.
+  const gone = await change({action:'unpublish', id:again.id, version:again.version})
+  assert.equal(await refused('save_draft', {...english, id:made.id, version:1, lang:'en', basis:again.publishedVersion, reason}),
+    'The original is not published. A translation can follow only a published version.')
+  const kept = await read('save_draft', {...english, title:'Close your account', id:made.id, version:1, lang:'en', reason})
+  assert.deepEqual([kept.basis, kept.behind], [again.publishedVersion, false])
+  const early = await manage({action:'publish', id:kept.id, version:kept.version, lang:'en'})
+  assert.deepEqual([early.status, await early.json()], [409, {error:'Publish the original before its translation.', code:'originalFirst'}])
+  assert.deepEqual((await read('list_behind')).map(item => item.original.id), [])
+  await publish(gone)
+  assert.equal((await publish(kept)).behind, true)
+})
+
+test('a writer or an agent drafts a translation and only a reviewer publishes it or says it still matches', async t => {
+  const site = bilingual(t)
+  const {env, call, json, save, publish} = site
+  const {read, use} = agentOf(site)
+  const as = (role, body) => call('/api/manage', body, undefined, undefined, person(role))
+  const original = await publish(await save({...guide, slug:'cambiar-correo'}))
+  const fields = {...english, translates:original.id, lang:'en', basis:original.publishedVersion}
+  const draft = await read('save_draft', {...fields, reason}, person('writer', true, 'Ferry Desk'))
+  assert.deepEqual([draft.change.person, draft.change.agent, draft.change.reason], ['writer@example.org', 'Ferry Desk', reason])
+  assert.equal((await as('writer', {action:'publish', id:draft.id, version:1})).status, 403)
+  const live = (await json(as('reviewer', {action:'publish', id:draft.id, version:1}))).article
+  const why = 'Only a typo changed in the original'
+  const match = {action:'match', id:live.id, version:live.version, reason:why, sources:['Harbour notice 12']}
+  // Nothing to confirm while the translation follows the live original.
+  assert.equal((await as('reviewer', match)).status, 409)
+  const second = await publish(await save({...original, body:'Abre tu cuenta!'}))
+  assert.equal((await as('writer', match)).status, 403)
+  assert.equal((await call('/api/manage', match, env.AGENT_TOKEN)).status, 401)
+  assert.equal((await use('match', {id:live.id, version:live.version, reason:why})).error.code, -32602)
+  assert.equal((await as('reviewer', {...match, reason:' '})).status, 400)
+  assert.equal((await as('reviewer', {...match, version:live.version+1})).status, 409)
+  assert.equal((await as('reviewer', {...match, id:original.id, version:second.version})).status, 409)
+  const {article:matched} = await json(as('reviewer', match))
+  assert.deepEqual([matched.version, matched.publishedVersion, matched.basis, matched.behind, matched.updateWaiting],
+    [live.version+2, live.version+2, second.publishedVersion, false, false])
+  assert.deepEqual([matched.title, matched.body, matched.keywords, matched.category, matched.slug],
+    [live.title, live.body, live.keywords, live.category, live.slug])
+  const open = await json(call('/api/public?lang=en'))
+  assert.deepEqual([open.articles[0].body, open.articles[0].basis], [live.body, second.publishedVersion])
+  const {history} = await json(call('/api/manage?history='+live.id, undefined, env.EDITOR_TOKEN))
+  assert.deepEqual(history.map(h => [h.version, h.action, h.person, h.reason, h.sources]), [
+    [4, 'publish', 'reviewer@example.org', why, ['Harbour notice 12']], [3, 'save', 'reviewer@example.org', why, ['Harbour notice 12']],
+    [2, 'publish', 'reviewer@example.org', null, []], [1, 'save', 'writer@example.org', reason, []]])
+  assert.equal((await as('reviewer', {...match, version:matched.version})).status, 409)
+  // A draft waiting on a behind translation is published or discarded by a person, never swept along.
+  await publish(await save({...second, body:'Abre tu perfil.'}))
+  const pending = (await json(as('writer', {action:'save', article:{...english, id:matched.id, version:matched.version, body:'Open your profile.'}}))).article
+  assert.equal(pending.behind, true)
+  assert.equal((await as('reviewer', {...match, version:pending.version})).status, 409)
+  assert.equal((await json(call('/api/public?lang=en'))).articles[0].body, live.body)
+})
+
+test('list_behind names the sections of the original that changed since the translation followed it', async t => {
+  const site = bilingual(t)
+  const {json, save, publish, translate} = site
+  const {read, use} = agentOf(site)
+  const ferry = {title:'¿Cómo cambio mi salida?', category:'Pasajes', keywords:'reprogramar',
+    body:'Puedes mover tu pasaje hasta 30 minutos antes de zarpar.\n\n## Elige un nuevo horario\nAbre Mis viajes.\n\n## Paga la diferencia\nRevisa el precio y confirma.'}
+  const original = await publish(await save({...ferry, slug:'cambiar-salida'}))
+  const missing = await publish(await save({...guide, slug:'cambiar-correo'}))
+  const untranslated = {lang:'en', translation:null, changed:null, original:{id:missing.id, version:2, url:'https://guides.example/a/cambiar-correo',
+    title:guide.title, body:guide.body, product:'', category:guide.category, keywords:guide.keywords}}
+  assert.deepEqual((await read('list_behind')).find(item => item.original.id === missing.id), untranslated)
+  const sailing = {title:'How do I change my sailing?', category:'Tickets', keywords:'reschedule', slug:'change-sailing',
+    body:'You can move your ticket up to 30 minutes before departure.\n\n## Choose a new time\nOpen My trips.\n\n## Pay the difference\nReview the price and confirm.'}
+  const live = await publish((await json(translate(original, sailing))).article)
+  assert.deepEqual(await read('list_behind'), [untranslated])
+  // One section changes, one is added and one stays as it was.
+  const body = ferry.body.replace('Revisa el precio y confirma.', 'Revisa el precio, confirma y guarda el recibo.')+'\n\n## Descarga tu pase\nEl pase nuevo reemplaza al anterior.'
+  const second = await publish(await save({...original, body}))
+  const behind = {lang:'en', translation:{id:live.id, version:live.version, basis:2, updateWaiting:false},
+    changed:['Paga la diferencia', 'Descarga tu pase'], removed:[], fields:[],
+    original:{id:original.id, version:second.publishedVersion, url:'https://guides.example/a/cambiar-salida',
+      title:ferry.title, body, product:'', category:'Pasajes', keywords:'reprogramar'}}
+  const tasks = await read('list_behind')
+  assert.equal(tasks.length, 2)
+  assert.deepEqual(tasks.find(item => item.translation), behind)
+  assert.deepEqual(tasks.find(item => !item.translation), untranslated)
+  assert.deepEqual(await read('list_behind', {lang:'en'}), tasks)
+  assert.deepEqual(await read('list_behind', {lang:'es'}), [])
+  assert.equal((await use('list_behind', {lang:'de'})).error.code, -32602)
+  // A draft that follows the live version is flagged, so a second run leaves it to the reviewer. Published, it leaves the list.
+  const {slug, ...text} = sailing
+  const update = await read('save_draft', {...text, id:live.id, version:live.version, lang:'en', basis:second.publishedVersion,
+    body:sailing.body.replace('confirm.', 'confirm, then keep the receipt.')+'\n\n## Download your pass\nThe new pass replaces the old one.',
+    reason, sources:['https://guides.example/a/cambiar-salida']})
+  assert.deepEqual([update.behind, update.updateWaiting, update.change.sources], [true, true, ['https://guides.example/a/cambiar-salida']])
+  assert.deepEqual((await read('list_behind')).find(item => item.translation).translation,
+    {id:live.id, version:update.version, basis:2, updateWaiting:true})
+  await publish(update)
+  assert.deepEqual(await read('list_behind'), [untranslated])
+  // A removed section, the title and the text before the first heading are named too.
+  await publish(await save({...second, title:'¿Cómo cambio de salida?',
+    body:body.replace('30 minutos', '45 minutos').replace('## Elige un nuevo horario\nAbre Mis viajes.\n\n', '')}))
+  const next = (await read('list_behind')).find(item => item.translation)
+  assert.deepEqual([next.changed, next.removed, next.fields, next.translation.basis], [[], ['Elige un nuevo horario'], ['title','opening'], 4])
+})
+
+test('search and the due list follow the language an agent names', async t => {
+  const site = bilingual(t)
+  const {json, save, publish, translate} = site
+  const {read} = agentOf(site)
+  let now = Date.UTC(2026,0,1)
+  t.mock.method(Date, 'now', () => now)
+  const original = await publish(await save({...guide, slug:'cambiar-correo'}))
+  now += 1000
+  const live = await publish((await json(translate(original, {...english, slug:'change-email'}))).article)
+  const found = async args => (await read('search', {query:'email', ...args})).map(a => [a.id, a.lang, a.url])
+  assert.deepEqual(await found(), [[original.id, 'es', 'https://guides.example/a/cambiar-correo']])
+  assert.deepEqual(await found({lang:'es'}), await found())
+  assert.deepEqual(await found({lang:'en'}), [[live.id, 'en', 'https://guides.example/en/a/change-email']])
+  assert.deepEqual(await read('search', {query:'correo', lang:'en'}), [])
+  now += 91*86400000
+  const due = [{id:original.id, slug:'cambiar-correo', title:guide.title, lang:'es', url:'https://guides.example/a/cambiar-correo',
+    published:original.published, checked:null},
+  {id:live.id, slug:'change-email', title:english.title, lang:'en', url:'https://guides.example/en/a/change-email',
+    published:live.published, checked:null}]
+  assert.deepEqual(await read('list_due'), due)
+  assert.deepEqual(await read('list_due', {lang:'es'}), [due[0]])
+  assert.deepEqual(await read('list_due', {lang:'en'}), [due[1]])
+  const checked = await read('record_check', {id:live.id, lang:'en', reason})
+  assert.deepEqual([checked.lang, checked.behind, checked.checked.reason], ['en', false, reason])
+  assert.deepEqual(await read('list_due', {lang:'en'}), [])
 })
