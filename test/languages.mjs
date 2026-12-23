@@ -166,7 +166,7 @@ async function studio(page, device, ui) {
   const t = key => words[key][ui === 'en' ? 0 : 1]
   // The whole page on a wide screen. On a narrow one the screen as a person sees it, from the language tabs down.
   const shot = async (name,from) => {
-    if (from && device === 'mobile') await page.locator(from).evaluate(el => el.scrollIntoView())
+    if (from) await page.locator(device === 'mobile' ? from : 'header').evaluate(el => el.scrollIntoView())
     await capture(page,device+'-studio-'+name+'-'+ui,!!from && device === 'desktop')
   }
   if (ui === 'en') {
@@ -260,6 +260,8 @@ async function studio(page, device, ui) {
   await library()
   assert.deepEqual(await chips(sailingGuide), ['ES · '+t('published'),'EN · '+t('behind')])
   await shot('behind','#tabs')
+  // On a narrow screen the confirmation sits further down, above the actions.
+  if (device === 'mobile') await shot('follows','#body')
   await page.locator('#match').click()
   assert.equal(await page.locator('#correctTitle').innerText(), t('matches'))
   await page.locator('#correctReason').fill('Only the cutoff example changed in the original')
