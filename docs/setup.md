@@ -62,7 +62,7 @@ For a key-based connection, connect a client supporting Streamable HTTP and cust
 
 ## Check published articles
 
-A published article is **due** when the newer of its last publish and its last check is older than REVIEW_DAYS days. REVIEW_DAYS is a Worker variable in wrangler.jsonc. It defaults to 90. A missing, negative or non-numeric value also means 90. Set it to 0 to turn this off. Then nothing is due and Studio shows no mark. After an upgrade, every article published longer ago than the interval is due.
+A published article is **due** when the newer of its last publish and its last check is older than REVIEW_DAYS days. REVIEW_DAYS is a Worker variable in wrangler.jsonc. It defaults to 90. A missing, negative or non-numeric value also means 90. Set it to 0 to turn this off. Then nothing is due and Studio shows no mark. After an upgrade, every article published longer ago than the interval is due. A database first created while main was at commit d7cdf83 has an older history table and answers every check with "The check was not recorded. Try again." Delete a local database and start again.
 
 A check records that a person or an agent compared the published article with the real product and found it still correct. It needs a reason of 1 to 300 characters and takes the same optional sources as save_draft. It changes no text and no version, and readers see nothing of it. Only a published article can be checked. Publishing again also makes the article current.
 

@@ -21,5 +21,12 @@ test('a labelled question set reports reached guides and misleading suggestions 
   assert.equal(accepted(result),false)
   assert.equal(accepted(result,0.6),true)
   assert.equal(accepted(result,0.6,0),false)
-  assert.equal(accepted(evaluate(catalog,[{query:'Can I bring a kayak?'}])),false)
+  assert.equal(accepted(evaluate(catalog,[{query:'Can I bring a kayak?',expect:null}])),false)
+})
+
+test('a case file with a missing or misspelled label is refused, not counted as a pass',()=>{
+  for (const cases of [[],{},[{query:'Can I bring a kayak?'}],[{query:'Lost pass',expected:'find-ticket'}],
+    [{query:'',expect:null}],[{query:'Lost pass',expect:''}],[null]]) {
+    assert.throws(()=>evaluate(catalog,cases),TypeError,JSON.stringify(cases))
+  }
 })

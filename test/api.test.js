@@ -512,7 +512,7 @@ test('the owner chooses a role with the invitation and can change it afterwards'
   assert.deepEqual({...await membership(env, email)}, {id:invited.id, role:'reviewer'})
 })
 
-test('a published article is due after the review interval until a check or a new publish', async t => {
+test('a published article is due after REVIEW_DAYS until a check or a new publish', async t => {
   const {env, call, json, manage, change, save, publish, catalog} = fixture(t)
   const day = 86400000
   let now = Date.UTC(2026,0,1)
