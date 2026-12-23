@@ -26,6 +26,16 @@ jobs:
           curl -kfsS --retry 20 --retry-connrefused --retry-delay 1 https://127.0.0.1:8791/api/access
           node test/access.mjs
           node test/team.mjs
+      - run: |
+          node scripts/demo.mjs >demo.log 2>&1 &
+          DEMO=$!
+          timeout 120 sh -c 'until grep -q "Cove Ferry is ready" demo.log; do sleep 1; done' || { cat demo.log; exit 1; }
+          cat demo.log
+          grep '^curl ' demo.log | bash | grep -q /a/change-sailing
+          node test/demo.mjs
+          kill $DEMO
+          wait $DEMO || true
+          if curl -fsS http://127.0.0.1:8787/api/public >/dev/null 2>&1; then exit 1; fi
       - uses: actions/checkout@v4
         with:
           repository: fellowship-dev/flowchad
@@ -52,9 +62,21 @@ jobs:
           name: walkthrough
           path: |
             test-results/*.jpg
+            test-results/story/*.jpg
             test-results/rendered/*.jpg
       - uses: actions/upload-artifact@v4
         with:
           name: help-preview
           path: test-results/help-preview.html
           if-no-files-found: error
+  minimum:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19.0
+      - run: npm ci
+      - run: npm test
+      - run: ./node_modules/.bin/wrangler deploy --dry-run --outdir dist

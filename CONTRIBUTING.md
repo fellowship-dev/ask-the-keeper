@@ -11,7 +11,7 @@ Use fictional examples in issues, pull requests, screenshots and test fixtures. 
 
 ## Check your change
 
-1. Read the [contributor notes](openwiki/INSTRUCTIONS.md) for the files that own each behavior. Work on a branch in a disposable checkout with Node.js 24.
+1. Read the [contributor notes](openwiki/INSTRUCTIONS.md) for the files that own each behavior. Work on a branch in a disposable checkout with Node.js 22.19 or newer.
 2. Run `npm install` and `npm test`. For a bug fix, include a regression test that fails on the previous behavior.
-3. For interface changes, follow the [isolated browser checks](.github/workflows/check.yml) in a clean environment. Inspect the captures at 390 × 844 and 1280 × 800. Try keyboard navigation and empty results. Check the reader link while signed out.
+3. For interface changes, follow the [isolated browser checks](.github/workflows/check.yml) in a clean environment. Delete `.wrangler/state` first if the checkout has run `npm run dev`. Inspect the captures at 390 × 844 and 1280 × 800. Try keyboard navigation and empty results. Check the reader link while signed out.
 4. Open a pull request describing the user task, the change and the checks you ran. Include before and after screenshots for visible changes. Update the [setup guide](docs/setup.md) if the installation steps changed.

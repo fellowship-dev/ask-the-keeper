@@ -2,13 +2,13 @@
 
 ## Two ways to connect
 
-The address is `https://YOUR-WORKER/mcp` over Streamable HTTP. [The setup guide](https://github.com/fellowship-dev/ask-the-keeper/blob/main/docs/setup.md#bring-your-own-agent) owns the steps. Neither way can publish or change branding.
+The address is `https://YOUR-WORKER/mcp` over Streamable HTTP. [The setup guide](https://github.com/fellowship-dev/ask-the-keeper/blob/main/docs/setup.md#bring-your-own-agent) owns the steps and has an example request with its headers and JSON-RPC body. Neither way can publish or change branding.
 
 | | A person connects a client | An unattended job uses the key |
 | --- | --- | --- |
 | Needs | [Google sign-in](https://github.com/fellowship-dev/ask-the-keeper/blob/main/docs/setup.md#google-sign-in) on the installation and a client that supports OAuth and dynamic registration. No custom headers. | The AGENT_TOKEN secret set on the Worker, sent as an Authorization bearer token from the job's secret storage. |
 | Who starts it | A writer or reviewer signed in with Google chooses **Settings → Connect an agent → Copy MCP address**, then approves the client in a browser. | The owner sets the secret and gives it to the job. |
-| Recorded as | That person's Google address and the client's name, as the client registered it. The first 120 characters are kept. The name is unverified. | `key`, with no client name. Studio shows **an access key**. Name the automation at the start of every `reason`. |
+| Recorded as | That person's Google address and the client's name, as the client registered it. The first 120 characters are kept. The name is unverified. | `agent-key`, with no client name. Studio shows **the agent key**. A change the key made before the two keys were told apart reads `key`, and Studio shows **an access key**. Name the automation at the start of every `reason`. |
 | Ends | 30 days after approval at the latest. Earlier when the member is removed. A person approves again. | When the owner changes or removes the secret. |
 | Limits | A person must be at a browser to approve. A job can reuse the approval only while its client keeps the grant between runs. | One key per installation. It identifies no person and no job. Whoever holds it can read and replace every draft, read reports and record a check of any published article. |
 

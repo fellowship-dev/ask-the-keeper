@@ -89,6 +89,8 @@ async function reader(page, device) {
 
 async function studio(editor, visitor, device) {
   await editor.goto('/studio')
+  await editor.locator('#login p',{hasText:'Studio does not store this key.'}).waitFor()
+  await capture(editor,device+'-key')
   await editor.locator('#key').fill(token)
   await editor.locator('#login button[data-t=enter]').click()
   await editor.locator('#workspace').waitFor()

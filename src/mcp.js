@@ -13,11 +13,11 @@ const tools = [
   tool('usefulness_report','Anonymous search gaps, article views, reading, copies and feedback. Last 7 UTC days by default.',
     {days:{type:'integer',minimum:1,maximum:90}}),
   tool('list_drafts','Read internal drafts, including IDs, versions and the latest change to each.',{}),
-  tool('save_draft','Create a private draft or replace it with all fields using id and version. Give the reason for the change and the sources it rests on. Both are recorded with the person who connected you. A reviewer publishes in Studio.',
+  tool('save_draft','Create a private draft or replace it with all fields using id and version. Give the reason for the change and the sources it rests on. Both are recorded with the person who connected you, or as the agent key when you use it. A reviewer publishes in Studio.',
     {id:string,version:{type:'integer'},title:string,body:string,product:string,category:string,keywords:string,reason,sources},
     ['title','body','reason']),
   tool('list_due','Published articles due for a check, the longest wait first. An article is due when the newer of its last publish and its last check is older than REVIEW_DAYS days. Each has its public URL, when it was published and its last check under `checked`. Compare each with the real product, then call record_check or save_draft.',{}),
-  tool('record_check','Record that you compared a published article with the real product and it is still correct. Give what you compared as the reason and add the sources you used. Both are recorded with the person who connected you. A check changes no text and publishes nothing. If the article is wrong, use save_draft instead.',
+  tool('record_check','Record that you compared a published article with the real product and it is still correct. Give what you compared as the reason and add the sources you used. Both are recorded with the person who connected you, or as the agent key when you use it. A check changes no text and publishes nothing. If the article is wrong, use save_draft instead.',
     {id:string,reason,sources},['id','reason'])
 ]
 export async function rpc(db,msg,origin,by,days) {

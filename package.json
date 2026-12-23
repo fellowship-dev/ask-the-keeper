@@ -18,7 +18,7 @@
     "deploy": "wrangler deploy"
   },
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.19"
   },
   "cloudflare": {
     "bindings": {

@@ -4,7 +4,7 @@ The finish line is a real guide the owner can update and a customer can read sig
 
 ## Choose the destination
 
-1. Use the owner's authorized development environment. Clone https://github.com/fellowship-dev/ask-the-keeper.git into a fresh folder unless already in that checkout. Record the revision. Read [setup](setup.md) and inspect wrangler.jsonc and package.json. Use Node 24, run `npm install`, then `npm test`.
+1. Use the owner's authorized development environment. Clone https://github.com/fellowship-dev/ask-the-keeper.git into a fresh folder unless already in that checkout. Record the revision. Read [setup](setup.md) and inspect wrangler.jsonc and package.json. Use Node.js 22.19 or newer, run `npm install`, then `npm test`.
 2. Check the active Cloudflare identity with `npx wrangler whoami`. If needed, use `npx wrangler login` with the owner completing browser authorization. Resolve an ambiguous account with the owner. Confirm Workers Free in the dashboard if free-only was requested. Avoid paid upgrades and external services. If deployment access is unavailable, offer [the browser deployment](setup.md#your-first-answer) or a local rehearsal. Mark the live install incomplete.
 3. Resolve the public site name, English or Spanish locale and one approved public answer from the request. Ask once for anything missing. Never publish a private conversation or infer business terms. If no answer is ready, finish the infrastructure first.
 

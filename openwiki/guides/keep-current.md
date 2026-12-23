@@ -11,7 +11,7 @@ The help center stores what the agent sends. It has no scheduler, never reads yo
 
 ## Set it up
 
-1. Choose how the agent [connects](../../docs/setup.md#bring-your-own-agent). A writer or reviewer signed in with Google can approve an MCP client from **Settings → Connect an agent**. Each change is then recorded with that person's address and the client's name. The approval lasts 30 days at the latest and needs a person at a browser, so it suits an agent someone starts. An unattended job uses the AGENT_TOKEN key from its own secret storage. Its changes are recorded as `key` with no client name, so tell the agent to name the automation in every reason. The key identifies no person. Whoever holds it can read and replace every draft and record a check of any published article.
+1. Choose how the agent [connects](../../docs/setup.md#bring-your-own-agent). A writer or reviewer signed in with Google can approve an MCP client from **Settings → Connect an agent**. Each change is then recorded with that person's address and the client's name. The approval lasts 30 days at the latest and needs a person at a browser, so it suits an agent someone starts. An unattended job uses the AGENT_TOKEN key from its own secret storage. Its changes are recorded as `agent-key` with no client name, so tell the agent to name the automation in every reason. The key identifies no person. Whoever holds it can read and replace every draft and record a check of any published article.
 2. Choose the level and write it into the agent's instructions. The help center has no setting for it. Also tell the agent whether a merge counts or only a release does. A merge behind a flag or a staged release is not yet what your users see.
 3. For the first job, start the agent when a pull request closes as merged, and pass it the pull request. It needs read access to that repository. This project ships no CI workflow for this and has not run one. Both jobs were tried once by a fresh agent against a local help center with fictional pull requests given as files; no real repository, `gh` call or product sign-in was involved.
 4. For the second job, start the agent from your own scheduler, such as a weekly job. Give it a test account in your product, never a customer's.
@@ -28,11 +28,11 @@ The help center stores what the agent sends. It has no scheduler, never reads yo
 
 In **Articles**, a guide with a proposed edit shows **Draft · previous version live**. A proposed new guide shows **Draft**. Readers still see the published text.
 
-Open the guide. Under it, the latest change reads **Draft saved by** with the person's address, **through** and the client's name, then the time, the **Reason** and the **Sources**. For the key it reads **Draft saved by an access key**. **Review & publish** lists the latest 10 changes since the published version, so an earlier reason stays visible after a later edit. **History** holds the latest 50 entries.
+Open the guide. Under it, the latest change reads **Draft saved by** with the person's address, **through** and the client's name, then the time, the **Reason** and the **Sources**. For the key it reads **Draft saved by the agent key**. **Review & publish** lists the latest 10 changes since the published version, so an earlier reason stays visible after a later edit. **History** holds the latest 50 entries.
 
 A due guide carries **Check due** in **Articles** and beside its status. When the agent records a check, the mark goes and **History** shows **Checked by** with the reason and sources. A draft does not clear the mark. Publishing does.
 
-These are the English labels. With LOCALE es, Studio shows **Borrador · versión anterior publicada**, **Borrador**, **Borrador guardado por**, **mediante**, **una clave de acceso**, **Motivo**, **Fuentes**, **Historial**, **Comprobación pendiente** and **Comprobado por**.
+These are the English labels. With LOCALE es, Studio shows **Borrador · versión anterior publicada**, **Borrador**, **Borrador guardado por**, **mediante**, **la clave del agente**, **Motivo**, **Fuentes**, **Historial**, **Comprobación pendiente** and **Comprobado por**.
 
 The agent replaces the waiting draft of a guide instead of adding a second one. If a person edited the draft first, the agent builds on that text. Read the proposed text before you publish, and publish when the change is live for your users. The agent treats merged code as the truth, and leaves out what the change does not confirm. When a draft it would save is already waiting, it saves nothing and reports that.
 
