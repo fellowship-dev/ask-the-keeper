@@ -6,7 +6,7 @@ The help center stores what the agent sends. It has no scheduler, never reads yo
 
 ## The two jobs
 
-- **After a change ships.** When a pull request merges into your product repository, the agent reads the merged change and decides whether a user would notice it. It searches the help center for the affected guides and saves one draft per guide, with a reason and the pull request as a source. If no guide covers a new feature, it proposes a new one and says so. It skips reverts and changes a user cannot see, and says in its own output that nothing was needed and why.
+- **After a change ships.** When a pull request merges into your product repository, the agent reads the merged change and decides whether a user would notice it. It searches the help center for the affected guides and saves one draft per guide, with a reason and the pull request as a source. If no guide covers a new feature, it proposes a new one and says so. It skips changes a user cannot see, and says in its own output that nothing was needed and why. A revert of a visible change is handled like any other change.
 - **On a schedule.** The agent calls `list_due` and follows each [due](../../docs/setup.md#check-published-articles) guide in your real product. If every step still matches, it records a check. If a step, label or screen changed, it saves a draft with the correction. If it could not verify a guide, it records nothing and reports the step where it got stuck. [The periodic check guide](check.md) covers this job alone.
 
 ## Set it up
