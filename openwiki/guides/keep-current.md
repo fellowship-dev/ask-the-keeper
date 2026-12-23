@@ -2,7 +2,7 @@
 
 A help center falls behind in two ways. A change ships and a guide still describes the old screen. Or nothing announces itself and a guide drifts until a customer finds out. Your own agent can watch for both. It proposes drafts and records checks over MCP. It never publishes. A reviewer does that in Studio.
 
-The help center stores what the agent sends. It has no scheduler, never reads your repository, never signs in to your product and does not retake screenshots. Your agent runs where you run agents, such as a CI job, a scheduled agent or your own session, with the access you give it. It follows [the keep-current skill](../../.agents/skills/keep-current/SKILL.md). Copy `.agents/skills/keep-current` and `.agents/skills/support-guide` from this repository into the agent's skills folder. The first links to the second for the article pattern and the capture checklist. No agent has run either job with this skill yet. Review its first drafts closely.
+The help center stores what the agent sends. It has no scheduler, never reads your repository, never signs in to your product and does not retake screenshots. Your agent runs where you run agents, such as a CI job, a scheduled agent or your own session, with the access you give it. It follows [the keep-current skill](../../.agents/skills/keep-current/SKILL.md). Copy `.agents/skills/keep-current` and `.agents/skills/support-guide` from this repository into the agent's skills folder. The first links to the second for the article pattern and the capture checklist. Only one trial run has used this skill, against a local help center. Review its first drafts closely.
 
 ## The two jobs
 
