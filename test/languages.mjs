@@ -260,6 +260,7 @@ async function studio(page, device, ui) {
   assert.equal(await page.locator('#follows').isChecked(), false)
   await library()
   assert.deepEqual(await chips(sailingGuide), ['ES · '+t('published'),'EN · '+t('behind')])
+  await page.locator('#originalChanges',{hasText:t('changed')}).waitFor()
   await shot('behind','#tabs')
   // On a narrow screen the confirmation sits further down, above the actions.
   if (device === 'mobile') await shot('follows','#body')
