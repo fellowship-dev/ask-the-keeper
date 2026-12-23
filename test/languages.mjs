@@ -247,6 +247,7 @@ async function studio(page, device, ui) {
   assert.equal(await page.locator('#behind').innerText(), t('behindOriginal'))
   await page.locator('#match').waitFor()
   assert((await page.locator('#originalNote').innerText()).includes(t('matches')))
+  await page.locator('#originalChanges',{hasText:t('changed')}).waitFor()
   assert.equal(await page.locator('#originalChanges').innerText(), t('changed'))
   // An ordinary edit, saved and published, leaves it behind: nobody said it now follows the original.
   assert.equal(await page.locator('#follows').isChecked(), false)
