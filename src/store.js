@@ -12,10 +12,18 @@ function field(value, max, required = false) {
   return value.trim()
 }
 
-const columns = 'id,slug,draft,version,updated,liveVersion AS publishedVersion'
+const current = `SELECT a.id,a.slug,a.draft,a.version,a.updated,a.liveVersion AS publishedVersion,
+  h.action,h.person,h.agent,h.reason,h.sources,h.time
+  FROM answers a LEFT JOIN history h ON h.article=a.id AND h.version=a.version`
 function unpack({draft,...meta}) {
   const {lastSectionId,...article} = JSON.parse(draft)
   return {...article,...meta}
+}
+function entry({sources,...row}) {
+  return {...row,sources:JSON.parse(sources) ?? []}
+}
+function described({action,person,agent,reason,sources,time,...row}) {
+  return {...unpack(row),change:action ? entry({action,person,agent,reason,sources,time}) : null}
 }
 const initialized = new WeakSet()
 export async function database(db) {
@@ -23,7 +31,7 @@ export async function database(db) {
     await db.batch([
       db.prepare(`CREATE TABLE IF NOT EXISTS team (
         id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, invitedBy TEXT NOT NULL,
-        expires INTEGER NOT NULL, accepted INTEGER)`),
+        expires INTEGER NOT NULL, accepted INTEGER, role TEXT NOT NULL DEFAULT 'reviewer')`),
       db.prepare(`CREATE TABLE IF NOT EXISTS branding (
         id INTEGER PRIMARY KEY, settings TEXT NOT NULL, logo TEXT, favicon TEXT,
         revision INTEGER NOT NULL)`),
@@ -31,6 +39,10 @@ export async function database(db) {
         id TEXT PRIMARY KEY, slug TEXT UNIQUE NOT NULL,
         draft TEXT NOT NULL, version INTEGER NOT NULL, updated INTEGER NOT NULL,
         live TEXT, liveVersion INTEGER, published INTEGER)`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS history (
+        article TEXT NOT NULL, version INTEGER NOT NULL, action TEXT NOT NULL,
+        person TEXT NOT NULL, agent TEXT, reason TEXT, sources TEXT, time INTEGER NOT NULL,
+        snapshot TEXT, PRIMARY KEY (article, version))`),
       db.prepare(`CREATE TABLE IF NOT EXISTS votes (
         article TEXT NOT NULL, voter TEXT NOT NULL, helpful INTEGER NOT NULL,
         PRIMARY KEY (article, voter))`),
@@ -40,14 +52,28 @@ export async function database(db) {
       db.prepare(`CREATE INDEX IF NOT EXISTS feedback_totals
         ON activity(event,dimension,total) WHERE event IN ('yes','no')`)
     ])
+    // Installations created before roles keep their team table. Add the column once.
+    // Two first requests can both try. The later one finds the column already there.
+    const {results} = await db.prepare('PRAGMA table_info(team)').all()
+    if (!results.some(column => column.name === 'role')) {
+      await db.prepare("ALTER TABLE team ADD COLUMN role TEXT NOT NULL DEFAULT 'reviewer'").run().catch(error => {
+        if (!/duplicate column/i.test(error.message)) throw error
+      })
+    }
     initialized.add(db)
   }
   return db
 }
 
 export async function drafts(db) {
-  const {results} = await db.prepare('SELECT '+columns+' FROM answers ORDER BY updated DESC').all()
-  return results.map(unpack)
+  const {results} = await db.prepare(current+' ORDER BY a.updated DESC').all()
+  return results.map(described)
+}
+
+export async function history(db, article) {
+  const {results} = await db.prepare(`SELECT version,action,person,agent,reason,sources,time FROM history
+    WHERE article=? ORDER BY version DESC LIMIT 50`).bind(article).all()
+  return results.map(entry)
 }
 
 export async function published(db) {
@@ -69,12 +95,13 @@ export async function published(db) {
   return {articles,signals}
 }
 
-export async function mutate(db, data) {
+export async function mutate(db, data, by) {
   const {action} = data
   const a = action === 'save' ? data.article : data
   if (!a || typeof a !== 'object') throw new Problem(400,'Article required.')
   let sql, args
   let previous
+  let id = a.id, live = null
   if (action !== 'save' || a.id != null) {
     if (!Number.isSafeInteger(a.version) || typeof a.id !== 'string') throw new Problem(400,'ID and version required.')
     // Read and write against the same version. A concurrent edit fails the UPDATE.
@@ -88,7 +115,7 @@ export async function mutate(db, data) {
       [key,field(a[key] ?? '',max,key === 'title' || key === 'body')]))
     Object.assign(draft,identifySections(draft.body,previous))
     if (a.id == null) {
-      const id = crypto.randomUUID()
+      id = crypto.randomUUID()
       const base = draft.title.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
         .replace(/[^a-z0-9]+/g,'-').slice(0,68).replace(/^-|-$/g,'') || 'article'
       const slug = a.slug || base+'-'+id.slice(0,8)
@@ -105,8 +132,17 @@ export async function mutate(db, data) {
     const next = action === 'publish' ? 'live=?, liveVersion=version+1, published=?' : 'live=NULL, liveVersion=NULL, published=NULL'
     sql = 'UPDATE answers SET draft=?, '+next+', version=version+1 WHERE id=? AND version=?'
     args = [snapshot,...(action === 'publish' ? [snapshot,Date.now()] : []),a.id,a.version]
+    if (action === 'publish') live = snapshot
   } else throw new Problem(400,'Unknown action.')
-  const row = await db.prepare(sql+' RETURNING '+columns).bind(...args).first()
-  if (!row) throw new Problem(409,'The article changed or its URL is taken. Refresh before retrying.')
-  return unpack(row)
+  // One transaction. The history row exists only when the article reached the next version.
+  const [{results:[changed]},,{results:[row]}] = await db.batch([
+    db.prepare(sql+' RETURNING id').bind(...args),
+    db.prepare(`INSERT OR IGNORE INTO history(article,version,action,person,agent,reason,sources,time,snapshot)
+      SELECT id,version,?,?,?,?,?,?,? FROM answers WHERE id=? AND version=?`)
+      .bind(action,by.person,by.agent ?? null,by.reason ?? null,by.sources?.length ? JSON.stringify(by.sources) : null,
+        Date.now(),live,id,a.id == null ? 1 : a.version+1),
+    db.prepare(current+' WHERE a.id=?').bind(id)
+  ])
+  if (!changed) throw new Problem(409,'The article changed or its URL is taken. Refresh before retrying.')
+  return described(row)
 }

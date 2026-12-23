@@ -72,8 +72,8 @@ async function consent(req,env,email) {
       <main><form id="login" class="consent" method="post" action="/authorize">
       <h1>${es?'¿Conectar con':'Connect'} ${name}?</h1>
       <p class="identity">${escape(email)}</p>
-      <p>${es?'Durante 30 días esta aplicación podrá buscar artículos, ver estadísticas, leer y guardar borradores. No podrá publicar.':
-        'This app can search, read analytics, read and save drafts for up to 30 days. It cannot publish.'}</p>
+      <p>${es?'Durante 30 días esta aplicación podrá buscar artículos, ver estadísticas, leer y guardar borradores. No podrá publicar. Cada borrador que guarde quedará registrado con tu correo, el nombre de la aplicación y su motivo.':
+        'This app can search, read analytics, read and save drafts for up to 30 days. It cannot publish. Each draft it saves is recorded with your address, the app name and its reason.'}</p>
       <p>${es?'Permiso':'Scope'} <strong>mcp</strong>. ${es?
         'El nombre de la aplicación no está verificado. Continúa solo si iniciaste esta conexión.':
         'The app name is unverified. Only continue if you started this connection.'}</p>
@@ -91,8 +91,10 @@ async function consent(req,env,email) {
     return new Response(null,{status:302,headers})
   }
   const {request,headers} = await oauth.approveConsent(req,handle,{scope:['mcp']})
+  const {clientName} = await oauth.describeConsent(request)
   const {redirectTo} = await oauth.completeAuthorization({
-    request,userId:email,metadata:{},scope:request.scope,props:{email,member,until:Date.now()+30*86400000}
+    request,userId:email,metadata:{},scope:request.scope,
+    props:{email,member:member.id,agent:clientName.slice(0,120),until:Date.now()+30*86400000}
   })
   headers.set('Location',redirectTo)
   return new Response(null,{status:302,headers})
@@ -107,8 +109,8 @@ function provider(origin,identify) {
     accessTokenTTL:3600, refreshTokenTTL:2592000,
     apiHandler:{async fetch(req,env,ctx) {
       const member = await membership(env,ctx.props?.email)
-      if (!member || member!==(ctx.props.member ?? 'configured') || !(ctx.props.until>Date.now())) return error(403)
-      return app.fetch(req,env,'agent')
+      if (!member || member.id!==(ctx.props.member ?? 'configured') || !(ctx.props.until>Date.now())) return error(403)
+      return app.fetch(req,env,{mcp:true,person:ctx.props.email,role:member.role,agent:ctx.props.agent})
     }},
     defaultHandler:{async fetch(req,env) {
       if (new URL(req.url).pathname!=='/authorize') return error(404)
@@ -128,12 +130,12 @@ export function worker(identify) {
       }
       if (path==='/api/access') {
         const email = enabled && await identify(req,env)
-        const editor = !!(email && await membership(env,email))
+        const member = email && await membership(env,email)
         const db = await database(env.DB)
         const site = await branding(db,env)
         const invite = new URL(req.url).searchParams.get('invite')
         const pending = await pendingInvite(db,invite,email)
-        return Response.json({site,pending,google:enabled,editor,owner:!!email && owner(env,email),email:email||null,denied:!!email && !editor},
+        return Response.json({site,pending,google:enabled,member:!!member,role:member?.role || null,owner:!!email && owner(env,email),email:email||null,denied:!!email && !member},
           {headers:{'Cache-Control':'no-store'}})
       }
       if (!enabled) return app.fetch(req,env)
@@ -142,8 +144,10 @@ export function worker(identify) {
       const authorization = req.headers.get('authorization')
       if (path==='/api/manage' && !authorization) {
         if (req.method!=='GET' && req.headers.get('origin')!==origin) return error(403)
-        if (!await membership(env,await identify(req,env))) return error(401)
-        return app.fetch(req,env,'editor')
+        const email = await identify(req,env)
+        const member = await membership(env,email)
+        if (!member) return error(401)
+        return app.fetch(req,env,{mcp:false,person:email,role:member.role})
       }
       if (path==='/mcp' && env.AGENT_TOKEN && authorization==='Bearer '+env.AGENT_TOKEN) return app.fetch(req,env)
       if (path==='/mcp' || path==='/authorize' || path.startsWith('/oauth/') || path.startsWith('/.well-known/')) {

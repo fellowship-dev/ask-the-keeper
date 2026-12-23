@@ -51,6 +51,7 @@
         <span id="unsaved" hidden data-t="unsaved"></span>
         <button id="reload" data-t="refresh"></button>
       </div>
+      <p class="hint" id="writerNote" hidden data-t="writerNote"></p>
       <form id="edit">
         <label for="title" data-t="question"></label>
         <input id="title" required>
@@ -95,6 +96,13 @@
         </div>
         <p class="hint" id="check"></p>
       </div>
+      <div id="trail" hidden>
+        <div id="lastChange"></div>
+        <details id="past">
+          <summary data-t="history"></summary>
+          <ol class="changes" id="changes"></ol>
+        </details>
+      </div>
     </section>
   </div>
 </main>
@@ -106,6 +114,7 @@
     <div id="reviewBody"></div>
     <p class="hint" id="reviewTerms"></p>
   </article>
+  <ol class="changes" id="reviewChanges"></ol>
   <div class="confirm">
     <p id="publicNote"></p>
     <button id="publish" class="primary" data-t="publish"></button>
@@ -158,6 +167,10 @@
     <label for="address" data-t="workEmail"></label>
     <div class="inviteFields">
       <input autofocus type="email" required id="address" maxlength="254" autocomplete="off" placeholder="ana@example.com">
+      <select id="role">
+        <option value="reviewer" data-t="reviewer"></option>
+        <option value="writer" data-t="writer"></option>
+      </select>
       <button class="primary" data-t="invite"></button>
     </div>
     <p class="hint" data-t="rights"></p>

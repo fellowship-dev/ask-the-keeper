@@ -2,7 +2,7 @@ import {branding, saveBranding, brandImage, brandCSS} from './branding.js'
 import {page, discovery, agentText} from './pages.js'
 import {suggest} from '../public/search.js'
 import {record} from './analytics.js'
-import {Problem, database, drafts, published, mutate} from './store.js'
+import {Problem, database, drafts, history, published, mutate} from './store.js'
 import {rpc} from './mcp.js'
 
 function check(ok,status,message) {
@@ -65,17 +65,23 @@ async function route(req,env,access) {
     return Response.json({articles:matches.map(({title,slug})=>({title,url:publicOrigin+'/a/'+slug}))})
   }
   const key = agent ? env.AGENT_TOKEN : env.EDITOR_TOKEN
-  check(access === (agent ? 'agent' : 'editor') || key?.trim().length>=32 && env.AGENT_TOKEN!==env.EDITOR_TOKEN &&
+  const by = access?.mcp===agent ? access : {person:'key',role:'reviewer'}
+  check(by===access || key?.trim().length>=32 && env.AGENT_TOKEN!==env.EDITOR_TOKEN &&
     req.headers.get('authorization')==='Bearer '+key,401,'Check your access key.')
   const db = await database(env.DB)
-  if (read) return Response.json({site:await branding(db,env),articles:await drafts(db)})
+  if (read) {
+    const article = url.searchParams.get('history')
+    return Response.json(article ? {history:await history(db,article)} : {site:await branding(db,env),articles:await drafts(db)})
+  }
   const data = await payload(req)
-  if (agent) return rpc(db,data,publicOrigin)
+  if (agent) return rpc(db,data,publicOrigin,by)
+  check(by.role==='reviewer' || data.action==='save',403,'Only a reviewer can publish, unpublish or change branding.')
   if (data.action==='branding') return Response.json({site:await saveBranding(db,env,data.site)})
-  return Response.json({article:await mutate(db,data)})
+  return Response.json({article:await mutate(db,data,by)})
 }
 
 export default {
+  // access comes from the Google and OAuth entry: {mcp,person,role,agent}. Without it the keys decide.
   async fetch(req,env,access) {
     let res
     try { res = await route(req,env,access) }
