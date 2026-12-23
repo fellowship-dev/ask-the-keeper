@@ -55,11 +55,13 @@ function described({action,person,agent,reason,sources,time,checked,lang,transla
   return article
 }
 // One entry per guide: where each language of the site stands. Studio and the agent tools read this one summary.
+// `draftWaiting` says a published text has a newer draft, for an original and a translation alike.
 function summarized(articles, [first,...others]) {
   if (!others.length) return articles
   const translated = new Map()
   for (const a of articles) if (a.translates) translated.set(a.translates+' '+a.lang,a)
   const stand = a => !a ? {status:'missing'} : {id:a.id, version:a.version, updateWaiting:!!a.updateWaiting, due:a.due,
+    draftWaiting:a.publishedVersion != null && a.version !== a.publishedVersion,
     status:a.publishedVersion == null ? 'draft' : a.behind ? 'behind' : 'published'}
   return articles.map(a => a.translates ? a : {...a,languages:Object.fromEntries(
     [[first,stand(a)],...others.map(code => [code,stand(translated.get(a.id+' '+code))])])})
@@ -120,27 +122,40 @@ export async function dueArticles(db, days, languages) {
 
 // Every translation an agent could write now: missing or behind, of an original that is live.
 // `changed` names the sections of the live original that differ from the version the translation followed.
+// `save` holds the arguments that write this translation and no other text. The id of the original is never among them.
+// Three statements however many guides there are: the list, the live originals and what each behind translation followed.
 export async function behindTranslations(db, days, languages, lang) {
-  const result = []
+  const tasks = []
   for (const guide of await drafts(db,days,languages)) {
     if (!guide.languages || guide.publishedVersion == null) continue
-    let live
     for (const [code,{id,version,status,updateWaiting}] of Object.entries(guide.languages).slice(1)) {
       if ((lang !== undefined && code !== lang) || (status !== 'missing' && status !== 'behind')) continue
-      live ??= JSON.parse((await db.prepare('SELECT live FROM answers WHERE id=?').bind(guide.id).first()).live)
-      const {sectionIds,lastSectionId,...fields} = live
-      const item = {lang:code,original:{id:guide.id,slug:guide.slug,version:guide.publishedVersion,...fields},translation:null,changed:null}
-      if (id) {
-        const followed = await db.prepare(`SELECT json_extract(a.live,'$.basis') AS basis,h.snapshot FROM answers a
-          LEFT JOIN history h ON h.article=? AND h.version=json_extract(a.live,'$.basis') AND h.action='publish'
-          WHERE a.id=?`).bind(guide.id,id).first()
-        item.translation = {id,version,basis:followed.basis,updateWaiting}
-        if (followed.snapshot) Object.assign(item,changedSections(JSON.parse(followed.snapshot),live))
-      }
-      result.push(item)
+      tasks.push({guide,code,id,version,updateWaiting})
     }
   }
-  return result
+  if (!tasks.length) return []
+  const among = ids => JSON.stringify([...new Set(ids)])
+  const [{results:originals},{results:followed}] = await db.batch([
+    db.prepare('SELECT id,live FROM answers WHERE id IN (SELECT value FROM json_each(?))').bind(among(tasks.map(task => task.guide.id))),
+    db.prepare(`SELECT a.id,json_extract(a.live,'$.basis') AS basis,h.snapshot FROM answers a JOIN translations t ON t.id=a.id
+      LEFT JOIN history h ON h.article=t.origin AND h.version=json_extract(a.live,'$.basis') AND h.action='publish'
+      WHERE a.id IN (SELECT value FROM json_each(?))`).bind(among(tasks.flatMap(task => task.id ?? [])))
+  ])
+  const lives = new Map(originals.map(row => [row.id,JSON.parse(row.live)]))
+  const bases = new Map(followed.map(row => [row.id,row]))
+  return tasks.map(({guide,code,id,version,updateWaiting}) => {
+    const live = lives.get(guide.id)
+    const {sectionIds,lastSectionId,...fields} = live
+    const basis = guide.publishedVersion
+    const item = {lang:code,original:{originalId:guide.id,slug:guide.slug,version:basis,...fields},translation:null,changed:null,
+      save:id ? {id,version,lang:code,basis} : {translates:guide.id,lang:code,basis}}
+    if (id) {
+      const {basis:followedVersion,snapshot} = bases.get(id)
+      item.translation = {id,version,basis:followedVersion,updateWaiting}
+      if (snapshot) Object.assign(item,changedSections(JSON.parse(snapshot),live))
+    }
+    return item
+  })
 }
 
 export async function history(db, article) {
@@ -215,10 +230,10 @@ async function guard(db, id, lang, translates, [first,...others] = []) {
     'It has no '+lang+' translation yet. Create one with translates, lang and basis.'),'wrongLanguage')
 }
 
-// The language an article is written in, or nothing for an unknown id.
+// The language an article is written in and whether it is an original, or nothing for an unknown id.
 export async function languageOf(db, id, first) {
   const row = await db.prepare('SELECT t.lang FROM answers a LEFT JOIN translations t ON t.id=a.id WHERE a.id=?').bind(id).first()
-  return row && (row.lang ?? first)
+  return row && {lang:row.lang ?? first, original:!row.lang}
 }
 
 export async function recordCheck(db, id, by, days, languages, lang) {

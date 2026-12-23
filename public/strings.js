@@ -1,7 +1,8 @@
 // Every reader string, once per shipped language. The Worker and the browser read the same table.
+// `language` is a language's own name, for the switcher. `en`, `es` and `de` name each language inside a sentence.
 export const strings = {
   en: {
-    language:'English', helpCenter:'Help center', question:'How can we help?', contact:'Contact support',
+    language:'English', en:'English', es:'Spanish', de:'German', helpCenter:'Help center', question:'How can we help?', contact:'Contact support',
     searchGuides:'Search the guides', searchIn:'Search in ', noMatches:'No matches. Try fewer words.',
     clearSearch:'Clear search', oneResult:'1 result', results:' results',
     noGuides:'No guides have been published yet.', loadFailed:'Couldn’t load the guides.', retry:'Try again',
@@ -15,7 +16,7 @@ export const strings = {
     noScript:'Enable JavaScript to search. Activa JavaScript para buscar.'
   },
   es: {
-    language:'Español', helpCenter:'Centro de ayuda', question:'¿En qué te ayudamos?', contact:'Contactar a soporte',
+    language:'Español', en:'inglés', es:'español', de:'alemán', helpCenter:'Centro de ayuda', question:'¿En qué te ayudamos?', contact:'Contactar a soporte',
     searchGuides:'Buscar en las guías', searchIn:'Buscar en ', noMatches:'Sin resultados. Prueba con menos palabras.',
     clearSearch:'Borrar búsqueda', oneResult:'1 resultado', results:' resultados',
     noGuides:'Aún no hay guías publicadas.', loadFailed:'No se pudieron cargar las guías.', retry:'Reintentar',
@@ -29,7 +30,7 @@ export const strings = {
     noScript:'Enable JavaScript to search. Activa JavaScript para buscar.'
   },
   de: {
-    language:'Deutsch', helpCenter:'Hilfecenter', question:'Wie können wir Ihnen helfen?', contact:'Support kontaktieren',
+    language:'Deutsch', en:'Englisch', es:'Spanisch', de:'Deutsch', helpCenter:'Hilfecenter', question:'Wie können wir Ihnen helfen?', contact:'Support kontaktieren',
     searchGuides:'Anleitungen durchsuchen', searchIn:'Suche in ', noMatches:'Keine Treffer. Versuchen Sie es mit weniger Wörtern.',
     clearSearch:'Suche löschen', oneResult:'1 Treffer', results:' Treffer',
     noGuides:'Es wurden noch keine Anleitungen veröffentlicht.', loadFailed:'Die Anleitungen konnten nicht geladen werden.', retry:'Erneut versuchen',

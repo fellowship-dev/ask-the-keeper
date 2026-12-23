@@ -36,6 +36,15 @@ jobs:
           kill $DEMO
           wait $DEMO || true
           if curl -fsS http://127.0.0.1:8787/api/public >/dev/null 2>&1; then exit 1; fi
+          if grep -q "/de/" demo.log; then exit 1; fi
+          node scripts/demo.mjs --languages >demo-languages.log 2>&1 &
+          DEMO=$!
+          timeout 120 sh -c 'until grep -q "Cove Ferry is ready" demo-languages.log; do sleep 1; done' || { cat demo-languages.log; exit 1; }
+          cat demo-languages.log
+          grep -q "in German at http://127.0.0.1:8787/de/" demo-languages.log
+          node test/demo-languages.mjs
+          kill $DEMO
+          wait $DEMO || true
       - uses: actions/checkout@v4
         with:
           repository: fellowship-dev/flowchad

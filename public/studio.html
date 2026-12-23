@@ -20,6 +20,10 @@
     <button id="options" aria-expanded="false" aria-controls="settings" data-t="options"></button>
     <div id="settings" hidden>
       <small id="accountName"></small>
+      <div id="language" hidden>
+        <label for="interface" data-t="interface"></label>
+        <select id="interface"></select>
+      </div>
       <button id="agent" hidden data-t="agent"></button>
       <button id="appearance" hidden data-t="appearance"></button>
       <button id="out" hidden data-t="logout"></button>
@@ -55,6 +59,7 @@
         <button id="reload" data-t="refresh"></button>
       </div>
       <p class="hint" id="writerNote" hidden data-t="writerNote"></p>
+      <p class="hint" id="behindTabs" hidden></p>
       <div id="pair">
       <aside id="original" hidden tabindex="0" aria-labelledby="originalLabel">
         <small id="originalLabel"></small>
@@ -151,6 +156,7 @@
     <input autofocus id="brandName" maxlength="80" required>
     <label for="description" data-t="description"></label>
     <textarea id="description" rows="2" maxlength="320"></textarea>
+    <div id="brandLanguages" hidden></div>
     <div class="metadata">
       <div>
         <label for="logo" data-t="logo"></label>

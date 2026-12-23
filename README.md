@@ -40,7 +40,7 @@ The demo also has an agent key, a draft an agent saved for review and a check in
 
 The demo has no Google sign-in, so it has no **Team**, no writers and no agent connected by sign-in. For those, set up [Google sign-in](docs/setup.md#google-sign-in) on your own installation.
 
-Press Ctrl+C to stop. The next run starts with the original nine fictional guides. [Full demo instructions](docs/setup.md#try-cove-ferry-locally)
+Press Ctrl+C to stop. The next run starts with the original nine fictional guides. Run `npm run demo -- --languages` to see the same ferry with four guides also in Spanish and two in German. One Spanish translation is behind its original, and the other guides have no translation yet. [Full demo instructions](docs/setup.md#try-cove-ferry-locally)
 
 ## Host your own help center
 

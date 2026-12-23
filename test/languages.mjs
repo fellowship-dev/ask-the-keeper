@@ -109,14 +109,17 @@ async function walk(page, plain, device) {
   assert.equal(await plain.locator('.group .entry').count(), originals.length)
 }
 
-// Studio's words in the interface language of the pass: English, then Spanish.
+// Studio's words in the interface language of the pass: English, then Spanish. The browser's language chooses it.
 const words = {
   published:['Published','Publicado'], behind:['Behind','Atrasado'], draft:['Draft','Borrador'], missing:['Missing','Falta'],
   fresh:['New translation','Nueva traducción'], saved:['Draft saved','Borrador guardado'],
   behindOriginal:['Behind the original','Atrasado respecto al original'],
   note:['After you publish, these translations are behind until someone updates them: English.',
-    'Al publicar, estas traducciones quedan atrasadas hasta que alguien las actualice: English.'],
+    'Al publicar, estas traducciones quedan atrasadas hasta que alguien las actualice: inglés.'],
   waiting:['Update waiting','Actualización pendiente'],
+  late:['Behind this original: English','Atrasados respecto a este original: inglés'],
+  stays:['It will still be marked behind after publishing: the box that says it now follows the original is not ticked.',
+    'Seguirá marcada como atrasada después de publicar: la casilla que indica que ya sigue al original no está marcada.'],
   changed:['Changed in the original: Elige un nuevo horario','Cambió en el original: Elige un nuevo horario'],
   matches:['Matches the original','Coincide con el original'],
   matched:['Translation published as matching','Traducción publicada como coincidente'],
@@ -136,21 +139,6 @@ async function studio(page, device, ui) {
   const shot = async (name,from) => {
     if (from) await page.locator(device === 'mobile' ? from : 'header').evaluate(el => el.scrollIntoView())
     await capture(page,device+'-studio-'+name+'-'+ui,!!from && device === 'desktop')
-  }
-  if (ui === 'en') {
-    // The site's interface is Spanish. The English pass reads the same data with the interface language changed.
-    // Only the two answers that carry the site. A request the page gave up on has no answer to change.
-    await page.route(url => ['/api/access','/api/manage'].includes(url.pathname) && !url.search, async route => {
-      if (route.request().method() !== 'GET') return route.continue()
-      try {
-        const response = await route.fetch()
-        const data = JSON.parse(await response.text())
-        data.site.locale = 'en'
-        await route.fulfill({response,json:data})
-      } catch {
-        await route.continue().catch(() => {})
-      }
-    })
   }
   const [sailingGuide,,dogs] = originals
   const library = async () => { if (!await page.locator('#new').isVisible()) await page.locator('#library summary').click() }
@@ -209,8 +197,9 @@ async function studio(page, device, ui) {
   assert.deepEqual(await chips(sailingGuide), ['ES · '+t('published'),'EN · '+t('behind')])
   assert.deepEqual(await page.locator('#tabs button').allInnerTexts(), ['Español\n'+t('published'),'English\n'+t('behind')])
 
-  // The behind translation shows the new original and offers the reviewer one way to say nothing needs to change.
-  await tab('en').click()
+  // The behind translation is one step from the original. It shows the new original and offers the reviewer one way to say nothing needs to change.
+  assert.equal(await page.locator('#behindTabs').innerText(), t('late'))
+  await page.locator('#behindTabs a').click()
   await page.locator('#originalBody',{hasText:'escoge el horario '+(pass+1)}).waitFor()
   assert.equal(await page.locator('#behind').innerText(), t('behindOriginal'))
   await page.locator('#match').waitFor()
@@ -221,6 +210,7 @@ async function studio(page, device, ui) {
   assert.equal(await page.locator('#follows').isChecked(), false)
   await page.locator('#keywords').fill('reschedule, rebook, pass '+pass)
   await page.locator('#preview').click()
+  await page.locator('#publicNote',{hasText:t('stays')}).waitFor()
   await page.locator('#publish').click()
   await message(t('published'))
   await page.locator('#match').waitFor()
@@ -304,7 +294,7 @@ try {
   for (const [device,width,height] of devices) {
     for (const ui of ['en','es']) {
       const errors = []
-      const page = await browser.newPage({baseURL:base.origin,viewport:{width,height},isMobile:device==='mobile',hasTouch:device==='mobile'})
+      const page = await browser.newPage({baseURL:base.origin,viewport:{width,height},isMobile:device==='mobile',hasTouch:device==='mobile',locale:ui})
       page.setDefaultTimeout(12000)
       page.on('pageerror',error => errors.push(error.message))
       await studio(page,device,ui)

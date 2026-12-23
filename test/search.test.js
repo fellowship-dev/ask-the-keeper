@@ -180,7 +180,8 @@ const harbour = [
   {id: 'pay', title: 'Welche Zahlungsverfahren gibt es?', category: 'Fahrkarten', keywords: 'Kreditkarte, Lastschrift', body: 'Sie zahlen mit Karte oder per Lastschrift.', updated: 5},
   {id: 'login', title: 'Im Kundenkonto anmelden', category: 'Kundenkonto', keywords: 'Login, einloggen', body: 'Öffnen Sie die Anmeldeseite.', updated: 6},
   {id: 'plan', title: 'Was passiert bei einer Fahrplanänderung?', category: 'Fahrkarten', keywords: 'Verspätung, Ausfall', body: 'Wir schreiben Ihnen eine E-Mail.', updated: 7},
-  {id: 'ferry', title: 'Welche Fähre nimmt Autos mit?', category: 'An Bord', keywords: 'Autofähre', body: 'Die Autofähre legt stündlich ab.', updated: 8}
+  {id: 'ferry', title: 'Welche Fähre nimmt Autos mit?', category: 'An Bord', keywords: 'Autofähre', body: 'Die Autofähre legt stündlich ab.', updated: 8},
+  {id: 'dog', title: 'Hunde an Bord', category: 'An Bord', keywords: 'Hund, Leine', body: 'Bitte nehmen Sie eine kurze Leine mit.', updated: 9}
 ]
 const moored = (query, lang) => rank(harbour, query, undefined, lang).map(article => article.id)
 const docked = query => moored(query, 'de')
@@ -190,7 +191,8 @@ test('a German question with a reflexive verb or a negation finds its guide', ()
     ['Wie kann ich mich anmelden?', 'login'], ['Wo kann ich mich anmelden', 'login'], ['Ich kann mich nicht einloggen', 'login'],
     ['Wie melde ich mich an?', 'login'], ['Wo kann man sich einloggen?', 'login'], ['Können wir uns im Kundenkonto anmelden?', 'login'],
     ['Wie kann ich mir das Passwort zurücksetzen?', 'forgot'], ['Wie setze ich mein Passwort zurück, wenn ich es vergessen habe?', 'forgot'],
-    ['Login für dich und dir', 'login'], ['Ist das auch die Autofähre?', 'ferry'], ['Kein Login?', 'login']
+    ['Login für dich und dir', 'login'], ['Darf mein Hund auch mit?', 'dog'], ['Soll der Hund an die Leine?', 'dog'],
+    ['Ist das auch die Autofähre?', 'ferry'], ['Kein Login?', 'login']
   ]) assert.deepEqual(docked(query), [expected], query)
   assert.deepEqual(suggest({articles: harbour}, 'Hallo, ich kann mich leider nicht im Kundenkonto einloggen', undefined, 'de').map(article => article.id), ['login'])
   // The pronouns are German filler only.

@@ -2,6 +2,9 @@ import {createServer} from 'node:http'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 import {randomBytes, createHash} from 'node:crypto'
+import {mkdir} from 'node:fs/promises'
+import {consent} from '../public/copy.js'
+import {capture} from '../scripts/capture.mjs'
 
 const base = 'https://127.0.0.1:8791'
 // test/team.mjs runs next and opens this draft to capture how Studio shows an agent's change.
@@ -56,9 +59,34 @@ try {
     return id
   }
   const membership = await invite()
+  // On a site whose default language is German the page asks in German, and nothing leaves the screen.
+  await mkdir('test-results',{recursive:true})
+  await page.setExtraHTTPHeaders({...guest,'x-test-languages':'de'})
+  for (const [device,width,height] of [['desktop',1280,800],['mobile',390,844]]) {
+    await page.setViewportSize({width,height})
+    await page.goto(url)
+    assert.equal(await page.locator('html').getAttribute('lang'),'de')
+    assert.equal(await page.title(),consent.title[2])
+    assert.equal(await page.locator('h1').innerText(),'Ferry verbinden?')
+    const asked = await page.locator('form').innerText()
+    for (const [key,[english,spanish,german]] of Object.entries(consent)) {
+      if (['title','heading','translating'].includes(key)) continue
+      assert(asked.includes(german),key)
+      assert(english===german || !asked.includes(english),key)
+      assert(!asked.includes(spanish),key)
+    }
+    assert.doesNotMatch(asked,/undefined|\{app\}/)
+    assert.deepEqual(await page.locator('button').allInnerTexts(),['Abbrechen','Zugriff erlauben'])
+    assert.equal(await page.locator('.primary:visible').count(),1)
+    assert(await page.locator('button').evaluateAll(buttons=>buttons.every(button=>button.scrollWidth<=button.clientWidth)))
+    await capture(page,'test-results/'+device+'-consent-de.jpg')
+  }
+  await page.setViewportSize({width:1280,height:720})
   await page.setExtraHTTPHeaders(guest)
   for (const action of ['Cancel','Allow access']) {
     await page.goto(url)
+    assert.equal(await page.locator('h1').innerText(),'Connect Ferry?')
+    assert((await page.locator('form').innerText()).includes(consent.rights[0]+'\n'))
     const returned = page.waitForResponse(r=>r.url()===base+'/authorize' && r.request().method()==='POST')
     await page.getByText(action,{exact:true}).click()
     const res = await returned

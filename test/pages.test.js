@@ -127,7 +127,7 @@ test('every reader string exists in each shipped language and every string a mod
   // The whole table, written out. A changed reader string fails here until this copy is changed on purpose.
   assert.deepEqual(strings,{
     en: {
-      language:'English', helpCenter:'Help center', question:'How can we help?', contact:'Contact support',
+      language:'English', en:'English', es:'Spanish', de:'German', helpCenter:'Help center', question:'How can we help?', contact:'Contact support',
       searchGuides:'Search the guides', searchIn:'Search in ', noMatches:'No matches. Try fewer words.',
       clearSearch:'Clear search', oneResult:'1 result', results:' results',
       noGuides:'No guides have been published yet.', loadFailed:'Couldn’t load the guides.', retry:'Try again',
@@ -141,7 +141,7 @@ test('every reader string exists in each shipped language and every string a mod
       noScript:'Enable JavaScript to search. Activa JavaScript para buscar.'
     },
     es: {
-      language:'Español', helpCenter:'Centro de ayuda', question:'¿En qué te ayudamos?', contact:'Contactar a soporte',
+      language:'Español', en:'inglés', es:'español', de:'alemán', helpCenter:'Centro de ayuda', question:'¿En qué te ayudamos?', contact:'Contactar a soporte',
       searchGuides:'Buscar en las guías', searchIn:'Buscar en ', noMatches:'Sin resultados. Prueba con menos palabras.',
       clearSearch:'Borrar búsqueda', oneResult:'1 resultado', results:' resultados',
       noGuides:'Aún no hay guías publicadas.', loadFailed:'No se pudieron cargar las guías.', retry:'Reintentar',
@@ -155,7 +155,7 @@ test('every reader string exists in each shipped language and every string a mod
       noScript:'Enable JavaScript to search. Activa JavaScript para buscar.'
     },
     de: {
-      language:'Deutsch', helpCenter:'Hilfecenter', question:'Wie können wir Ihnen helfen?', contact:'Support kontaktieren',
+      language:'Deutsch', en:'Englisch', es:'Spanisch', de:'Deutsch', helpCenter:'Hilfecenter', question:'Wie können wir Ihnen helfen?', contact:'Support kontaktieren',
       searchGuides:'Anleitungen durchsuchen', searchIn:'Suche in ', noMatches:'Keine Treffer. Versuchen Sie es mit weniger Wörtern.',
       clearSearch:'Suche löschen', oneResult:'1 Treffer', results:' Treffer',
       noGuides:'Es wurden noch keine Anleitungen veröffentlicht.', loadFailed:'Die Anleitungen konnten nicht geladen werden.', retry:'Erneut versuchen',
@@ -201,7 +201,7 @@ test('a page in two languages names both and a page in one names neither',async(
   const translated = [{...articles[0],slug:'one',title:'How do I sign?',lang:'en',alternates:{es:'/a/una'}}]
   const home = await (await page(assets,new URL(origin+'/en/'),english,translated)).text()
   for (const part of ['<html lang="en">','href="/en/a/one"','<a href="/en/" id="brand"','hreflang="x-default" href="https://guides.example/"',
-    'Every guide is available in <a href="/" lang="es" hreflang="es">Español</a>.']) assert.ok(home.includes(part),part)
+    'Every guide is available in <a href="/" hreflang="es">Spanish</a>.']) assert.ok(home.includes(part),part)
   assert.equal((await page(assets,new URL(origin+'/a/one'),english,translated)).status,404)
   const sitemap = await discovery('/sitemap.xml',origin,guides,both,[[english,translated]]).text()
   assert.ok(sitemap.includes('<url><loc>https://guides.example/en/a/one</loc><lastmod>1970-01-01T00:00:01.000Z</lastmod>'+
@@ -219,16 +219,16 @@ test('a page in two languages names both and a page in one names neither',async(
 
 test('a German page is German throughout, with every language in the switcher under its own name',async()=>{
   const three = {...site,name:'Cove Ferry',languages:['es','en','de'],default:'es',base:'/de',locale:'de',
-    description:'Fahrkarten, Einstieg und Reisen zwischen den Inseln.',untranslated:2,support:'https://example.org/hilfe'}
+    description:'Fahrkarten, Boarding und Reisen zwischen den Inseln.',untranslated:2,support:'https://example.org/hilfe'}
   const guides = [{slug:'fahrplan',title:'Was passiert bei einer Fahrplanänderung?',category:'Fahrkarten',lang:'de',updated:Date.UTC(2026,11,23),
     body:'Wir schreiben Ihnen.\n\n## Neue Abfahrt\nSehen Sie nach.\n\n## Erstattung\nAuf Wunsch.',alternates:{es:'/a/cambio',en:'/en/a/change'}},
     {slug:'fahrrad',title:'Kann ich ein Fahrrad mitnehmen?',category:'Fahrkarten',lang:'de',updated:2000,body:'Ja.',alternates:{}}]
   const home = await (await page(assets,new URL(origin+'/de/'),three,guides)).text()
   for (const part of ['<html lang="de">','<title>Hilfecenter · Cove Ferry</title>','<h1 id="question">Wie können wir Ihnen helfen?</h1>',
-    '<p id="description">Fahrkarten, Einstieg und Reisen zwischen den Inseln.</p>','Support kontaktieren ↗','<span id="label">Hilfecenter</span>',
+    '<p id="description">Fahrkarten, Boarding und Reisen zwischen den Inseln.</p>','Support kontaktieren ↗','<span id="label">Hilfecenter</span>',
     '<span class="languages"><a href="/" lang="es" hreflang="es">Español</a><a href="/en/" lang="en" hreflang="en">English</a>'+
       '<span lang="de" aria-current="true">Deutsch</span></span>',
-    '<p class="elsewhere">2 weitere Anleitungen auf <a href="/" lang="es" hreflang="es">Español</a>.</p>',
+    '<p class="elsewhere">2 weitere Anleitungen auf <a href="/" hreflang="es">Spanisch</a>.</p>',
     '<noscript>Bitte aktivieren Sie JavaScript, um die Suche zu nutzen.</noscript>','Erstellt mit Ask the Keeper']) assert.ok(home.includes(part),part)
   const guide = await (await page(assets,new URL(origin+'/de/a/fahrplan'),three,guides)).text()
   for (const part of ['<a class="back" href="/de/">← Alle Anleitungen</a>','<summary>Auf dieser Seite</summary>','<h2>Verwandte Anleitungen</h2>',
@@ -236,7 +236,7 @@ test('a German page is German throughout, with every language in the switcher un
     '<link rel="alternate" hreflang="de" href="https://guides.example/de/a/fahrplan">']) assert.ok(guide.includes(part),part)
   const gone = await (await page(assets,new URL(origin+'/de/a/nichts'),three,guides)).text()
   assert.ok(gone.includes('<h1>Anleitung nicht verfügbar</h1><p>Suchen Sie oben nach dem Thema.</p>'))
-  const {language,...other} = (await import('../public/strings.js')).strings.en
+  const {language,en,es,de,...other} = (await import('../public/strings.js')).strings.en
   const english = Object.values(other).map(value=>value.trim()).filter(value=>value.length>3)
   for (const html of [home,guide,gone]) {
     assert.doesNotMatch(html,/undefined|\bnull\b/)
@@ -244,9 +244,9 @@ test('a German page is German throughout, with every language in the switcher un
   }
   const {directory} = await import('../public/format.js')
   const line = (locale,untranslated) => /<p class="elsewhere">.*<\/p>|$/.exec(directory(guides,{...three,locale,untranslated}))[0]
-  assert.equal(line('de',1),'<p class="elsewhere">1 weitere Anleitung auf <a href="/" lang="es" hreflang="es">Español</a>.</p>')
-  assert.equal(line('en',11),'<p class="elsewhere">11 more guides in <a href="/" lang="es" hreflang="es">Español</a>.</p>')
-  assert.equal(line('en',1),'<p class="elsewhere">1 more guide in <a href="/" lang="es" hreflang="es">Español</a>.</p>')
+  assert.equal(line('de',1),'<p class="elsewhere">1 weitere Anleitung auf <a href="/" hreflang="es">Spanisch</a>.</p>')
+  assert.equal(line('en',11),'<p class="elsewhere">11 more guides in <a href="/" hreflang="es">Spanish</a>.</p>')
+  assert.equal(line('en',1),'<p class="elsewhere">1 more guide in <a href="/" hreflang="es">Spanish</a>.</p>')
   assert.equal(line('de',0),'')
   assert.equal(line('es',5),'')
   // A guide without a topic is filed under the page's own word for it. English and Spanish keep the word and the anchor they had.
@@ -256,8 +256,8 @@ test('a German page is German throughout, with every language in the switcher un
     assert.ok(directory(loose,{...three,locale}).includes('<section class="group" id="topic-General"><h2>General<small>1</small></h2>'),locale)
   }
   assert.match(await agentText('/de/llms.txt',origin,three,loose).text(),/## Allgemein\n\n- \[Ohne Thema\]/)
-  assert.equal(line('de'),'<p class="elsewhere">Alle Anleitungen finden Sie auf <a href="/" lang="es" hreflang="es">Español</a>.</p>')
-  assert.equal(line('en'),'<p class="elsewhere">Every guide is available in <a href="/" lang="es" hreflang="es">Español</a>.</p>')
+  assert.equal(line('de'),'<p class="elsewhere">Alle Anleitungen finden Sie auf <a href="/" hreflang="es">Spanisch</a>.</p>')
+  assert.equal(line('en'),'<p class="elsewhere">Every guide is available in <a href="/" hreflang="es">Spanish</a>.</p>')
 })
 
 test('all app surfaces import the system and use its palette and typefaces',async()=>{

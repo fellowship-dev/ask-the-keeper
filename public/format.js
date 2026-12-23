@@ -128,7 +128,7 @@ export function directory(articles, site, hash = '') {
   const more = site.untranslated
   const elsewhere = site.default && site.locale !== site.default && more !== 0 ? '<p class="elsewhere">'+
     (more ? more+(more===1?t.moreGuide:t.moreGuides) : t.everyGuide)+
-    '<a href="/" lang="'+site.default+'" hreflang="'+site.default+'">'+strings[site.default].language+'</a>.</p>' : ''
+    '<a href="/" hreflang="'+site.default+'">'+t[site.default]+'</a>.</p>' : ''
   return switcher + names.map(name=>{
     if (current!==null && current!==name) return ''
     const items = products.get(name)

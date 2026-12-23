@@ -1,103 +1,9 @@
 import {previewReader} from './preview.js'
 import { render, articlePath, languageBase } from './format.js'
-import {strings, text} from './strings.js'
+import {strings, text, shipped} from './strings.js'
+import {copy, column} from './copy.js'
 
 const $ = id => document.getElementById(id)
-const copy = {
-  coast:['Show lighthouse illustration','Mostrar la ilustración del faro'],
-  organize:['Organize this article','Organizar este artículo'],
-  welcome:['Sign in with your invited account.','Ingresa con la cuenta que recibió la invitación.'],
-  backTeam:['Back to team','Volver al equipo'],shareTitle:['Invitation ready','Invitación lista'],
-  team:['Team','Equipo'],options:['Settings','Ajustes'],close:['Close','Cerrar'],
-  agent:['Connect an agent','Conectar un agente'],
-  agentHelp:['Paste the address into your agent’s MCP settings. Sign in with Google and approve the connection.','Pega la dirección en los ajustes MCP de tu agente. Ingresa con Google y autoriza la conexión.'],
-  agentRights:['Agents can search, read reports, save drafts with a reason and record a check of a published article. Only a reviewer can publish, in Studio.','El agente podrá buscar, ver informes, guardar borradores con un motivo y registrar la comprobación de un artículo publicado. Solo un revisor puede publicar, en el editor.'],
-  agentRightsLanguages:['Agents can search, read reports, save drafts with a reason, translations included, and record a check of a published article. Only a reviewer can publish, in Studio.','El agente podrá buscar, ver informes, guardar borradores con un motivo, también traducciones, y registrar la comprobación de un artículo publicado. Solo un revisor puede publicar, en el editor.'],
-  copyAgent:['Copy MCP address','Copiar dirección MCP'],
-  invite:['Create invitation','Crear invitación'],workEmail:['Google account email','Correo de Google'],
-  rights:['A reviewer publishes, unpublishes and changes branding. A writer saves drafts for a reviewer to publish. Both can record a check.','Un revisor publica, retira y cambia la marca. Un redactor guarda borradores para que un revisor los publique. Ambos pueden registrar una comprobación.'],
-  role:['Role','Rol'],reviewer:['Reviewer','Revisor'],writer:['Writer','Redactor'],
-  writerNote:['A reviewer publishes your saved draft.','Un revisor publica tu borrador guardado.'],
-  reviewerOnly:['A reviewer has to do this. Reload to see your current role.','Esto lo debe hacer un revisor. Recarga para ver tu rol actual.'],
-  history:['History','Historial'],reason:['Reason','Motivo'],sources:['Sources','Fuentes'],
-  saveBy:['Draft saved by','Borrador guardado por'],publishBy:['Published by','Publicado por'],
-  unpublishBy:['Unpublished by','Retirado por'],checkBy:['Checked by','Comprobado por'],through:['through','mediante'],
-  due:['Check due','Comprobación pendiente'],stillCorrect:['Still correct','Sigue correcto'],
-  checkHelp:['Record that you compared the published article with the product and it is still correct. Nothing changes for readers.','Registra que comparaste el artículo publicado con el producto y que sigue correcto. Nada cambia para los lectores.'],
-  sourceLines:['Sources, one per line (optional)','Fuentes, una por línea (opcional)'],
-  recordCheck:['Record check','Registrar comprobación'],checkSaved:['Check recorded','Comprobación registrada'],
-  keyHolder:['an access key','una clave de acceso'],
-  editorKey:['the editor key','la clave de edición'],agentKey:['the agent key','la clave del agente'],
-  invited:['Join the help center team. Use the invited Google account.','Únete al equipo del centro de ayuda. Usa la cuenta de Google invitada.'],
-  joining:['Accept the invitation as','Acepta la invitación con'],
-  join:['Accept invitation','Aceptar invitación'],switch:['Use another account','Usar otra cuenta'],
-  unavailable:['Check the invited account or ask for a new invitation.','Revisa la cuenta invitada o pide una nueva invitación.'],
-  expired:['Expired','Vencida'],expires:['Pending · expires','Pendiente · vence el'],
-  remove:['Remove access','Quitar acceso'],revoke:['Cancel invitation','Cancelar invitación'],
-  emailDraft:['Open email draft','Redactar correo'],
-  ready:['Share the link with the invited person. No email has been sent.','Comparte el enlace con la persona invitada. Aún no se envió ningún correo.'],
-  accessUpdated:['Access updated.','Acceso actualizado.'],
-  conflict:['Check existing invitations and members. Reopen Team to refresh.','Revisa las invitaciones y los miembros. Vuelve a abrir Equipo para actualizar.'],
-  google:['Continue with Google','Continuar con Google'],
-  restricted:['Use an invited Google account.','Usa una cuenta de Google invitada.'],
-  appearance:['Branding','Identidad visual'],cancel:['Cancel','Cancelar'],
-  studioTab:['Help center','Centro de ayuda'],brandName:['Company name','Nombre de la empresa'],
-  description:['Welcome message','Mensaje de bienvenida'],logo:['Logo','Logotipo'],
-  favicon:['Browser icon','Ícono de pestaña'],clearLogo:['Remove logo','Quitar logo'],clearIcon:['Remove icon','Quitar ícono'],
-  accent:['Brand color','Color de marca'],support:['Contact support URL (optional)','Enlace de soporte (opcional)'],
-  attribution:['Show “Powered by Ask the Keeper”','Mostrar “Creado con Ask the Keeper”'],
-  applyBrand:['Publish branding','Publicar cambios de marca'],brandSaved:['Branding published','Marca actualizada'],
-  badImage:['Select a PNG, JPEG or WebP up to 5 MB.','Selecciona un PNG, JPEG o WebP de hasta 5 MB.'],
-  studio:['Article studio','Editor de artículos'],site:['Help center ↗','Centro de ayuda ↗'],
-  logout:['Sign out','Salir'],key:['Editor key','Clave de edición'],
-  keyNote:['Studio does not store this key. Enter it again after you reload or close this page.','El editor no guarda esta clave. Vuelve a ingresarla después de recargar o cerrar esta página.'],
-  enter:['Sign in','Entrar'],library:['Articles','Artículos'],new:['+ New article','+ Nuevo artículo'],
-  filter:['Find an article','Buscar un artículo'],empty:['No matching articles','Sin coincidencias'],
-  draft:['Draft','Borrador'],published:['Published','Publicado'],revision:['Draft · previous version live','Borrador · versión anterior publicada'],
-  unsaved:['Unsaved edits','Cambios sin guardar'],refresh:['Reload','Recargar'],
-  question:['Question','Pregunta'],answer:['Answer','Respuesta'],product:['Product (optional)','Producto (opcional)'],category:['Topic','Tema'],
-  heading:['Heading','Título'],bold:['Bold','Negrita'],list:['List','Lista'],code:['Code','Código'],link:['Link','Enlace'],
-  address:['Enter the web address','Ingresa la dirección web'],
-  invalid:['Use an https:// or http:// address.','Usa una dirección https:// o http://.'],
-  keywords:['Search terms (optional)','Términos de búsqueda (opcional)'],
-  terms:['Search terms','Términos de búsqueda'],
-  example:['Separate with commas','Separa con comas'],save:['Save draft','Guardar borrador'],
-  preview:['Preview','Vista previa'],review:['Article preview','Vista previa'],back:['Back to editing','Volver a editar'],
-  reviewPublish:['Review & publish','Revisar y publicar'],
-  publicNote:['Anyone will be able to read this answer and its search terms.','Cualquier persona podrá ver esta respuesta y sus términos de búsqueda.'],
-  publish:['Publish','Publicar'],live:['Open public article ↗','Ver artículo público ↗'],
-  unpublish:['Unpublish','Retirar'],withdraw:['Remove the public article? Your saved draft will remain.','¿Retirar el artículo público? Conservarás el borrador guardado.'],
-  saved:['Draft saved','Borrador guardado'],removed:['Article unpublished','Artículo retirado'],
-  copy:['Copy link','Copiar enlace'],copied:['Link copied','Enlace copiado'],
-  discard:['Discard your unsaved edits?','¿Descartar los cambios sin guardar?'],
-  wait:['Working…','Procesando…'],verify:['Checking public access…','Verificando acceso público…'],
-  verified:['Public article verified','Artículo público verificado'],
-  failed:['Could not verify the public version. Reload to check again.','No pudimos verificar la versión pública. Recarga para volver a comprobar.'],
-  offline:['Could not connect. Try again.','No pudimos conectar. Intenta de nuevo.'],
-  expiredSession:['Keep your changes here. Sign in again in another tab.','Conserva tus cambios aquí. Ingresa de nuevo en otra pestaña.'],
-  denied:['Check your editor key.','Revisa tu clave de edición.'],
-  stale:['Another edit was saved. Copy your changes before reloading.','Alguien guardó otros cambios. Copia tus cambios antes de recargar.'],
-  incomplete:['Enter a question, answer and category.','Escribe una pregunta, una respuesta y una categoría.'],
-  languages:['Languages','Idiomas'],original:['Original','Original'],newTranslation:['New translation','Nueva traducción'],
-  behind:['Behind','Atrasado'],missing:['Missing','Falta'],updateWaiting:['Update waiting','Actualización pendiente'],
-  behindOriginal:['Behind the original','Atrasado respecto al original'],
-  translateHelp:['Write the translation beside the original. Saving creates its draft.','Escribe la traducción junto al original. Al guardar se crea su borrador.'],
-  behindHelp:['The original changed after this translation was published. Update the translation, tick the box above Save draft and publish it. Or choose Matches the original if the meaning did not change.','El original cambió después de publicar esta traducción. Actualiza la traducción, marca la casilla sobre Guardar borrador y publícala. O elige Coincide con el original si el significado no cambió.'],
-  writerBehind:['The original changed after this translation was published. Update the translation, tick the box above Save draft and save it for a reviewer.','El original cambió después de publicar esta traducción. Actualiza la traducción, marca la casilla sobre Guardar borrador y guárdala para un revisor.'],
-  follows:['This translation now says what the original beside it says','Esta traducción ya dice lo mismo que el original de al lado'],
-  changedIn:['Changed in the original: ','Cambió en el original: '],removedIn:['Removed: ','Se quitó: '],
-  productName:['Product','Producto'],opening:['Opening text','Texto inicial'],order:['Order of sections','Orden de las secciones'],
-  waitingHelp:['A saved draft follows the current original. It is waiting for a reviewer to publish it.','Un borrador guardado sigue al original actual. Espera a que un revisor lo publique.'],
-  originalHidden:['The original is not published, so readers cannot see this translation.','El original no está publicado, así que los lectores no ven esta traducción.'],
-  matches:['Matches the original','Coincide con el original'],
-  matchHelp:['For a change to the original that left its meaning as it was, such as a corrected typo. The translation is published again with the same text, as following the current original.','Para un cambio en el original que no alteró su significado, como una errata corregida. La traducción se publica de nuevo con el mismo texto, al día con el original actual.'],
-  confirmMatch:['Publish as matching','Publicar como coincidente'],matchSaved:['Translation published as matching','Traducción publicada como coincidente'],
-  behindNote:['After you publish, these translations are behind until someone updates them: ','Al publicar, estas traducciones quedan atrasadas hasta que alguien las actualice: '],
-  originalFirst:['Publish the original first. A translation goes public only after its original.','Publica primero el original. Una traducción solo se hace pública después de su original.'],
-  originalMoved:['The original was published again. Reload to read it before you save this translation.','El original se volvió a publicar. Recarga para leerlo antes de guardar esta traducción.'],
-  translationExists:['This guide already has that translation. Reload to open it.','Esta guía ya tiene esa traducción. Recarga para abrirla.'],
-  wrongLanguage:['This text belongs to another language of the guide. Reload before retrying.','Este texto pertenece a otro idioma de la guía. Recarga antes de reintentar.']
-}
 // The messages the Worker names by code, so a translation problem never reads as a conflicting edit.
 const coded = ['originalFirst','originalMoved','translationExists','wrongLanguage']
 let language = 0, token = '', articles = [], current = null, initial = '', busy = false
@@ -107,9 +13,17 @@ const t = key => copy[key][language]
 const fields = { title:160, body:24000, product:64, category:64, keywords:300 }
 for (const [id, limit] of Object.entries(fields)) $(id).maxLength = limit
 const narrow = matchMedia('(max-width:730px)')
+// The interface language a person chose on this device, for a site with several languages.
+let chosen
+try { chosen = localStorage.getItem('studioLanguage') } catch { /* Without storage the choice lasts until the page closes. */ }
+$('interface').replaceChildren(...shipped.map(code => new Option(strings[code].language,code)))
+const spoken = code => text(shipped[language])[code]
+// With one content language Studio speaks it. With several it speaks the person's choice, else the first
+// shipped language of their browser, else the site's default. It never follows the language being edited.
 function localize(site) {
-  language = site.locale?.startsWith('es') ? 1 : 0
-  document.documentElement.lang = language ? 'es' : 'en'
+  const own = langs.length > 1 || site.languages?.length > 1 ? [chosen,...navigator.languages] : []
+  language = column([...own,site.locale].map(code => String(code).slice(0,2).toLowerCase()).find(code => shipped.includes(code)))
+  document.documentElement.lang = $('interface').value = shipped[language]
   document.title = t('studio')
   applyIdentity(site)
   document.querySelectorAll('[data-t]').forEach(el => el.textContent = t(el.dataset.t))
@@ -178,7 +92,7 @@ const speaks = () => current?.lang ?? pending?.lang ?? langs[0]
 const named = () => langs.includes(speaks()) ? {lang:speaks()} : {}
 // The original whose summary lists this article, or the article itself.
 const guideOf = a => a && (articles.find(o => o.languages && Object.values(o.languages).some(entry => entry.id === a.id)) ?? a)
-const standing = entry => t(entry.updateWaiting ? 'updateWaiting' : entry.status)
+const standing = entry => t(entry.updateWaiting ? 'updateWaiting' : entry.status === 'published' && entry.draftWaiting ? 'revision' : entry.status)
 function changed() {
   $('unsaved').hidden = !dirty()
   $('save').disabled = !!current && !dirty()
@@ -213,6 +127,7 @@ function list() {
         const chip = element('span',code.toUpperCase()+' · '+standing(a.languages[code]))
         chip.className = 'chip'
         chip.dataset.status = a.languages[code].status
+        chip.setAttribute('aria-label',spoken(code)+' · '+standing(a.languages[code]))
         return chip
       }))
       b.append(chips)
@@ -263,6 +178,15 @@ function tabs(guide) {
     }
     return tab
   }))
+  // On the original, each translation that is behind is one step away.
+  const late = guide?.languages && guide === current ? langs.slice(1).filter(code => guide.languages[code].status === 'behind') : []
+  $('behindTabs').hidden = !late.length
+  $('behindTabs').replaceChildren(t('behindTabs'),...late.flatMap((code,i) => {
+    const link = element('a',spoken(code))
+    link.href = '#tabs'
+    link.onclick = event => { event.preventDefault(); $('tabs').children[langs.indexOf(code)].click() }
+    return i ? [', ',link] : [link]
+  }))
 }
 // A translation is edited beside the live text of its original.
 async function showOriginal(guide) {
@@ -307,7 +231,8 @@ function openArticle(article, start = null) {
   pending = article ? null : start
   $('follows').checked = false
   if (narrow.matches) $('library').open = false
-  for (const k of Object.keys(fields)) $(k).value = article?.[k] ?? (k === 'category' ? text(speaks() ?? brand.locale).general : '')
+  // A new guide starts under the general topic of its language. A translation's topic is translated like its text.
+  for (const k of Object.keys(fields)) $(k).value = article?.[k] ?? (k === 'category' && !pending ? text(speaks() ?? brand.locale).general : '')
   // Suggestions come from the guides in the language being written.
   const peers = several() ? articles.filter(a => (a.lang ?? langs[0]) === speaks()) : articles
   const products = new Set(peers.map(a=>a.product || ''))
@@ -340,9 +265,10 @@ function openArticle(article, start = null) {
 async function load() {
   const data = await request('/api/manage')
   brand = data.site
+  langs = data.languages ?? []
   localize(data.site)
   articles = data.articles
-  langs = data.languages ?? []
+  $('language').hidden = !several()
   $('tabs').setAttribute('aria-label',t('languages'))
   $('agentRights').textContent = t(several() ? 'agentRightsLanguages' : 'agentRights')
   if ($('key')) $('key').value = ''
@@ -389,7 +315,7 @@ async function start() {
   if (!state.google) {
     $('welcome').hidden = true
     const label = element('label',t('key'))
-    label.htmlFor = 'key'
+    label.dataset.t = label.htmlFor = 'key'
     const key = document.createElement('input')
     Object.assign(key,{id:'key',type:'password',required:true,autocomplete:'current-password'})
     const enter = element('button',t('enter'))
@@ -423,7 +349,14 @@ function menu(open) {
   $('options').setAttribute('aria-expanded',String(open))
 }
 $('options').onclick = ()=>menu($('settings').hidden)
-document.addEventListener('click',e=>{ if (e.target!==$('options')) menu(false) })
+document.addEventListener('click',e=>{ if (e.target!==$('options') && !$('language').contains(e.target)) menu(false) })
+$('interface').onchange = () => {
+  if (!canLeave()) { $('interface').value = shipped[language]; return }
+  chosen = $('interface').value
+  try { localStorage.setItem('studioLanguage',chosen) } catch { /* The choice still holds for this visit. */ }
+  menu(false)
+  run(load)
+}
 document.addEventListener('keydown',e=>{
   if (e.key==='Escape' && !$('settings').hidden) { menu(false); $('options').focus() }
 })
@@ -635,8 +568,9 @@ $('preview').onclick = () => {
   render($('reviewBody'),$('body').value)
   for (const a of $('reviewBody').querySelectorAll('a')) a.target = '_blank'
   const left = !writer() && current?.languages ? langs.slice(1).filter(code => ['published','behind'].includes(current.languages[code].status)) : []
+  const staysBehind = !$('publish').hidden && !$('followsLabel').hidden && !$('follows').checked
   $('publicNote').textContent = t(writer() ? 'writerNote' : 'publicNote')+
-    (left.length ? ' '+t('behindNote')+left.map(code => strings[code].language).join(', ')+'.' : '')
+    (left.length ? ' '+t('behindNote')+left.map(spoken).join(', ')+'.' : '')+(staysBehind ? ' '+t('staysBehind') : '')
   $('publicNote').hidden = !writer() && $('publish').hidden
   $('review').showModal()
   $('review').scrollTop = 0
@@ -732,6 +666,18 @@ $('appearance').onclick = () => {
   for (const key of ['description','support','accent']) $(key).value = brand[key]
   $('coast').checked = brand.coast ?? !brand.logo
   $('attribution').checked = brand.attribution
+  // One name and welcome message for each other language of the site. An empty one uses the shared text.
+  const hint = element('p',t('sharedHint'))
+  hint.className = 'hint'
+  $('brandLanguages').hidden = !several()
+  $('brandLanguages').replaceChildren(...!several() ? [] : [...langs.slice(1).flatMap(code =>
+    [['brandName','input',80,'name'],['description','textarea',320,'description']].flatMap(([key,tag,maxLength,name]) => {
+      const field = Object.assign(element(tag,''),{id:key+'-'+code,lang:code,maxLength,value:brand.i18n?.[code]?.[name] ?? ''})
+      if (tag === 'textarea') field.rows = 2
+      const label = element('label',t(key)+' · '+strings[code].language)
+      label.htmlFor = field.id
+      return [label,field]
+    })),hint])
   $('brandError').textContent = ''
   previewBrand()
   brandDialog.showModal()
@@ -811,6 +757,8 @@ $('brandForm').onsubmit = async event => {
   const {i18n,...shared} = brand
   const site = {...shared,...images,coast:$('coast').checked,name:$('brandName').value.trim(),attribution:$('attribution').checked}
   for (const key of ['description','support','accent']) site[key] = $(key).value.trim()
+  if (several()) site.i18n = Object.fromEntries(langs.slice(1).map(code =>
+    [code,{name:$('brandName-'+code).value,description:$('description-'+code).value}]))
   lockBrand(true)
   $('brandError').textContent = t('wait')
   try {

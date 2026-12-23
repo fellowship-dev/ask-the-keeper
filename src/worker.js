@@ -4,6 +4,7 @@ import {membership,owner,team,pendingInvite} from './team.js'
 import {betterAuth} from 'better-auth/minimal'
 import {OAuthProvider} from '@cloudflare/workers-oauth-provider'
 import {escape} from '../public/format.js'
+import {consent as asking,column} from '../public/copy.js'
 import app from './app.js'
 
 function google(env) {
@@ -61,29 +62,24 @@ async function consent(req,env,email) {
     const {headers,handle} = await oauth.beginConsent(request)
     headers.set('Content-Type','text/html; charset=utf-8')
     headers.set('Referrer-Policy','same-origin')
-    const es = (env.LANGUAGES ? languages(env)[0] : env.LOCALE)?.startsWith('es')
-    const translating = languages(env).length>1 ? es ? ' Un borrador puede ser una traducción a otro idioma del sitio.' :
-      ' A draft can be a translation into another language of the site.' : ''
-    const name = '<bdi>'+escape(d.clientName)+'</bdi>'
-    const warning = es ? 'Cualquier aplicación local podría estar escuchando en este puerto.' :
-      'Any local app could be listening on this port.'
-    return new Response(`<!doctype html><html lang="${es?'es':'en'}"><meta charset="utf-8">
+    // The page follows the site's default language. German comes only from LANGUAGES, as LOCALE knows English and Spanish.
+    const [first] = languages(env)
+    const lang = first==='de' ? first : (env.LANGUAGES ? first : env.LOCALE)?.startsWith('es') ? 'es' : 'en'
+    const t = key=>asking[key][column(lang)]
+    return new Response(`<!doctype html><html lang="${lang}"><meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
-      <title>${es?'Conectar':'Connect'} MCP</title>
+      <title>${t('title')}</title>
       <link rel="stylesheet" href="/system.css"><link rel="stylesheet" href="/studio.css">
       <main><form id="login" class="consent" method="post" action="/authorize">
-      <h1>${es?'¿Conectar con':'Connect'} ${name}?</h1>
+      <h1>${t('heading').replace('{app}',()=>'<bdi>'+escape(d.clientName)+'</bdi>')}</h1>
       <p class="identity">${escape(email)}</p>
-      <p>${es?'Durante 30 días esta aplicación podrá buscar artículos, ver estadísticas, leer y guardar borradores y registrar comprobaciones de artículos publicados. No podrá publicar. Cada borrador que guarde y cada comprobación que registre quedarán registrados con tu correo, el nombre de la aplicación y su motivo.'+translating:
-        'This app can search, read analytics, read and save drafts and record checks of published articles for up to 30 days. It cannot publish. Each draft it saves and each check it records is stored with your address, the app name and its reason.'+translating}</p>
-      <p>${es?'Permiso':'Scope'} <strong>mcp</strong>. ${es?
-        'El nombre de la aplicación no está verificado. Continúa solo si iniciaste esta conexión.':
-        'The app name is unverified. Only continue if you started this connection.'}</p>
-      <p>${es?'Volver a':'Return to'} <strong>${escape(d.redirectHost)}</strong><br><small>${escape(d.redirectUri)}</small></p>
-      ${d.redirectIsLoopback?'<p>'+warning+'</p>':''}
+      <p>${t('rights')+(languages(env).length>1 ? t('translating') : '')}</p>
+      <p>${t('scope')} <strong>mcp</strong>. ${t('unverified')}</p>
+      <p>${t('returnTo')} <strong>${escape(d.redirectHost)}</strong><br><small>${escape(d.redirectUri)}</small></p>
+      ${d.redirectIsLoopback?'<p>'+t('loopback')+'</p>':''}
       <input type="hidden" name="handle" value="${escape(handle)}">
-      <div class="row"><button name="decision" value="deny">${es?'Cancelar':'Cancel'}</button>
-      <button class="primary" name="decision" value="approve">${es?'Permitir acceso':'Allow access'}</button></div></form></main></html>`,{headers})
+      <div class="row"><button name="decision" value="deny">${t('cancel')}</button>
+      <button class="primary" name="decision" value="approve">${t('allow')}</button></div></form></main></html>`,{headers})
   }
   if (req.method!=='POST' || !member || req.headers.get('origin')!==env.PUBLIC_ORIGIN) return error(403)
   const form = await req.clone().formData()

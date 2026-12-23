@@ -8,7 +8,9 @@ await mkdir('test-results',{recursive:true})
 try {
   for (const [device,width,height] of [['mobile',390,844],['desktop',1280,800]]) {
     const ctx = await browser.newContext({baseURL,ignoreHTTPSErrors:true,viewport:{width,height},
-      permissions:['clipboard-read','clipboard-write']})
+      permissions:['clipboard-read','clipboard-write'],locale:'de-DE'})
+    // A site with one language speaks it, whatever the browser asks for and whatever was chosen on a site with several.
+    await ctx.addInitScript(()=>{ try { localStorage.setItem('studioLanguage','de') } catch {} })
     assert.deepEqual((await (await ctx.request.get('/api/public')).json()).articles,[],
       'Published articles found. Stop the server, delete .wrangler/state and start again on a clean local database.')
     const p = await ctx.newPage()
@@ -32,6 +34,9 @@ try {
     await p.setExtraHTTPHeaders(owner)
     await p.reload()
     await p.locator('#workspace').waitFor()
+    assert.equal(await p.locator('html').getAttribute('lang'),language['x-test-language'])
+    assert(await p.locator('#language').isHidden())
+    assert.equal(await p.locator('#options').innerText(),device==='mobile'?'Ajustes':'Settings')
     assert(!(await p.locator('body').innerText()).includes('/mcp'))
     await p.click('#options')
     await shot('settings')

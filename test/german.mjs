@@ -1,15 +1,16 @@
-import {originals, translated, german, ferry, capture, ready, other, readers} from './ferry.mjs'
+import {originals, translated, german, ferry, devices, capture, ready, other, readers} from './ferry.mjs'
 import {guides} from '../scripts/demo.mjs'
-import {strings} from '../public/strings.js'
+import {strings, shipped} from '../public/strings.js'
+import {copy} from '../public/copy.js'
 // Cove Ferry in Spanish, with two guides also in English and in German, and a description of its own in each.
 // Run against its own isolated Wrangler local database started with LANGUAGES "es,en,de".
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 
-const {base, manage, save, publish, catalog} = await ferry(8789)
+const {base, token, manage, save, publish, catalog} = await ferry(8789)
 
 const descriptions = {es:'Pasajes, embarque y viajes entre las islas.', en:'Tickets, boarding and travel around the islands.',
-  de:'Fahrkarten, Einstieg und Reisen zwischen den Inseln.'}
+  de:'Fahrkarten, Boarding und Reisen zwischen den Inseln.'}
 const [salida] = originals
 const abfahrt = german[salida.slug]
 const sailing = guides.find(guide => guide.slug === translated[salida.slug])
@@ -31,7 +32,7 @@ const counted = (page,event) => page.waitForRequest(request => request.url().end
 
 // Nothing on a German page is left in another language, and no value is missing.
 const foreign = ['en','es'].flatMap(lang => Object.entries(strings[lang]))
-  .filter(([key,value]) => key !== 'language' && value.trim().length > 3).map(([,value]) => value.trim())
+  .filter(([key,value]) => !['language',...shipped].includes(key) && value.trim().length > 3).map(([,value]) => value.trim())
 async function allGerman(page) {
   const text = await page.locator('body').innerText()
   assert.doesNotMatch(text, /undefined|\bnull\b|NaN/)
@@ -57,7 +58,7 @@ async function walk(page, plain, device) {
   assert.equal(await page.locator('#description').innerText(), descriptions.de)
   assert.deepEqual(await page.locator('.languages > *').allInnerTexts(), ['Español','English','Deutsch'])
   assert.equal(await page.locator('.languages [aria-current]').innerText(), 'Deutsch')
-  assert.equal(await page.locator('.elsewhere').innerText(), '2 weitere Anleitungen auf Español.')
+  assert.equal(await page.locator('.elsewhere').innerText(), '2 weitere Anleitungen auf Spanisch.')
   assert.equal(await page.locator('.elsewhere a').getAttribute('href'), '/')
   assert.equal(await page.locator('.contact').innerText(), 'Support kontaktieren ↗')
   assert.equal(await page.locator('footer').innerText(), 'Erstellt mit Ask the Keeper')
@@ -138,7 +139,7 @@ async function walk(page, plain, device) {
   await page.waitForURL(base.origin+'/en/')
   await ready(page)
   assert.equal(await page.locator('#description').innerText(), descriptions.en)
-  assert.equal(await page.locator('.elsewhere').innerText(), '2 more guides in Español.')
+  assert.equal(await page.locator('.elsewhere').innerText(), '2 more guides in Spanish.')
   await other(page,'es').click()
   await page.waitForURL(base.origin+'/')
   await ready(page)
@@ -167,9 +168,154 @@ async function walk(page, plain, device) {
   assert.equal(await plain.locator('.group .entry').count(), originals.length)
 }
 
+// Studio in German for a person whose browser asks for German, on a site whose default is Spanish: the library and a guide,
+// a translation that fell behind, the interface language chosen in Settings and a name for each language.
+async function studio(page, device) {
+  const t = key => copy[key][2]
+  const message = key => page.locator('#message',{hasText:t(key)}).waitFor()
+  const library = async () => { if (!await page.locator('#new').isVisible()) await page.locator('#library summary').click() }
+  const chips = () => page.locator('#articles button').filter({hasText:salida.title}).locator('.chip')
+  const signIn = async () => {
+    await page.goto('/studio')
+    await page.locator('#key').fill(token)
+    await page.locator('#login button[data-t=enter]').click()
+    await page.locator('#workspace').waitFor()
+    await page.locator('main:not([inert])').waitFor()
+  }
+  // Every fixed label is the German one, no value is missing and nothing leaves the screen.
+  const allGerman = async () => {
+    assert.equal(await page.locator('html').getAttribute('lang'), 'de')
+    const labels = await page.locator('[data-t]:visible:not(#preview)').evaluateAll(nodes => nodes.map(node => [node.dataset.t,node.textContent]))
+    assert(labels.length > 10)
+    for (const [key,text] of labels) assert.equal(text, t(key), key)
+    assert.doesNotMatch(await page.locator('body').innerText(), /undefined|\bnull\b|NaN/)
+    assert(await fits(page,'header > *, #settings, #settings > *, #tabs button, .chip, #state, #due, #behind, #original, .tools button, .actions button, #sharing .row > *, dialog[open] button, dialog[open] label'), 'German Studio stays inside the screen')
+  }
+  await signIn()
+  await library()
+  await page.locator('#articles button').filter({hasText:salida.title}).click()
+  await page.locator('#title:focus').waitFor()
+  assert.equal(await page.locator('#state').innerText(), t('published'))
+  assert.equal(await page.locator('#preview').innerText(), t('preview'))
+  assert.deepEqual(await page.locator('#tabs button').evaluateAll(tabs => tabs.map(tab => tab.firstChild.textContent)), ['Español','English','Deutsch'])
+  await library()
+  assert.equal(await page.locator('#filter').getAttribute('placeholder'), t('filter'))
+  await allGerman()
+  await capture(page, device+'-studio-de', true)
+
+  // A saved draft of a published original shows on its chip. Publishing it leaves both translations behind, and the review says so.
+  await page.locator('#body').fill(await page.locator('#body').inputValue()+'\n\nRevisado en '+device+'.')
+  assert.equal(await page.locator('#preview').innerText(), t('reviewPublish'))
+  await page.locator('#save').click()
+  await message('saved')
+  await library()
+  assert.equal(await chips().first().innerText(), 'ES · '+t('revision'))
+  assert.equal(await chips().first().getAttribute('aria-label'), 'Spanisch · '+t('revision'))
+  await page.locator('#preview').click()
+  await page.locator('#publicNote',{hasText:t('behindNote')+'Englisch, Deutsch.'}).waitFor()
+  assert.equal(await page.locator('#review .primary:visible').count(), 1)
+  await allGerman()
+  await page.locator('#publish').click()
+  await message('published')
+  await library()
+  assert.deepEqual(await chips().allInnerTexts(), ['ES · '+t('published'),'EN · '+t('behind'),'DE · '+t('behind')])
+  // On the original, one line names the translations that are behind and opens each.
+  assert.equal(await page.locator('#behindTabs').innerText(), t('behindTabs')+'Englisch, Deutsch')
+  await page.locator('#behindTabs a',{hasText:'Deutsch'}).click()
+  await page.locator('#match').waitFor()
+  assert.equal(await page.locator('#tabs button[aria-current]').evaluate(tab => tab.firstChild.textContent), 'Deutsch')
+  assert.equal(await page.locator('#title').inputValue(), abfahrt.title)
+  assert.equal(await page.locator('#behind').innerText(), t('behindOriginal'))
+  assert.equal(await page.locator('#originalLabel').innerText(), t('original')+' · Español')
+  assert.equal(await page.locator('#originalNote').innerText(), t('behindHelp'))
+  await page.locator('#originalChanges',{hasText:t('changedIn')}).waitFor()
+  assert.equal(await page.locator('#originalChanges').innerText(), t('changedIn')+'Elige un nuevo horario')
+  assert.equal((await page.locator('#followsLabel').innerText()).trim(), t('follows'))
+  assert.equal(await page.locator('#behindTabs:visible').count(), 0)
+  await library()
+  await allGerman()
+  await capture(page, device+'-studio-de-translation', true)
+  // Published without the confirmation it stays behind, and the review says so before anyone publishes.
+  const terms = await page.locator('#keywords').inputValue()
+  await page.locator('#keywords').fill(terms+', Fähre')
+  await page.locator('#preview').click()
+  await page.locator('#publicNote',{hasText:t('staysBehind')}).waitFor()
+  await capture(page, device+'-studio-de-stays-behind')
+  await page.locator('#back').click()
+  await page.locator('#follows').check()
+  await page.locator('#preview').click()
+  assert.equal(await page.locator('#publicNote').innerText(), t('publicNote'))
+  await page.locator('#back').click()
+  await page.locator('#follows').uncheck()
+  await page.locator('#keywords').fill(terms)
+  await page.locator('#match').click()
+  assert.equal(await page.locator('#correctTitle').innerText(), t('matches'))
+  assert.equal(await page.locator('#correctSubmit').innerText(), t('confirmMatch'))
+  await page.locator('#correctReason').fill('Nur ein Hinweis kam im Original dazu')
+  await allGerman()
+  await page.locator('#correctSubmit').click()
+  await message('matchSaved')
+  await library()
+  assert.equal(await chips().last().innerText(), 'DE · '+t('published'))
+
+  // Settings offers the interface language. It is kept on this device and does not follow the language being edited.
+  await page.locator('#options').click()
+  assert.equal(await page.locator('#language label').innerText(), t('interface'))
+  assert.deepEqual(await page.locator('#interface option').allInnerTexts(), shipped.map(code => strings[code].language))
+  assert.equal(await page.locator('#interface').inputValue(), 'de')
+  await allGerman()
+  await capture(page, device+'-studio-settings-languages')
+  await page.locator('#interface').selectOption('es')
+  await page.locator('html[lang=es]').waitFor()
+  await page.locator('main:not([inert])').waitFor()
+  assert.equal(await page.locator('#options').innerText(), copy.options[1])
+  assert.equal(await page.locator('#tabs button[aria-current]').evaluate(tab => tab.firstChild.textContent), 'Deutsch')
+  assert.equal(await page.evaluate(() => localStorage.getItem('studioLanguage')), 'es')
+  await signIn()
+  assert.equal(await page.locator('html').getAttribute('lang'), 'es')
+  await page.locator('#options').click()
+  await page.locator('#interface').selectOption('de')
+  await page.locator('html[lang=de]').waitFor()
+  await page.locator('main:not([inert])').waitFor()
+
+  // A reviewer gives each other language its own name and welcome message. An emptied one goes back to the shared text.
+  const brand = async fill => {
+    await page.locator('#options').click()
+    await page.locator('#appearance').click()
+    await page.locator('#brandName-de').scrollIntoViewIfNeeded()
+    await fill()
+    await page.locator('#applyBrand').click()
+    await message('brandSaved')
+    return Promise.all(['es','en','de'].map(async lang => { const {name,description} = (await catalog(lang)).site; return [name,description] }))
+  }
+  assert.deepEqual(await brand(async () => {
+    assert.deepEqual(await page.locator('#brandLanguages label').allInnerTexts(),
+      [t('brandName')+' · English',t('description')+' · English',t('brandName')+' · Deutsch',t('description')+' · Deutsch'])
+    assert.deepEqual(await Promise.all(['brandName-en','description-en','brandName-de','description-de'].map(id => page.locator('#'+id).inputValue())),
+      ['',descriptions.en,'',descriptions.de])
+    assert.equal(await page.locator('#brandLanguages .hint').innerText(), t('sharedHint'))
+    await page.locator('#brandName-de').fill('Cove-Fähre')
+    assert.equal(await page.locator('#branding .primary:visible').count(), 1)
+    await allGerman()
+    await capture(page, device+'-studio-settings-languages-form')
+  }), [['Cove Ferry',descriptions.es],['Cove Ferry',descriptions.en],['Cove-Fähre',descriptions.de]])
+  assert.deepEqual(await brand(() => page.locator('#brandName-de').fill('')),
+    [['Cove Ferry',descriptions.es],['Cove Ferry',descriptions.en],['Cove Ferry',descriptions.de]])
+}
+
 const browser = await chromium.launch()
 try {
   await readers(browser,base,walk,'three-language')
+  for (const [device,width,height] of devices) {
+    const errors = []
+    const page = await browser.newPage({baseURL:base.origin,viewport:{width,height},isMobile:device==='mobile',hasTouch:device==='mobile',locale:'de-DE'})
+    page.setDefaultTimeout(12000)
+    page.on('pageerror',error => errors.push(error.message))
+    await studio(page,device)
+    assert.deepEqual(errors,[])
+    await page.close()
+    console.log(device+' German Studio walkthrough passed')
+  }
 } finally {
   await browser.close()
 }

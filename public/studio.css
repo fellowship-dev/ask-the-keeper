@@ -19,7 +19,9 @@ textarea{display:block;resize:vertical}
 #settings{position:absolute;right:0;top:calc(100% + var(--sm));z-index:5;width:min(280px,88vw);
   padding:var(--sm);background:var(--surface);border:1px solid var(--edge);border-radius:var(--radius);box-shadow:var(--shadow)}
 #settings button{border:none;width:100%;text-align:left}
-#settings small:not(:empty){display:block;padding:var(--sm) var(--md);border-bottom:1px solid var(--edge)}
+#settings small:not(:empty),#language{display:block;padding:var(--sm) var(--md);border-bottom:1px solid var(--edge)}
+#language label{margin-top:0}
+#language select{width:100%}
 
 body:has(#login:not([hidden])){min-height:100dvh;background:linear-gradient(var(--mist),var(--paper) 75%);display:flow-root}
 #login{margin:clamp(var(--xl),11vh,120px) auto;padding:var(--xxl);width:min(92%,480px);
@@ -120,7 +122,9 @@ article pre{white-space:pre-wrap}
   .taxonomy div:last-child{grid-column:1/-1}
 }
 @media(max-width:730px){
-  header{padding-block:var(--sm)}
+  header{padding-block:var(--sm);position:relative}
+  .account{position:static}
+  #settings{top:100%;right:4vw}
   header:has(#team:not([hidden])) .brand{width:100%}
   header a{margin-right:auto}
   header :is(button,a){font-size:.85rem;padding-inline:var(--sm)}
