@@ -69,9 +69,10 @@ export async function seedAgentDraft(base, key) {
     return JSON.parse(result.content[0].text)
   }
   const {from,to,reason,sources} = agentDraft
-  const {id,version,title,body,category,keywords} = (await tool('list_drafts')).find(item => item.slug === agentDraft.slug)
+  const {id,version,title,body,category,keywords,lang} = (await tool('list_drafts')).find(item => item.slug === agentDraft.slug)
   assert(body.includes(from))
-  await tool('save_draft', {id,version,title,category,keywords,body:body.replace(from,to),reason,sources})
+  // A site with several languages wants the language of the text with its id.
+  await tool('save_draft', {id,version,title,category,keywords,...(lang && {lang}),body:body.replace(from,to),reason,sources})
 }
 
 function editor(base, token) {
