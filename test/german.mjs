@@ -1,18 +1,12 @@
-import {originals, translated, german} from './ferry.mjs'
+import {originals, translated, german, ferry, capture, ready, other, readers} from './ferry.mjs'
 import {guides} from '../scripts/demo.mjs'
-import {capture as screenshot} from '../scripts/capture.mjs'
 import {strings} from '../public/strings.js'
 // Cove Ferry in Spanish, with two guides also in English and in German, and a description of its own in each.
 // Run against its own isolated Wrangler local database started with LANGUAGES "es,en,de".
 import assert from 'node:assert/strict'
-import {mkdir} from 'node:fs/promises'
 import {chromium} from 'playwright'
 
-const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:8789')
-assert(['localhost','127.0.0.1','[::1]'].includes(base.hostname) && base.protocol === 'http:', 'Use Wrangler local')
-const token = process.env.EDITOR_TOKEN
-assert(token, 'EDITOR_TOKEN is required')
-await mkdir('test-results', {recursive:true})
+const {base, manage, save, publish, catalog} = await ferry(8789)
 
 const descriptions = {es:'Pasajes, embarque y viajes entre las islas.', en:'Tickets, boarding and travel around the islands.',
   de:'Fahrkarten, Einstieg und Reisen zwischen den Inseln.'}
@@ -20,25 +14,12 @@ const [salida] = originals
 const abfahrt = german[salida.slug]
 const sailing = guides.find(guide => guide.slug === translated[salida.slug])
 
-async function manage(data) {
-  const response = await fetch(new URL('/api/manage',base), {
-    headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Origin:base.origin},
-    method:data ? 'POST' : 'GET', body:JSON.stringify(data), redirect:'error'
-  })
-  assert(response.ok, 'Fixture request failed ('+response.status+')')
-  return response.json()
-}
-const publish = async data => {
-  const {id,version} = (await manage({action:'save',article:data})).article
-  return (await manage({action:'publish',id,version})).article
-}
-const catalog = async lang => (await fetch(new URL('/api/public?lang='+lang,base))).json()
 if (!(await catalog('es')).articles.length) {
   for (const guide of originals.toReversed()) {
-    const {id:translates,publishedVersion:basis} = await publish(guide)
+    const {id:translates,publishedVersion:basis} = await publish(await save(guide))
     const english = guides.find(item => item.slug === translated[guide.slug])
-    if (english) await publish({...english,translates,lang:'en',basis})
-    if (german[guide.slug]) await publish({...german[guide.slug],translates,lang:'de',basis})
+    if (english) await publish(await save({...english,translates,lang:'en',basis}))
+    if (german[guide.slug]) await publish(await save({...german[guide.slug],translates,lang:'de',basis}))
   }
   const {site} = await manage()
   await manage({action:'branding',site:{...site,support:'https://example.org/contact',
@@ -46,15 +27,6 @@ if (!(await catalog('es')).articles.length) {
 }
 for (const lang of ['en','de']) assert.equal((await catalog(lang)).site.untranslated, originals.length-2)
 
-const capture = (page,name) => screenshot(page,'test-results/'+name+'.jpg')
-// Count replacements of the reader's content after the Worker's HTML arrived.
-const watch = page => page.addInitScript(() => {
-  window.rerenders = 0
-  document.addEventListener('DOMContentLoaded', () => new MutationObserver(changes => { window.rerenders += changes.length })
-    .observe(document.getElementById('content'), {childList:true}))
-})
-const ready = page => page.locator('search:not([hidden])').waitFor()
-const other = (page,lang) => page.locator('.languages a[lang='+lang+']')
 const counted = (page,event) => page.waitForRequest(request => request.url().endsWith('/api/events') && request.postDataJSON().event === event)
 
 // Nothing on a German page is left in another language, and no value is missing.
@@ -197,21 +169,7 @@ async function walk(page, plain, device) {
 
 const browser = await chromium.launch()
 try {
-  for (const [device,width,height] of [['desktop',1280,800],['mobile',390,844]]) {
-    const options = {baseURL:base.origin,viewport:{width,height},isMobile:device==='mobile',hasTouch:device==='mobile'}
-    const errors = []
-    const page = await browser.newPage(options)
-    page.setDefaultTimeout(12000)
-    page.on('pageerror',error => errors.push(error.message))
-    await watch(page)
-    const plain = await browser.newPage({...options,javaScriptEnabled:false})
-    plain.setDefaultTimeout(12000)
-    await walk(page,plain,device)
-    assert.deepEqual(errors,[])
-    await plain.close()
-    await page.close()
-    console.log(device+' three-language walkthrough passed')
-  }
+  await readers(browser,base,walk,'three-language')
 } finally {
   await browser.close()
 }

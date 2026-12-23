@@ -1,49 +1,24 @@
-import {originals, translated} from './ferry.mjs'
+import {originals, translated, ferry, devices, capture, ready, other, readers} from './ferry.mjs'
 import {guides} from '../scripts/demo.mjs'
-import {capture as screenshot} from '../scripts/capture.mjs'
 // Cove Ferry in Spanish, with two guides also in English. Run against its own isolated Wrangler
 // local database started with LANGUAGES "es,en". The reader comes first. Studio then changes a guide.
 import assert from 'node:assert/strict'
-import {mkdir} from 'node:fs/promises'
 import {chromium} from 'playwright'
 
-const base = new URL(process.env.BASE_URL || 'http://127.0.0.1:8788')
-assert(['localhost','127.0.0.1','[::1]'].includes(base.hostname) && base.protocol === 'http:', 'Use Wrangler local')
-const token = process.env.EDITOR_TOKEN
-assert(token, 'EDITOR_TOKEN is required')
-await mkdir('test-results', {recursive:true})
+const {base, token, manage, save, publish, catalog} = await ferry(8788)
 
 const sailing = guides.find(guide => guide.slug === 'change-sailing')
 
-async function api(data) {
-  const response = await fetch(new URL('/api/manage',base), {
-    headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Origin:base.origin},
-    method:'POST', body:JSON.stringify(data), redirect:'error'
-  })
-  assert(response.ok, 'Fixture request failed ('+response.status+')')
-  return (await response.json()).article
-}
-const publish = ({id,version}) => api({action:'publish',id,version})
-const catalog = async lang => (await fetch(new URL('/api/public?lang='+lang,base))).json()
 if (!(await catalog('es')).articles.length) {
   for (const guide of originals.toReversed()) {
-    const original = await publish(await api({action:'save',article:guide}))
+    const original = await publish(await save(guide))
     const english = guides.find(item => item.slug === translated[guide.slug])
-    if (english) await publish(await api({action:'save',article:{...english,translates:original.id,lang:'en',basis:original.publishedVersion}}))
+    if (english) await publish(await save({...english,translates:original.id,lang:'en',basis:original.publishedVersion}))
   }
 }
 assert.deepEqual((await catalog('es')).articles.map(a => a.slug).sort(), originals.map(a => a.slug).sort())
 assert.deepEqual((await catalog('en')).articles.map(a => a.slug).sort(), Object.values(translated).sort())
 
-const capture = (page,name,fullPage) => screenshot(page,'test-results/'+name+'.jpg',fullPage)
-// Count replacements of the reader's content after the Worker's HTML arrived.
-const watch = page => page.addInitScript(() => {
-  window.rerenders = 0
-  document.addEventListener('DOMContentLoaded', () => new MutationObserver(changes => { window.rerenders += changes.length })
-    .observe(document.getElementById('content'), {childList:true}))
-})
-const ready = page => page.locator('search:not([hidden])').waitFor()
-const other = (page,lang) => page.locator('.languages a[lang='+lang+']')
 
 async function walk(page, plain, device) {
   for (const [path,to] of [['/en','/en/'],['/es/a/cambiar-salida','/a/cambiar-salida'],['/a/change-sailing','/en/a/change-sailing']]) {
@@ -148,7 +123,7 @@ const words = {
   hidden:['The original is not published, so readers cannot see this translation.','El original no está publicado, así que los lectores no ven esta traducción.'],
   first:['Publish the original first. A translation goes public only after its original.','Publica primero el original. Una traducción solo se hace pública después de su original.']
 }
-const listed = async () => (await (await fetch(new URL('/api/manage',base), {headers:{Authorization:'Bearer '+token}})).json()).articles
+const listed = async () => (await manage()).articles
 const pets = guides.find(guide => guide.slug === 'pets')
 let passes = 0
 
@@ -275,8 +250,8 @@ async function studio(page, device, ui) {
   assert.equal(original.body, body)
 
   // The original is published once more. This time the editor confirms the translation follows it.
-  await publish(await api({action:'save',article:{id:original.id,version:original.version,lang:'es',
-    title:original.title,body,category:original.category,keywords:original.keywords}}))
+  await publish(await save({id:original.id,version:original.version,lang:'es',
+    title:original.title,body,category:original.category,keywords:original.keywords}))
   await page.locator('#reload').click()
   await page.locator('main:not([inert])').waitFor()
   await open(sailingGuide,'en')
@@ -310,7 +285,7 @@ async function studio(page, device, ui) {
   }
   // While its original is unpublished it cannot go public, and Studio says so in the interface language.
   const spanish = (await listed()).find(a => a.slug === dogs.slug)
-  const withdrawn = await api({action:'unpublish',id:spanish.id,version:spanish.version})
+  const {article:withdrawn} = await manage({action:'unpublish',id:spanish.id,version:spanish.version})
   await page.locator('#reload').click()
   await page.locator('main:not([inert])').waitFor()
   await open(dogs,'en')
@@ -325,22 +300,8 @@ async function studio(page, device, ui) {
 
 const browser = await chromium.launch()
 try {
-  for (const [device,width,height] of [['desktop',1280,800],['mobile',390,844]]) {
-    const options = {baseURL:base.origin,viewport:{width,height},isMobile:device==='mobile',hasTouch:device==='mobile'}
-    const errors = []
-    const page = await browser.newPage(options)
-    page.setDefaultTimeout(12000)
-    page.on('pageerror',error => errors.push(error.message))
-    await watch(page)
-    const plain = await browser.newPage({...options,javaScriptEnabled:false})
-    plain.setDefaultTimeout(12000)
-    await walk(page,plain,device)
-    assert.deepEqual(errors,[])
-    await plain.close()
-    await page.close()
-    console.log(device+' two-language walkthrough passed')
-  }
-  for (const [device,width,height] of [['desktop',1280,800],['mobile',390,844]]) {
+  await readers(browser,base,walk,'two-language')
+  for (const [device,width,height] of devices) {
     for (const ui of ['en','es']) {
       const errors = []
       const page = await browser.newPage({baseURL:base.origin,viewport:{width,height},isMobile:device==='mobile',hasTouch:device==='mobile'})

@@ -4,7 +4,7 @@ const index = new WeakMap()
 // German has its own. Shared, it would take "die", "hat" and "will" out of English questions.
 const shared = (list, german, words = new Set(list.split(' '))) => ({en:words, es:words, de:new Set(german.split(' '))})
 const noise = shared('a an and are can do does for from how i in is my of on the to what where with you your como cual cuando de del donde el en es la las los mi mis para puedo que se un una y',
-  'ab aber als am an auf aus bei bin bis da das dass dem den der des die du durch ein eine einem einen einer eines er es fuer fur habe haben hat ich ihr ihre ihrem ihren ihrer im in ist kann koennen konnen man mein meine meinem meinen meiner mit muss nach nicht ob oder sie sind um und vom von wann was welche welcher welches wenn wer wie will wir wird wo zu zum zur')
+  'ab aber als am an auch auf aus bei bin bis da das dass dem den der des dich die dir du durch ein eine einem einen einer eines er es euch fuer fur habe haben hat ich ihm ihn ihnen ihr ihre ihrem ihren ihrer im in ist kann kein keine keinen koennen konnen man mein meine meinem meinen meiner mich mir mit muss nach nicht ob oder sich sie sind um und uns vom von wann was welche welcher welches wenn wer wie will wir wird wo zu zum zur')
 const listed = (lists, lang) => lists[lang] ?? lists.en
 
 // German also reads ß as ss.
@@ -16,11 +16,12 @@ function words(value, lang) {
 // A German article answers to both spellings of an umlaut: "über" is found as "uber" and as "ueber".
 // Questions are left alone, or "aktuell" would turn into another word.
 const umlauts = {ä:'ae', ö:'oe', ü:'ue'}
+const spelledOut = (value, lang) => words(String(value ?? '').normalize('NFC').replace(/[äöü]/gi, letter => umlauts[letter.toLowerCase()]), lang)
+const umlautsKept = (query, tokens, lang) => lang === 'de' ? spelledOut(query, lang) : tokens
 function indexed(value, lang) {
   const plain = words(value, lang)
   if (lang !== 'de') return plain
-  const spelled = words(String(value ?? '').normalize('NFC').replace(/[äöü]/gi, letter => umlauts[letter.toLowerCase()]), lang)
-  return [...plain, ...spelled.filter((word, i) => word !== plain[i])]
+  return [...plain, ...spelledOut(value, lang).filter((word, i) => word !== plain[i])]
 }
 
 function fields(article, lang) {
@@ -53,7 +54,19 @@ function near(a, b) {
     (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
 }
 
-function match(term, entry) {
+const vowel = /[aeiouy]/
+const prefixThenConsonants = /^(ver|zer|ent|emp)[^aeiouy]+$/
+function startsLaterPart(word, term) {
+  for (let at = word.indexOf(term, 2); at > 0; at = word.indexOf(term, at + 1)) {
+    const before = word.slice(0, at)
+    if (vowel.test(before) && !prefixThenConsonants.test(before)) return true
+  }
+  return false
+}
+
+const sameFirstLetter = (a, b) => a[0] === b[0]
+
+function match(term, entry, typed) {
   // Keep misspellings out of short codes and numeric identifiers.
   const fuzzy = term.length >= 5 && !/\d/.test(term)
   let best = 0
@@ -62,8 +75,8 @@ function match(term, entry) {
       if (word === term) return 9 - i
       if (word.startsWith(term)) best = Math.max(best, 5 - i)
       // A German compound holds the word asked for: "Fahrplanänderung" answers "Änderung", below any prefix.
-      else if (entry.german && fuzzy && i < 2 && word.includes(term)) best = Math.max(best, 1.5)
-      else if (!best && fuzzy && near(term, word)) best = 1
+      else if (entry.german && fuzzy && i < 2 && startsLaterPart(word, typed)) best = Math.max(best, 1.5)
+      else if (!best && fuzzy && near(term, word) && (!entry.german || sameFirstLetter(term, word))) best = 1
     }
   }
   if (entry.body.has(term)) return 6
@@ -88,6 +101,7 @@ export function rank(articles, query = '', signals = {}, lang) {
   const phrase = tokens.join(' ')
   const terms = [...new Set(tokens.filter(word => !listed(noise,lang).has(word)))]
   if (!terms.length && tokens.length) terms.push(...new Set(tokens))
+  const typed = umlautsKept(query, tokens, lang)
 
   const results = []
   for (const article of articles) {
@@ -100,7 +114,7 @@ export function rank(articles, query = '', signals = {}, lang) {
         tier = 3
         let weight = 0
         for (const term of terms) {
-          const value = match(term, entry)
+          const value = match(term, entry, typed[tokens.indexOf(term)])
           if (!value) { tier = 0; break }
           tier = Math.min(tier, value === 1 ? 1 : value < 6 ? 2 : 3)
           weight += value
@@ -123,11 +137,13 @@ const conversational = shared('me my again please still another asks just want n
 
 export function suggest({articles,signals}, query, product, lang) {
   const scope = product===undefined ? articles : articles.filter(a=>a.product===product)
-  const terms = [...new Set(words(query,lang).filter(t=>!listed(noise,lang).has(t)))]
+  const tokens = words(query,lang)
+  const terms = [...new Set(tokens.filter(t=>!listed(noise,lang).has(t)))]
   if (!terms.length) return []
   const strict = rank(scope,query,signals,lang)
   if (strict.length || terms.length<2) return strict.slice(0,3)
-  const clues = terms.filter(term=>!listed(conversational,lang).has(term)).slice(0,16).map(term=>rank(scope,term,signals,lang))
+  const typed = umlautsKept(query,tokens,lang)
+  const clues = terms.filter(term=>!listed(conversational,lang).has(term)).slice(0,16).map(term=>rank(scope,typed[tokens.indexOf(term)],signals,lang))
   const scores = new Map()
   for (const matches of clues) {
     matches.forEach((article,i)=>{

@@ -131,7 +131,7 @@ test('every reader string exists in each shipped language and every string a mod
       searchGuides:'Search the guides', searchIn:'Search in ', noMatches:'No matches. Try fewer words.',
       clearSearch:'Clear search', oneResult:'1 result', results:' results',
       noGuides:'No guides have been published yet.', loadFailed:'Couldn’t load the guides.', retry:'Try again',
-      otherGuides:'Other guides', allProducts:'All products', allTopics:'All guides', guide:' guide', guides:' guides',
+      otherGuides:'Other guides', general:'General', allProducts:'All products', allTopics:'All guides', guide:' guide', guides:' guides',
       everyGuide:'Every guide is available in ', moreGuide:' more guide in ', moreGuides:' more guides in ',
       back:'← All guides', unavailable:'Guide unavailable', trySearch:'Try searching for the topic above.',
       onThisPage:'On this page', related:'Related guides', updated:'Updated ',
@@ -145,7 +145,7 @@ test('every reader string exists in each shipped language and every string a mod
       searchGuides:'Buscar en las guías', searchIn:'Buscar en ', noMatches:'Sin resultados. Prueba con menos palabras.',
       clearSearch:'Borrar búsqueda', oneResult:'1 resultado', results:' resultados',
       noGuides:'Aún no hay guías publicadas.', loadFailed:'No se pudieron cargar las guías.', retry:'Reintentar',
-      otherGuides:'Otras guías', allProducts:'Todos los productos', allTopics:'Todas las guías', guide:' guía', guides:' guías',
+      otherGuides:'Otras guías', general:'General', allProducts:'Todos los productos', allTopics:'Todas las guías', guide:' guía', guides:' guías',
       everyGuide:'Todas las guías están disponibles en ', moreGuide:' guía más en ', moreGuides:' guías más en ',
       back:'← Todas las guías', unavailable:'Guía no disponible', trySearch:'Busca el tema en el buscador.',
       onThisPage:'En esta guía', related:'Guías relacionadas', updated:'Actualizado el ',
@@ -156,17 +156,17 @@ test('every reader string exists in each shipped language and every string a mod
     },
     de: {
       language:'Deutsch', helpCenter:'Hilfecenter', question:'Wie können wir Ihnen helfen?', contact:'Support kontaktieren',
-      searchGuides:'Anleitungen durchsuchen', searchIn:'Suchen in ', noMatches:'Keine Treffer. Versuchen Sie es mit weniger Wörtern.',
+      searchGuides:'Anleitungen durchsuchen', searchIn:'Suche in ', noMatches:'Keine Treffer. Versuchen Sie es mit weniger Wörtern.',
       clearSearch:'Suche löschen', oneResult:'1 Treffer', results:' Treffer',
       noGuides:'Es wurden noch keine Anleitungen veröffentlicht.', loadFailed:'Die Anleitungen konnten nicht geladen werden.', retry:'Erneut versuchen',
-      otherGuides:'Weitere Anleitungen', allProducts:'Alle Produkte', allTopics:'Alle Anleitungen', guide:' Anleitung', guides:' Anleitungen',
-      everyGuide:'Alle Anleitungen gibt es auf ', moreGuide:' weitere Anleitung auf ', moreGuides:' weitere Anleitungen auf ',
+      otherGuides:'Weitere Anleitungen', general:'Allgemein', allProducts:'Alle Produkte', allTopics:'Alle Anleitungen', guide:' Anleitung', guides:' Anleitungen',
+      everyGuide:'Alle Anleitungen finden Sie auf ', moreGuide:' weitere Anleitung auf ', moreGuides:' weitere Anleitungen auf ',
       back:'← Alle Anleitungen', unavailable:'Anleitung nicht verfügbar', trySearch:'Suchen Sie oben nach dem Thema.',
       onThisPage:'Auf dieser Seite', related:'Verwandte Anleitungen', updated:'Aktualisiert am ',
-      helpful:'War diese Anleitung hilfreich?', yes:'Ja', no:'Nein', thanks:'Vielen Dank für Ihre Rückmeldung!', voteFailed:'Senden fehlgeschlagen. Bitte versuchen Sie es erneut.',
+      helpful:'War diese Anleitung hilfreich?', yes:'Ja', no:'Nein', thanks:'Vielen Dank für Ihre Rückmeldung!', voteFailed:'Ihre Rückmeldung konnte nicht gesendet werden. Bitte versuchen Sie es erneut.',
       copyLink:'Link kopieren', linkCopied:'Link kopiert', copyPrompt:'Kopieren Sie diesen Link',
       languages:'Weitere Sprachen', credit:'Erstellt mit ',
-      noScript:'Aktivieren Sie JavaScript, um zu suchen.'
+      noScript:'Bitte aktivieren Sie JavaScript, um die Suche zu nutzen.'
     }
   })
   for (const lang of shipped) assert.deepEqual(Object.keys(strings[lang]),Object.keys(strings.en),lang)
@@ -229,7 +229,7 @@ test('a German page is German throughout, with every language in the switcher un
     '<span class="languages"><a href="/" lang="es" hreflang="es">Español</a><a href="/en/" lang="en" hreflang="en">English</a>'+
       '<span lang="de" aria-current="true">Deutsch</span></span>',
     '<p class="elsewhere">2 weitere Anleitungen auf <a href="/" lang="es" hreflang="es">Español</a>.</p>',
-    '<noscript>Aktivieren Sie JavaScript, um zu suchen.</noscript>','Erstellt mit Ask the Keeper']) assert.ok(home.includes(part),part)
+    '<noscript>Bitte aktivieren Sie JavaScript, um die Suche zu nutzen.</noscript>','Erstellt mit Ask the Keeper']) assert.ok(home.includes(part),part)
   const guide = await (await page(assets,new URL(origin+'/de/a/fahrplan'),three,guides)).text()
   for (const part of ['<a class="back" href="/de/">← Alle Anleitungen</a>','<summary>Auf dieser Seite</summary>','<h2>Verwandte Anleitungen</h2>',
     '<small>Aktualisiert am 23.12.2026</small>','<a href="/a/cambio" lang="es" hreflang="es">Español</a><a href="/en/a/change" lang="en" hreflang="en">English</a>',
@@ -249,7 +249,14 @@ test('a German page is German throughout, with every language in the switcher un
   assert.equal(line('en',1),'<p class="elsewhere">1 more guide in <a href="/" lang="es" hreflang="es">Español</a>.</p>')
   assert.equal(line('de',0),'')
   assert.equal(line('es',5),'')
-  assert.equal(line('de'),'<p class="elsewhere">Alle Anleitungen gibt es auf <a href="/" lang="es" hreflang="es">Español</a>.</p>')
+  // A guide without a topic is filed under the page's own word for it. English and Spanish keep the word and the anchor they had.
+  const loose = [{slug:'ohne',title:'Ohne Thema',body:'Text.',updated:1}]
+  assert.ok(directory(loose,three).includes('<section class="group" id="topic-Allgemein"><h2>Allgemein<small>1</small></h2>'))
+  for (const locale of ['en','es']) {
+    assert.ok(directory(loose,{...three,locale}).includes('<section class="group" id="topic-General"><h2>General<small>1</small></h2>'),locale)
+  }
+  assert.match(await agentText('/de/llms.txt',origin,three,loose).text(),/## Allgemein\n\n- \[Ohne Thema\]/)
+  assert.equal(line('de'),'<p class="elsewhere">Alle Anleitungen finden Sie auf <a href="/" lang="es" hreflang="es">Español</a>.</p>')
   assert.equal(line('en'),'<p class="elsewhere">Every guide is available in <a href="/" lang="es" hreflang="es">Español</a>.</p>')
 })
 

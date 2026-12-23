@@ -1,6 +1,6 @@
 import {previewReader} from './preview.js'
-import { general, render, articlePath, languageBase } from './format.js'
-import {strings} from './strings.js'
+import { render, articlePath, languageBase } from './format.js'
+import {strings, text} from './strings.js'
 
 const $ = id => document.getElementById(id)
 const copy = {
@@ -307,7 +307,7 @@ function openArticle(article, start = null) {
   pending = article ? null : start
   $('follows').checked = false
   if (narrow.matches) $('library').open = false
-  for (const k of Object.keys(fields)) $(k).value = article?.[k] ?? (k === 'category' ? general : '')
+  for (const k of Object.keys(fields)) $(k).value = article?.[k] ?? (k === 'category' ? text(speaks() ?? brand.locale).general : '')
   // Suggestions come from the guides in the language being written.
   const peers = several() ? articles.filter(a => (a.lang ?? langs[0]) === speaks()) : articles
   const products = new Set(peers.map(a=>a.product || ''))
@@ -808,7 +808,8 @@ for (const key of imageKeys) {
 }
 $('brandForm').onsubmit = async event => {
   event.preventDefault()
-  const site = {...brand,...images,coast:$('coast').checked,name:$('brandName').value.trim(),attribution:$('attribution').checked}
+  const {i18n,...shared} = brand
+  const site = {...shared,...images,coast:$('coast').checked,name:$('brandName').value.trim(),attribution:$('attribution').checked}
   for (const key of ['description','support','accent']) site[key] = $(key).value.trim()
   lockBrand(true)
   $('brandError').textContent = t('wait')

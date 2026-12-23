@@ -171,6 +171,52 @@ test('German questions lose German filler only, and conversation needs two clues
   assert.deepEqual(rank(english, 'will sizes', undefined, 'de').map(a => a.id), ['hat'])
 })
 
+// More of the fictional ferry: words that sit inside other words, and questions with reflexive verbs.
+const harbour = [
+  {id: 'menu', title: 'Speisekarte an Bord', category: 'An Bord', keywords: 'Essen, Getränke', body: 'Das Bordbistro ist auf jeder Überfahrt geöffnet.', updated: 1},
+  {id: 'fares', title: 'Preise und Tarife', category: 'Fahrkarten', keywords: 'Kosten', body: 'Kinder unter sechs Jahren zahlen nichts.', updated: 2},
+  {id: 'hike', title: 'Wanderung auf der Insel', category: 'Ausflüge', keywords: 'Rundweg', body: 'Der Rundweg beginnt am Anleger.', updated: 3},
+  {id: 'forgot', title: 'Passwort vergessen', category: 'Kundenkonto', keywords: 'zurücksetzen', body: 'Wir schicken Ihnen einen Link.', updated: 4},
+  {id: 'pay', title: 'Welche Zahlungsverfahren gibt es?', category: 'Fahrkarten', keywords: 'Kreditkarte, Lastschrift', body: 'Sie zahlen mit Karte oder per Lastschrift.', updated: 5},
+  {id: 'login', title: 'Im Kundenkonto anmelden', category: 'Kundenkonto', keywords: 'Login, einloggen', body: 'Öffnen Sie die Anmeldeseite.', updated: 6},
+  {id: 'plan', title: 'Was passiert bei einer Fahrplanänderung?', category: 'Fahrkarten', keywords: 'Verspätung, Ausfall', body: 'Wir schreiben Ihnen eine E-Mail.', updated: 7},
+  {id: 'ferry', title: 'Welche Fähre nimmt Autos mit?', category: 'An Bord', keywords: 'Autofähre', body: 'Die Autofähre legt stündlich ab.', updated: 8}
+]
+const docked = (query, lang = 'de') => rank(harbour, query, undefined, lang).map(article => article.id)
+
+test('a German question with a reflexive verb or a negation finds its guide', () => {
+  for (const [query, expected] of [
+    ['Wie kann ich mich anmelden?', 'login'], ['Wo kann ich mich anmelden', 'login'], ['Ich kann mich nicht einloggen', 'login'],
+    ['Wie melde ich mich an?', 'login'], ['Wo kann man sich einloggen?', 'login'], ['Können wir uns im Kundenkonto anmelden?', 'login'],
+    ['Wie kann ich mir das Passwort zurücksetzen?', 'forgot'], ['Wie setze ich mein Passwort zurück, wenn ich es vergessen habe?', 'forgot'],
+    ['Login für dich und dir', 'login'], ['Ist das auch die Autofähre?', 'ferry'], ['Kein Login?', 'login']
+  ]) assert.deepEqual(docked(query), [expected], query)
+  assert.deepEqual(suggest({articles: harbour}, 'Hallo, ich kann mich leider nicht im Kundenkonto einloggen', undefined, 'de').map(article => article.id), ['login'])
+  // The pronouns are German filler only.
+  for (const lang of [undefined, 'en', 'es']) assert.deepEqual(docked('Wie kann ich mich anmelden?', lang), [])
+})
+
+test('a German word is found inside a compound only where it starts one of its parts', () => {
+  for (const [query, expected] of [
+    ['Fahrplan', ['plan']], ['Änderung', ['plan']], ['Aenderung', ['plan']], ['Anderung', ['plan']],
+    ['Karte', ['pay', 'menu']], ['Speise', ['menu']], ['Verfahren', ['pay']], ['melde', ['login']], ['Konto', ['login']],
+    // One or two consonants before the word are the start of another word.
+    ['Reise', []], ['reisen', []],
+    // After ver-, zer-, ent- or emp- comes a stem, and its first consonants belong to it.
+    ['Essen', ['menu']],
+    // A typed umlaut is an umlaut in the guide.
+    ['Fähre', ['ferry']], ['Faehre', ['ferry']]
+  ]) assert.deepEqual(docked(query), expected, query)
+  assert.deepEqual(suggest({articles: harbour}, 'Fähre Zahlung heute', undefined, 'de'), [])
+  assert.deepEqual(docked('Lastschrfit'), ['pay'])
+  // Outside German a missing first letter is still a typo, and no word is looked for inside another.
+  for (const lang of [undefined, 'en', 'es']) {
+    assert.deepEqual(docked('Reise', lang), ['fares'])
+    assert.deepEqual(docked('Karte', lang), ['pay'])
+    assert.deepEqual(docked('Anderung', lang), ['hike'])
+  }
+})
+
 test('without German every result is the one the release before German gave', async () => {
   const before = await import('./frozen/search-302068e.js')
   const guides = [

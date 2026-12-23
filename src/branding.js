@@ -33,12 +33,12 @@ export async function branding(db,env,lang) {
 }
 
 const limits = {name:80, description:320}
-// The names and descriptions of the other languages, as {de:{name,description}}. An empty field uses the shared one.
-function overrides(value,first) {
+// The names and descriptions of the site's other languages, as {de:{name,description}}. An empty field uses the shared one.
+function overrides(value,others) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid()
   const kept = {}
   for (const [code,fields] of Object.entries(value)) {
-    if (!shipped.includes(code) || code === first || !fields || typeof fields !== 'object' || Array.isArray(fields) ||
+    if (!others.includes(code) || !fields || typeof fields !== 'object' || Array.isArray(fields) ||
         Object.keys(fields).some(key => !Object.hasOwn(limits,key))) invalid()
     const entry = {}
     for (const [key,max] of Object.entries(limits)) {
@@ -92,7 +92,7 @@ export async function saveBranding(db,env,site) {
   const favicon = image(site.favicon,previous.favicon,true)
   const revision = previous.revision + 1
   // A request without i18n keeps the stored names and descriptions of the other languages.
-  const i18n = site.i18n === undefined ? previous.i18n : overrides(site.i18n,previous.default)
+  const i18n = site.i18n === undefined ? previous.i18n : overrides(site.i18n,languages(env).slice(1))
   const settings = {
     name:site.name.trim(), description:site.description.trim(), support:site.support,
     accent:site.accent, attribution:site.attribution, revision,
