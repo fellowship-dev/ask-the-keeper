@@ -27,18 +27,27 @@ The screenshots use fictional test data. Each installation starts empty. This is
 1. Set PUBLIC_ORIGIN to the canonical HTTPS origin without a trailing slash. Bind a dedicated KV namespace as OAUTH_KV for client registrations and grants. Keep nodejs_compat enabled. Reserve one Worker, D1 database and KV namespace per installation.
 2. Create a [Google web client](https://console.cloud.google.com/auth/clients). Register exactly `https://YOUR-WORKER/api/auth/callback/google`. For a Workspace team choose Internal if available. Otherwise add the intended test users while testing.
 3. Set Worker secrets GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, BETTER_AUTH_SECRET (a fresh independent 32-byte random value) and EDITOR_EMAILS (comma-separated exact Google addresses). Use the dashboard or your secret manager. Keep the owner recovery key. The button appears on the canonical /studio only when all bindings are present.
-4. Put the owner first in EDITOR_EMAILS. Only this address can manage invitations. Other configured addresses retain editor access and must be removed through configuration. Choose **Continue with Google**. Studio sessions last eight hours. Signing out of Studio leaves previously approved agents connected. Shared API keys remain independent. Keep them private and rotate them separately.
+4. Put the owner first in EDITOR_EMAILS. Only this address can manage invitations and roles. Every configured address is a reviewer and must be removed through configuration. Choose **Continue with Google**. Studio sessions last eight hours. Signing out of Studio leaves previously approved agents connected. Shared API keys remain independent. Keep them private and rotate them separately.
 
-## Invite an editor
+<a id="invite-an-editor"></a>
 
-1. In **Team**, enter the colleague’s Google email and choose **Create invitation**. Editors can publish, unpublish and change branding.
+## Invite your team
+
+| Role | Save drafts | Publish and unpublish | Change branding | Connect an agent |
+| --- | --- | --- | --- | --- |
+| Reviewer | Yes | Yes | Yes | Yes, for drafts only |
+| Writer | Yes | No | No | Yes, for drafts only |
+
+The Worker enforces the role on every request. A writer sees no **Publish**, **Unpublish** or **Branding** control and gets a 403 for those actions. EDITOR_TOKEN acts as a reviewer.
+
+1. In **Team**, enter the colleague’s Google email, pick **Reviewer** or **Writer** and choose **Create invitation**. Reviewer is the default. The owner can change the role later from the same list. It applies from the member’s next request.
 2. Select **Copy link** to share privately or **Open email draft** and send from your mail app. Studio never sends mail automatically. Invitations expire in seven days.
 3. The recipient opens the link, signs in with that exact Google account and selects **Accept invitation**. An internal Google client only admits accounts from the organization.
-4. Return to **Team** to see accepted editors. **Cancel invitation** invalidates a pending link. **Remove access** blocks subsequent Studio and MCP requests. A fresh invitation requires new agent authorization. Shared credentials and previously downloaded data remain separate.
+4. Return to **Team** to see accepted members and their roles. **Cancel invitation** invalidates a pending link. **Remove access** blocks subsequent Studio and MCP requests. A fresh invitation requires new agent authorization. Shared credentials and previously downloaded data remain separate.
 
 ## Bring your own agent
 
-When signed in with Google, choose **Settings → Connect an agent → Copy MCP address**. Add `https://YOUR-WORKER/mcp` to a Streamable HTTP client that supports OAuth and dynamic registration. Omit custom headers. Start a connection, sign in if prompted, check the return host, and allow only the app you just opened. Ask for a list of tools. Expect search, usefulness_report, list_drafts and save_draft. Reconnect after 30 days at the latest. A client name alone does not prove who operates it.
+When signed in with Google, choose **Settings → Connect an agent → Copy MCP address**. Add `https://YOUR-WORKER/mcp` to a Streamable HTTP client that supports OAuth and dynamic registration. Omit custom headers. Start a connection, sign in if prompted, check the return host, and allow only the app you just opened. Ask for a list of tools. Expect search, usefulness_report, list_drafts and save_draft. Reconnect after 30 days at the latest. A client name alone does not prove who operates it. An agent connected by a writer or a reviewer saves drafts only.
 
 For a key-based connection, connect a client supporting Streamable HTTP and custom bearer headers to https://YOUR-WORKER/mcp. Supply AGENT_TOKEN from your client's secret storage as an Authorization bearer token. Only connect a trusted agent. It can read and replace every draft. It cannot publish.
 
@@ -46,8 +55,12 @@ For a key-based connection, connect a client supporting Streamable HTTP and cust
 
 - **usefulness_report** accepts an optional integer days from 1 through 90 (default 7). It returns daily totals in UTC, misses by topic, result opens, views, reads, copies and helpful votes by guide. Ask your agent “Which guides received negative votes this week, and which topics had unsuccessful searches?”
 - **search** takes a query and returns up to five published answers with links.
-- **list_drafts** returns every draft including IDs and versions.
-- **save_draft** takes title, body, category and keywords. Pass both id and version for a complete replacement. Read again on a conflict. Omitted category or keywords become empty.
+- **list_drafts** returns every draft including IDs, versions and the latest change under `change`.
+- **save_draft** takes title, body, category, keywords and a required `reason` of 1 to 300 characters. Add `sources` as up to 10 strings of at most 300 characters each, such as a decision ID or a link. Pass both id and version for a complete replacement. Read again on a conflict. Omitted category or keywords become empty.
+
+## Who changed an article and why
+
+Every save, publish and unpublish adds a history entry with the resulting version, the action, the person, the time and for an agent its client name, reason and sources. The person is the signed-in Google address, or `key` when EDITOR_TOKEN or AGENT_TOKEN was used. An agent approved before this feature has no stored client name until it reconnects. A publish also stores the published text. Studio shows the latest change under the open article and again in **Preview** before **Publish**. Open **History** for the latest 50 entries, newest first. Members can read the same list from `GET /api/manage?history=ARTICLE_ID`. Reasons and sources stay private and are never part of the public article. Changes made before this feature have no entry.
 
 An agent can record an unanswered question as a draft with the missing information in its body. Expert assignment and notifications are still manual. Content supports paragraphs, level-two headings, bullets, bold, inline code and links.
 
@@ -67,7 +80,9 @@ For CLI deployment, authenticate with Wrangler, check your selected account, run
 
 An installation made before December 23, 2026 has a Worker and a database named `fellowship-help`. Keep those names in your own configuration when you upgrade; deploying with the new defaults would create a second, empty Worker and database.
 
-Before upgrading, export D1 to protected storage with `npx wrangler d1 export ask-the-keeper --remote --output=backup.sql` using your actual database name and a fresh filename. Verify the export in a separate database. Preserve the binding on redeploy. Keep the prior Worker version for rollback. Rolling back code does not roll back data.
+The Worker creates missing tables and adds the team role column on its first request after a deploy, so an existing database needs no manual migration. Existing members become reviewers.
+
+Before upgrading, export D1 to protected storage with `npx wrangler d1 export ask-the-keeper --remote --output=backup.sql` using your actual database name and a fresh filename. Verify the export in a separate database. Preserve the binding on redeploy. Keep the prior Worker version for rollback. Rolling back code does not roll back data. A Worker version from before roles ignores them: after such a rollback every member, including a writer, can publish until you restore the newer version, and changes made meanwhile get no history entry.
 
 ## How search works
 

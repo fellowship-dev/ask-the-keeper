@@ -22,7 +22,7 @@ function fixture(t) {
   const env = {
     DB: {prepare, async batch(statements) {
       const results = []
-      for (const statement of statements) results.push(await statement.run())
+      for (const statement of statements) results.push(await statement.all())
       return results
     }},
     ASSETS: {async fetch(request) {
@@ -35,14 +35,14 @@ function fixture(t) {
     SITE_NAME: 'Guides', LOCALE: 'es', DESCRIPTION: 'Ayuda'
   }
   const origin = 'https://guides.example'
-  function call(path, body, token, cookie) {
+  function call(path, body, token, cookie, access) {
     const headers = {origin, accept: 'application/json, text/event-stream'}
     if (body) headers['content-type'] = 'application/json'
     if (token) headers.authorization = 'Bearer ' + token
     if (cookie) headers.cookie = cookie
     return worker.fetch(new Request(origin + path, {
       headers, method: body ? 'POST' : 'GET', body: JSON.stringify(body)
-    }), env)
+    }), env, access)
   }
   async function json(response) {
     const result = await response
@@ -189,7 +189,8 @@ test('MCP can draft for editor review and search the public version', async t =>
   assert.equal(ready.status, 202)
   const list = await mcp('tools/list')
   assert.deepEqual(list.result.tools.map(tool => tool.name).sort(), ['list_drafts','save_draft','search','usefulness_report'])
-  const saved = await use('save_draft', guide)
+  assert.equal((await use('save_draft', guide)).error.code, -32602)
+  const saved = await use('save_draft', {...guide,reason:'Customers ask this every week'})
   assert.ok(saved.result && !saved.result.isError)
   const [draft] = (await json(manage())).articles
   assert.equal(draft.title, guide.title)
@@ -201,7 +202,7 @@ test('MCP can draft for editor review and search the public version', async t =>
   const [hit] = await search()
   assert.equal(hit.title, guide.title)
   assert.equal(hit.url, 'https://guides.example/a/' + live.slug)
-  const revision = {...guide,id:live.id,version:live.version,body:'Private changes'}
+  const revision = {...guide,id:live.id,version:live.version,body:'Private changes',reason:'The account screen moved'}
   assert.equal((await use('save_draft',revision)).result.isError, false)
   assert.equal((await use('save_draft',revision)).result.isError, true)
   assert.equal((await search())[0].body, guide.body)
@@ -369,4 +370,130 @@ test('duplicate headings follow their own content and ambiguous changes retire l
   assert.deepEqual(b.sectionIds,[2,1])
   const c = await save({...b,body:'## Go\nThird\n## Go\nFourth'})
   assert.deepEqual(c.sectionIds,[3,4])
+})
+
+const sailing = {title:'How do I change my sailing?', body:'Change it up to 30 minutes before departure.', category:'Tickets'}
+const person = (role, mcp = false, agent) => ({mcp, person:role+'@example.org', role, agent})
+
+test('a writer saves drafts while publishing, unpublishing and branding need a reviewer', async t => {
+  const {env, call, json, catalog} = fixture(t)
+  const as = (role, body, path = '/api/manage') => call(path, body, undefined, undefined, person(role))
+  const {article:draft} = await json(as('writer', {action:'save', article:sailing}))
+  const {site} = await catalog()
+  const brand = {action:'branding', site:{...site, name:'Cove Ferry'}}
+  for (const body of [{action:'publish', id:draft.id, version:draft.version}, brand]) {
+    assert.equal((await as('writer', body)).status, 403)
+  }
+  assert.deepEqual((await catalog()).articles, [])
+  const {article:live} = await json(as('reviewer', {action:'publish', id:draft.id, version:draft.version}))
+  assert.equal((await as('writer', {action:'unpublish', id:live.id, version:live.version})).status, 403)
+  const open = await catalog()
+  assert.equal(open.articles.length, 1)
+  assert.doesNotMatch(JSON.stringify(open), /example\.org|"person"/)
+  const {article:revision} = await json(as('writer', {action:'save', article:{...live, body:'Change it up to 45 minutes before departure.'}}))
+  assert.equal((await json(as('reviewer', brand))).site.name, 'Cove Ferry')
+  const {article:removed} = await json(as('reviewer', {action:'unpublish', id:revision.id, version:revision.version}))
+  assert.equal(removed.change.action, 'unpublish')
+  const path = '/api/manage?history=' + draft.id
+  const {history} = await json(as('writer', undefined, path))
+  assert.deepEqual(history.map(h => [h.version, h.action, h.person, h.agent, h.reason, h.sources]), [
+    [4, 'unpublish', 'reviewer@example.org', null, null, []], [3, 'save', 'writer@example.org', null, null, []],
+    [2, 'publish', 'reviewer@example.org', null, null, []], [1, 'save', 'writer@example.org', null, null, []]
+  ])
+  assert.ok(history.every(h => Number.isSafeInteger(h.time) && !('snapshot' in h)))
+  const {results} = await env.DB.prepare('SELECT version,snapshot FROM history WHERE article=? AND snapshot IS NOT NULL').bind(draft.id).all()
+  assert.equal(results.length, 1)
+  assert.equal(results[0].version, 2)
+  assert.equal(JSON.parse(results[0].snapshot).body, sailing.body)
+  assert.equal((await call(path)).status, 401)
+  assert.equal((await call(path, undefined, env.AGENT_TOKEN)).status, 401)
+  assert.equal((await call(path, undefined, undefined, undefined, person('reviewer', true, 'Ferry Desk'))).status, 401)
+  assert.equal((await call('/mcp', rpc('tools/list'), undefined, undefined, person('reviewer'))).status, 401)
+})
+
+test('an agent draft records who approved it, the client, the reason and its sources', async t => {
+  const {env, call, json, manage} = fixture(t)
+  const agent = person('writer', true, 'Ferry Desk')
+  const use = (name, args, access) => json(call('/mcp', rpc('tools/call', {name, arguments:args}),
+    access ? undefined : env.AGENT_TOKEN, undefined, access))
+  const reason = 'The cutoff moved to 45 minutes'
+  const sources = ['Harbour notice 12', 'https://example.org/timetable']
+  for (const invalid of [{}, {reason:' '}, {reason:'x'.repeat(301)}, {reason, sources:'Harbour notice 12'},
+    {reason, sources:[...Array(11)].map(() => 'Notice')}, {reason, sources:['x'.repeat(301)]}, {reason, sources:[1]}]) {
+    assert.equal((await use('save_draft', {...sailing, ...invalid}, agent)).error.code, -32602)
+  }
+  assert.deepEqual((await json(manage())).articles, [])
+  const saved = await use('save_draft', {...sailing, reason, sources}, agent)
+  const draft = JSON.parse(saved.result.content[0].text)
+  const {time, ...change} = draft.change
+  assert.deepEqual(change, {action:'save', person:'writer@example.org', agent:'Ferry Desk', reason, sources})
+  assert.ok(Number.isSafeInteger(time))
+  assert.deepEqual(JSON.parse((await use('list_drafts', {}, agent)).result.content[0].text), [draft])
+  assert.deepEqual((await json(manage())).articles, [draft])
+  assert.equal((await call('/api/manage', {action:'publish', id:draft.id, version:draft.version}, undefined, undefined, agent)).status, 401)
+  const next = JSON.parse((await use('save_draft', {...sailing, id:draft.id, version:draft.version, reason})).result.content[0].text)
+  assert.deepEqual({...next.change, time:0}, {action:'save', person:'key', agent:null, reason, sources:[], time:0})
+  const {article:live} = await json(manage({action:'publish', id:next.id, version:next.version}))
+  assert.deepEqual({...live.change, time:0}, {action:'publish', person:'key', agent:null, reason:null, sources:[], time:0})
+  const {history} = await json(call('/api/manage?history=' + draft.id, undefined, env.EDITOR_TOKEN))
+  assert.deepEqual(history.map(h => [h.version, h.action, h.person, h.agent]),
+    [[3, 'publish', 'key', null], [2, 'save', 'key', null], [1, 'save', 'writer@example.org', 'Ferry Desk']])
+})
+
+test('a database created before roles and history keeps serving, saving and publishing', async t => {
+  const {env, json, manage, change, catalog} = fixture(t)
+  env.EDITOR_EMAILS = 'admin@example.org'
+  for (const sql of [
+    `CREATE TABLE team (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, invitedBy TEXT NOT NULL,
+      expires INTEGER NOT NULL, accepted INTEGER)`,
+    `CREATE TABLE answers (id TEXT PRIMARY KEY, slug TEXT UNIQUE NOT NULL,
+      draft TEXT NOT NULL, version INTEGER NOT NULL, updated INTEGER NOT NULL,
+      live TEXT, liveVersion INTEGER, published INTEGER)`,
+    "INSERT INTO team VALUES('crew','crew@example.org','admin@example.org',1,1)",
+    "INSERT INTO team VALUES('guest','guest@example.org','admin@example.org',1,NULL)"
+  ]) await env.DB.prepare(sql).run()
+  const old = JSON.stringify(sailing)
+  await env.DB.prepare('INSERT INTO answers VALUES(?,?,?,2,1,?,2,1)').bind('sailing','change-sailing',old,old).run()
+  assert.equal((await catalog()).articles[0].body, sailing.body)
+  assert.deepEqual({...await membership(env,'crew@example.org')}, {id:'crew', role:'reviewer'})
+  const columns = async () => (await env.DB.prepare('PRAGMA table_info(team)').all()).results.map(c => c.name)
+  assert.equal((await columns()).filter(name => name === 'role').length, 1)
+  const [article] = (await json(manage())).articles
+  assert.equal(article.change, null)
+  const draft = await change({action:'save', article:{...article, body:'Change it up to 45 minutes before departure.'}})
+  assert.equal(draft.change.person, 'key')
+  await change({action:'publish', id:draft.id, version:draft.version})
+  assert.match((await catalog()).articles[0].body, /45 minutes/)
+  // A later cold start meets the migrated schema and changes nothing.
+  env.DB = {...env.DB}
+  assert.equal((await catalog()).articles.length, 1)
+  assert.equal((await columns()).filter(name => name === 'role').length, 1)
+  const post = (user, data) => team(new Request('https://guides.example/api/team', {method:'POST',
+    headers:{origin:'https://guides.example', 'Content-Type':'application/json'}, body:JSON.stringify(data)}), env, user)
+  env.PUBLIC_ORIGIN = 'https://guides.example'
+  const {members} = await json(post('admin@example.org', {action:'role', id:'crew', role:'writer'}))
+  assert.deepEqual(members.map(m => [m.id, m.role]), [['guest','reviewer'], ['crew','writer']])
+})
+
+test('the owner chooses a role with the invitation and can change it afterwards', async t => {
+  const {env, json} = fixture(t)
+  const origin = env.PUBLIC_ORIGIN = 'https://guides.example'
+  const owner = env.EDITOR_EMAILS = 'admin@example.org'
+  const email = 'writer@example.org'
+  const post = (user, data) => team(new Request(origin + '/api/team', {method:'POST',
+    headers:{origin, 'Content-Type':'application/json'}, body:JSON.stringify(data)}), env, user)
+  assert.equal((await post(owner, {action:'invite', email, role:'owner'})).status, 400)
+  const [invited] = (await json(post(owner, {action:'invite', email, role:'writer'}))).members
+  assert.equal(invited.role, 'writer')
+  const [standard] = (await json(post(owner, {action:'invite', email:'reviewer@example.org'}))).members
+  assert.equal(standard.role, 'reviewer')
+  await json(post(email, {action:'accept', id:invited.id}))
+  assert.deepEqual({...await membership(env, email)}, {id:invited.id, role:'writer'})
+  assert.deepEqual(await membership(env, owner), {id:'configured', role:'reviewer'})
+  assert.equal((await post(email, {action:'role', id:invited.id, role:'reviewer'})).status, 403)
+  assert.equal((await post(owner, {action:'role', id:invited.id})).status, 400)
+  assert.equal((await post(owner, {action:'role', id:invited.id, role:'owner'})).status, 400)
+  assert.equal((await post(owner, {action:'role', id:'missing', role:'reviewer'})).status, 409)
+  await json(post(owner, {action:'role', id:invited.id, role:'reviewer'}))
+  assert.deepEqual({...await membership(env, email)}, {id:invited.id, role:'reviewer'})
 })

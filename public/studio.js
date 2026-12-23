@@ -10,20 +10,26 @@ const copy = {
   team:['Team','Equipo'],options:['Settings','Ajustes'],close:['Close','Cerrar'],
   agent:['Connect an agent','Conectar un agente'],
   agentHelp:['Paste the address into your agent’s MCP settings. Sign in with Google and approve the connection.','Pega la dirección en los ajustes MCP de tu agente. Ingresa con Google y autoriza la conexión.'],
-  agentRights:['Agents can search, read reports and edit drafts. Only people can publish.','El agente podrá buscar, ver informes y editar borradores. Solo las personas pueden publicar.'],
+  agentRights:['Agents can search, read reports and save drafts with a reason. Only a reviewer can publish, in Studio.','El agente podrá buscar, ver informes y guardar borradores con un motivo. Solo un revisor puede publicar, en el editor.'],
   copyAgent:['Copy MCP address','Copiar dirección MCP'],
   invite:['Create invitation','Crear invitación'],workEmail:['Google account email','Correo de Google'],
-  rights:['Editors can publish articles and change branding.','Los editores pueden publicar artículos y cambiar la marca.'],
-  invited:['Join the help center as an editor. Use the invited Google account.','Únete al centro de ayuda como editor. Usa la cuenta de Google invitada.'],
-  joining:['Accept the editor invitation as','Acepta la invitación para editar con'],
+  rights:['A reviewer publishes, unpublishes and changes branding. A writer saves drafts for a reviewer to publish.','Un revisor publica, retira y cambia la marca. Un redactor guarda borradores para que un revisor los publique.'],
+  role:['Role','Rol'],reviewer:['Reviewer','Revisor'],writer:['Writer','Redactor'],
+  writerNote:['A reviewer publishes your saved draft.','Un revisor publica tu borrador guardado.'],
+  history:['History','Historial'],reason:['Reason','Motivo'],sources:['Sources','Fuentes'],
+  saveBy:['Draft saved by','Borrador guardado por'],publishBy:['Published by','Publicado por'],
+  unpublishBy:['Unpublished by','Retirado por'],through:['through','mediante'],
+  keyHolder:['an access key','una clave de acceso'],
+  invited:['Join the help center team. Use the invited Google account.','Únete al equipo del centro de ayuda. Usa la cuenta de Google invitada.'],
+  joining:['Accept the invitation as','Acepta la invitación con'],
   join:['Accept invitation','Aceptar invitación'],switch:['Use another account','Usar otra cuenta'],
   unavailable:['Check the invited account or ask for a new invitation.','Revisa la cuenta invitada o pide una nueva invitación.'],
-  editor:['Editor','Editor'],expired:['Expired','Vencida'],expires:['Pending · expires','Pendiente · vence el'],
+  expired:['Expired','Vencida'],expires:['Pending · expires','Pendiente · vence el'],
   remove:['Remove access','Quitar acceso'],revoke:['Cancel invitation','Cancelar invitación'],
   emailDraft:['Open email draft','Redactar correo'],
   ready:['Share the link with the invited person. No email has been sent.','Comparte el enlace con la persona invitada. Aún no se envió ningún correo.'],
   accessUpdated:['Access updated.','Acceso actualizado.'],
-  conflict:['Check existing invitations and editors. Reopen Team to refresh.','Revisa las invitaciones y los editores. Vuelve a abrir Equipo para actualizar.'],
+  conflict:['Check existing invitations and members. Reopen Team to refresh.','Revisa las invitaciones y los miembros. Vuelve a abrir Equipo para actualizar.'],
   google:['Continue with Google','Continuar con Google'],
   restricted:['Use an invited Google account.','Usa una cuenta de Google invitada.'],
   appearance:['Branding','Identidad visual'],cancel:['Cancel','Cancelar'],
@@ -78,6 +84,7 @@ function localize(site) {
   $('filter').placeholder = t('filter')
   $('filter').setAttribute('aria-label', t('filter'))
   $('keywords').placeholder = t('example')
+  $('role').setAttribute('aria-label', t('role'))
   $('publicNote').textContent = t('publicNote')
 }
 function applyIdentity(site) {
@@ -96,7 +103,7 @@ function notice(text = '', error = false) {
 }
 async function request(path, body) {
   const headers = {}
-  if (token && path === '/api/manage') headers.Authorization = 'Bearer ' + token
+  if (token && path.startsWith('/api/manage')) headers.Authorization = 'Bearer ' + token
   if (body) headers['Content-Type'] = 'application/json'
   const response = await fetch(path, {
     method:body ? 'POST' : 'GET', headers, credentials:token || path==='/api/public'?'omit':'same-origin', cache:'no-store',
@@ -132,12 +139,13 @@ window.addEventListener('beforeunload', event => {
   if (dirty() || busy || $('branding').open) { event.preventDefault(); event.returnValue = true }
 })
 const hasLive = a => a?.publishedVersion != null
+const writer = () => access.role === 'writer'
 const state = a => t(!hasLive(a) ? 'draft' : a.publishedVersion === a.version ? 'published' : 'revision')
 function changed() {
   $('unsaved').hidden = !dirty()
   $('save').disabled = !!current && !dirty()
   $('withdraw').disabled = dirty()
-  $('publish').hidden = hasLive(current) && current.version === current.publishedVersion && !dirty()
+  $('publish').hidden = writer() || hasLive(current) && current.version === current.publishedVersion && !dirty()
   $('preview').textContent = t($('publish').hidden ? 'preview' : 'reviewPublish')
 }
 $('edit').oninput = () => { changed(); notice() }
@@ -190,6 +198,10 @@ function openArticle(article) {
   initial = JSON.stringify(values())
   $('state').textContent = state(article)
   $('sharing').hidden = !hasLive(article)
+  $('trail').hidden = !article?.change
+  $('past').open = false
+  $('changes').replaceChildren()
+  $('lastChange').replaceChildren(...article?.change ? [describe(article.change)] : [])
   if (hasLive(article)) {
     $('live').href = '/a/' + encodeURIComponent(article.slug)
     verify(article)
@@ -212,7 +224,9 @@ async function load() {
   $('agent').hidden = !access.google
   $('accountName').textContent = access.email || ''
   $('login').hidden = true
-  $('appearance').hidden = $('workspace').hidden = $('out').hidden = false
+  $('workspace').hidden = $('out').hidden = false
+  $('appearance').hidden = $('withdraw').hidden = writer()
+  $('writerNote').hidden = !writer()
   openArticle(articles.find(a => a.id === current?.id) || articles[0] || null)
 }
 $('login').onsubmit = event => {
@@ -317,12 +331,41 @@ $('team').onclick = ()=>{
 }
 $('inviteForm').onsubmit = event=>{
   event.preventDefault()
-  refreshTeam({action:'invite',email:$('address').value.trim().toLowerCase()})
+  refreshTeam({action:'invite',email:$('address').value.trim().toLowerCase(),role:$('role').value})
 }
 function element(tag,text) {
   const el = document.createElement(tag)
   el.textContent = text
   return el
+}
+function describe(change) {
+  const el = element('div','')
+  el.className = 'change'
+  const who = change.person==='key' ? t('keyHolder') : change.person
+  el.append(element('strong',t(change.action+'By')+' '+who+(change.agent ? ' '+t('through')+' '+change.agent : '')),
+    element('small',new Date(change.time).toLocaleString(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short'})))
+  if (change.reason) el.append(element('p',t('reason')+' · '+change.reason))
+  if (change.sources.length) {
+    const list = element('ul','')
+    list.append(...change.sources.map(source=>element('li',source)))
+    el.append(element('p',t('sources')),list)
+  }
+  return el
+}
+$('past').ontoggle = async () => {
+  const article = current
+  if (!$('past').open || !article) return
+  try {
+    const {history} = await request('/api/manage?history='+encodeURIComponent(article.id))
+    if (current!==article) return
+    $('changes').replaceChildren(...history.map(change=>{
+      const item = element('li','')
+      item.append(describe(change))
+      return item
+    }))
+  } catch (error) {
+    notice(error.constructor === Error ? error.message : t('offline'), true)
+  }
 }
 $('backTeam').onclick = ()=>refreshTeam()
 function memberRow(person,sharing) {
@@ -330,9 +373,9 @@ function memberRow(person,sharing) {
   const expired = !active && person.expires<=Date.now()
   const row = element('section','')
   const title = element('strong',person.email)
-  const label = active ? t('editor') : expired ? t('expired') :
+  const label = active ? '' : expired ? t('expired') :
     t('expires')+' '+new Date(person.expires).toLocaleDateString(document.documentElement.lang,{day:'numeric',month:'short'})
-  row.append(title,element('small',label))
+  row.append(title,element('small',[t(person.role),label].filter(Boolean).join(' · ')))
   const actions = element('div','')
   if (!active && !expired) {
     const link = location.origin+'/studio?invite='+person.id
@@ -352,7 +395,11 @@ function memberRow(person,sharing) {
   remove.onclick = ()=>{
     if (confirm(remove.textContent+' · '+person.email+'?')) refreshTeam({action:'remove',id:person.id,active})
   }
-  if (!sharing) actions.append(remove)
+  const role = $('role').cloneNode(true)
+  role.removeAttribute('id')
+  role.value = person.role
+  role.onchange = ()=>refreshTeam({action:'role',id:person.id,role:role.value})
+  if (!sharing) actions.append(role,remove)
   row.append(actions)
   return row
 }
@@ -369,7 +416,7 @@ async function refreshTeam(data) {
     $('peopleTitle').textContent = t(sharing?'shareTitle':'team')
     $('inviteForm').hidden = sharing
     $('backTeam').hidden = !sharing
-    if (sharing) $('address').value = ''
+    if (sharing) $('inviteForm').reset()
     $('feedback').textContent = data?.action==='invite'?t('ready'):data?t('accessUpdated'):''
   } catch (err) {
     $('feedback').textContent = err.status===409?t('conflict'):t('offline')
@@ -442,6 +489,7 @@ $('preview').onclick = () => {
   const terms = $('keywords').value.trim()
   $('reviewTerms').textContent = terms ? t('terms') + ' · ' + terms : ''
   $('reviewBody').replaceChildren()
+  $('reviewChange').replaceChildren(...current?.change ? [describe(current.change)] : [])
   render($('reviewBody'),$('body').value)
   for (const a of $('reviewBody').querySelectorAll('a')) a.target = '_blank'
   $('publicNote').hidden = $('publish').hidden
