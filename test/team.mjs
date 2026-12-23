@@ -112,8 +112,15 @@ try {
     await p.locator('#workspace').waitFor()
     await library()
     await p.locator('#articles button',{hasText:fromAgent.title}).click()
+    // The last pass edits the agent draft in Studio. The review must still show the agent's reason.
+    if (device==='desktop') {
+      await p.fill('#body',fromAgent.body+' Bring photo ID to the gate.')
+      await p.click('#save')
+      await p.locator('#lastChange',{hasText:'editor@example.org'}).waitFor()
+    }
     await p.click('#preview')
-    await p.locator('#reviewChanges li',{hasText:fromAgent.change.reason}).waitFor()
+    await p.locator('#reviewChanges>li',{hasText:fromAgent.change.reason}).waitFor()
+    assert.equal(await p.locator('#reviewChanges>li').count(),device==='desktop'?2:1)
     assert.equal(await p.locator('#review .primary:visible').count(),1)
     await p.locator('#reviewChanges').scrollIntoViewIfNeeded()
     await shot('review')
