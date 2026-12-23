@@ -188,11 +188,20 @@ curl -s https://YOUR-WORKER/api/manage -H "Authorization: Bearer $EDITOR_TOKEN" 
 
 ### A site with one language
 
-Without LANGUAGES nothing changes for readers or editors: the same addresses, canonical links, sitemap, search results and Studio. `GET /api/public` gains `site.languages`, `site.default`, `site.base` and each article’s `lang` and `alternates`, and a Markdown copy gains `Content-Language`. Nothing is removed or renamed. The Worker adds an empty `translations` table on its first request.
+Without LANGUAGES nothing changes for readers or editors: the same addresses, canonical links, sitemap, search results and Studio. Nothing is removed or renamed. These are the differences from the release before languages:
+
+- `GET /api/public` gains `site.languages`, `site.default`, `site.base` and each article’s `lang` and `alternates`.
+- `GET /api/manage` gains `site.languages`, `site.default` and `site.base`.
+- Each result of the MCP `search` tool gains `lang` and `alternates`.
+- `POST /api/suggest` answers 400 when `lang` is present but is not a string.
+- A Markdown copy gains the `Content-Language` header.
+- The filter links on the home page lost a stray space in their markup, so the browser no longer replaces the home page’s content with identical content after it loads.
+- When the guides cannot be loaded, the message is in the page’s language, not the browser’s.
+- The Worker adds an empty `translations` table on its first request.
 
 ### Rolling back
 
-Until a translation is published, an earlier Worker version runs on the same database as before. After that, the first version with languages is the oldest one to roll back to. An earlier version knows nothing of languages and would list every published translation as an ordinary guide at `/a/SLUG`, in the default catalog, the sitemap and search. Unpublish the translations first if you must go further back.
+Until a translation exists, an earlier Worker version runs on the same database as before. Until one is published, readers see no difference. After that, the first version with languages is the oldest one to roll back to. An earlier version knows nothing of languages and would list every published translation as an ordinary guide at `/a/SLUG`, in the default catalog, the sitemap and search. Unpublish the translations first if you must go further back. A translation’s draft is also affected on an earlier version, published or not: Studio shows it as an ordinary draft, it can be published there even while its original is unpublished, and saving it drops its `basis`.
 
 ## Organize guides by product
 
