@@ -122,7 +122,9 @@ article pre{white-space:pre-wrap}
   .taxonomy div:last-child{grid-column:1/-1}
 }
 @media(max-width:730px){
-  header{padding-block:var(--sm)}
+  header{padding-block:var(--sm);position:relative}
+  .account{position:static}
+  #settings{top:100%;right:4vw}
   header:has(#team:not([hidden])) .brand{width:100%}
   header a{margin-right:auto}
   header :is(button,a){font-size:.85rem;padding-inline:var(--sm)}
