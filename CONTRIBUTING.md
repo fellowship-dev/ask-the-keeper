@@ -7,11 +7,61 @@ Use fictional examples in issues, pull requests, screenshots and test fixtures. 
 ## Pick a first change
 
 - Try a search phrase a passenger might use. If the right guide is missing, add a case in `test/search.test.js` and compare the top results before and after your change.
-- Read a guide in Spanish on a narrow screen. If a long title hides an action, reproduce it with a fictional title and include both screen sizes in your pull request.
+- Read a guide in Spanish on a narrow screen. If a long title hides an action, reproduce it with a fictional title in the Spanish guide of `test/demo.mjs` and include both screen sizes in your pull request.
 
 ## Check your change
 
 1. Read the [contributor notes](openwiki/INSTRUCTIONS.md) for the files that own each behavior. Work on a branch in a disposable checkout with Node.js 22.19 or newer.
 2. Run `npm install` and `npm test`. For a bug fix, include a regression test that fails on the previous behavior.
-3. For interface changes, follow the [isolated browser checks](.github/workflows/check.yml) in a clean environment. Delete `.wrangler/state` first if the checkout has run `npm run dev`. Inspect the captures at 390 × 844 and 1280 × 800. Try keyboard navigation and empty results. Check the reader link while signed out.
+3. For interface changes, [run the browser walks](#run-the-browser-walks). Inspect the captures at 390 × 844 and 1280 × 800. Try keyboard navigation and empty results. Check the reader link while signed out.
 4. Open a pull request describing the user task, the change and the checks you ran. Include before and after screenshots for visible changes. Update the [setup guide](docs/setup.md) if the installation steps changed.
+
+## Run the browser walks
+
+These are the browser commands of the [CI workflow](.github/workflows/check.yml), in its order. They need Node.js 22.19 or newer, npm, `curl` and `openssl`, and ports 8791 and 8787 free. They overwrite `.dev.vars` and fill the local database, so use a disposable checkout. Before each run, delete `.wrangler/state` and `test-results`. The team walk expects no published articles. Each of the three walks is one CI step, written for a script that stops at the first failure. Run it as a script. Pasted into a terminal, a failing `exit 1` closes it. The first and last walk leave a server running in the background. Stop it when you are done.
+
+Install the dependencies and the browser. On Linux, `--with-deps` also installs system packages and needs administrator rights.
+
+```sh
+npm ci
+./node_modules/.bin/playwright install --with-deps chromium --only-shell
+```
+
+Sign-in, **Team**, roles and agent consent, in English and Spanish:
+
+```sh
+printf 'BETTER_AUTH_SECRET=%s\nGOOGLE_CLIENT_ID=ferry\nGOOGLE_CLIENT_SECRET=fixture\nEDITOR_EMAILS=editor@example.org\nPUBLIC_ORIGIN=https://127.0.0.1:8791\n' "$(openssl rand -hex 32)" >.dev.vars
+./node_modules/.bin/wrangler dev test/access-worker.js --local --local-protocol https --port 8791 --log-level error &
+curl -kfsS --retry 20 --retry-connrefused --retry-delay 1 https://127.0.0.1:8791/api/access
+node test/access.mjs
+node test/team.mjs
+```
+
+The README story on the demo, then a long Spanish guide at 320, 390 and 1280 pixels wide. It also needs `timeout` from GNU coreutils and takes over a minute while a guide comes due.
+
+```sh
+node scripts/demo.mjs >demo.log 2>&1 &
+DEMO=$!
+timeout 120 sh -c 'until grep -q "Cove Ferry is ready" demo.log; do sleep 1; done' || { cat demo.log; exit 1; }
+node test/demo.mjs
+kill $DEMO
+wait $DEMO || true
+```
+
+The reader and Studio on both screen sizes, then the guide preview and the signed-out link check, which use what the walk left:
+
+```sh
+export EDITOR_TOKEN=$(openssl rand -hex 32)
+printf 'EDITOR_TOKEN=%s\n' "$EDITOR_TOKEN" >.dev.vars
+npm run dev -- --local --port 8787 --var "SITE_NAME:Cove Ferry" --var "DESCRIPTION:Tickets, boarding and travel around the islands." &
+curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8787/api/public
+node test/walk.mjs
+mkdir test-results/media
+cp test/preview.json test-results/
+if node scripts/preview-guide.mjs test-results/preview.json test-results/missing; then exit 1; fi
+cp test-results/result.png test-results/media/
+node scripts/preview-guide.mjs test-results/preview.json test-results/rendered
+node scripts/verify-link.mjs http://127.0.0.1:8787/a/change-sailing
+```
+
+The captures are in `test-results/`, and the story in `test-results/story/`.

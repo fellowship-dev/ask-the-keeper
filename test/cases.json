@@ -1,0 +1,5 @@
+[{"query":"How do I change my sailing?","expect":"change-sailing"},
+ {"query":"sailng","expect":"change-sailing"},
+ {"query":"I lost my boarding pass","expect":"find-ticket"},
+ {"query":"bicycle","expect":"bikes"},
+ {"query":"Can I bring a kayak?","expect":null}]

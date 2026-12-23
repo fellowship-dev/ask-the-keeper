@@ -78,9 +78,12 @@ export function productPath(name) {
   return '#product-' + encodeURIComponent(name)
 }
 
+// The topic of a guide saved without one.
+export const general = 'General'
+
 export function topicPath(category, product) {
   const prefix = product !== undefined ? productPath(product) + '/' : '#'
-  return prefix + 'topic-' + encodeURIComponent(category || 'General')
+  return prefix + 'topic-' + encodeURIComponent(category || general)
 }
 
 export function selectedProduct(articles, hash) {
@@ -118,7 +121,7 @@ export function directory(articles, es, hash = '') {
 function topicGrid(articles, es, hash, name, showFilters) {
   const groups = new Map()
   for (const item of articles) {
-    const category = item.category || 'General'
+    const category = item.category || general
     if (!groups.has(category)) groups.set(category,[])
     groups.get(category).push(item)
   }

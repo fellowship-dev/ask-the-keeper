@@ -1,4 +1,4 @@
-import {escape as e, directory, flow, localLink} from '../public/format.js'
+import {escape as e, directory, flow, general, localLink} from '../public/format.js'
 
 import {rank} from '../public/search.js'
 import {readerHeader} from '../public/header.js'
@@ -21,7 +21,7 @@ export function agentText(path,origin,site,articles) {
   if (path==='/llms.txt') {
     const groups = new Map()
     for (const a of articles) {
-      const key = [a.product,a.category || 'General'].filter(Boolean).map(line).join(' · ')
+      const key = [a.product,a.category || general].filter(Boolean).map(line).join(' · ')
       groups.set(key,[...(groups.get(key) || []),a])
     }
     const lines = ['# '+line(site.name),...(line(site.description) ? ['','> '+line(site.description)] : [])]
