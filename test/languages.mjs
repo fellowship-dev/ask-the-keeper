@@ -148,6 +148,8 @@ const words = {
   behindOriginal:['Behind the original','Atrasado respecto al original'],
   note:['After you publish, these translations are behind until someone updates them: English.',
     'Al publicar, estas traducciones quedan atrasadas hasta que alguien las actualice: English.'],
+  waiting:['Update waiting','Actualización pendiente'],
+  changed:['Changed in the original: Elige un nuevo horario','Cambió en el original: Elige un nuevo horario'],
   matches:['Matches the original','Coincide con el original'],
   matched:['Translation published as matching','Traducción publicada como coincidente'],
   hidden:['The original is not published, so readers cannot see this translation.','El original no está publicado, así que los lectores no ven esta traducción.'],
@@ -222,7 +224,7 @@ async function studio(page, device, ui) {
   // Publishing the original is never blocked. The review says which translations it leaves behind.
   await tab('es').click()
   await page.locator('#original').waitFor({state:'hidden'})
-  const body = sailingGuide.body.replace('30 minutos',(31+pass)+' minutos')
+  const body = sailingGuide.body.replace('escoge un horario','escoge el horario '+(pass+1))
   await page.locator('#body').fill(body)
   await page.locator('#preview').click()
   await page.locator('#publicNote',{hasText:t('note')}).waitFor()
@@ -236,10 +238,22 @@ async function studio(page, device, ui) {
 
   // The behind translation shows the new original and offers the reviewer one way to say nothing needs to change.
   await tab('en').click()
-  await page.locator('#originalBody',{hasText:(31+pass)+' minutos'}).waitFor()
+  await page.locator('#originalBody',{hasText:'escoge el horario '+(pass+1)}).waitFor()
   assert.equal(await page.locator('#behind').innerText(), t('behindOriginal'))
   await page.locator('#match').waitFor()
   assert((await page.locator('#originalNote').innerText()).includes(t('matches')))
+  assert.equal(await page.locator('#originalChanges').innerText(), t('changed'))
+  // An ordinary edit, saved and published, leaves it behind: nobody said it now follows the original.
+  assert.equal(await page.locator('#follows').isChecked(), false)
+  await page.locator('#keywords').fill('reschedule, rebook, pass '+pass)
+  await page.locator('#preview').click()
+  await page.locator('#publish').click()
+  await message(t('published'))
+  await page.locator('#match').waitFor()
+  assert.equal(await page.locator('#behind').innerText(), t('behindOriginal'))
+  assert.equal(await page.locator('#follows').isChecked(), false)
+  await library()
+  assert.deepEqual(await chips(sailingGuide), ['ES · '+t('published'),'EN · '+t('behind')])
   await shot('behind','#tabs')
   await page.locator('#match').click()
   assert.equal(await page.locator('#correctTitle').innerText(), t('matches'))
@@ -257,6 +271,26 @@ async function studio(page, device, ui) {
   assert.deepEqual([english.behind,english.basis,english.body,english.version,english.change.reason],
     [false,original.publishedVersion,sailing.body,english.publishedVersion,'Only the cutoff example changed in the original'])
   assert.equal(original.body, body)
+
+  // The original is published once more. This time the editor confirms the translation follows it.
+  await publish(await api({action:'save',article:{id:original.id,version:original.version,lang:'es',
+    title:original.title,body,category:original.category,keywords:original.keywords}}))
+  await page.locator('#reload').click()
+  await page.locator('main:not([inert])').waitFor()
+  await open(sailingGuide,'en')
+  await page.locator('#follows').check()
+  await page.locator('#save').click()
+  await message(t('saved'))
+  await library()
+  assert.deepEqual(await chips(sailingGuide), ['ES · '+t('published'),'EN · '+t('waiting')])
+  assert.equal(await page.locator('#followsLabel:visible,#match:visible').count(), 0)
+  await page.locator('#preview').click()
+  await page.locator('#publish').click()
+  await message(t('published'))
+  await library()
+  assert.deepEqual(await chips(sailingGuide), ['ES · '+t('published'),'EN · '+t('published')])
+  const followed = (await listed()).find(a => a.slug === sailing.slug)
+  assert.deepEqual([followed.behind,followed.basis-original.publishedVersion,followed.body], [false,2,sailing.body])
 
   // A missing language starts a translation beside its original. Saving creates the draft.
   if (!pass) {

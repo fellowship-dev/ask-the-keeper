@@ -1,7 +1,7 @@
 import {report} from './analytics.js'
 import {rank} from '../public/search.js'
 import {articlePath, languageBase} from '../public/format.js'
-import {behindTranslations, drafts, dueArticles, evidence, mutate, published, recordCheck, Problem} from './store.js'
+import {behindTranslations, drafts, dueArticles, evidence, languageOf, mutate, published, recordCheck, Problem} from './store.js'
 
 const string = {type:'string'}
 function tool(name,description,properties,required=[]) {
@@ -9,8 +9,8 @@ function tool(name,description,properties,required=[]) {
 }
 const reason = {type:'string',minLength:1,maxLength:300}
 const sources = {type:'array',maxItems:10,items:{type:'string',minLength:1,maxLength:300}}
-// Every `lang` is optional. A site with one language never needs it.
-const lang = {type:'string',description:'A language code of this site. On a site with several languages, name the language of the text you hold.'}
+// A site with one language never needs `lang`. A site with several requires it with every `id`.
+const lang = {type:'string',description:'A language code of this site. On a site with several languages it is required with `id`: the language of the text you hold.'}
 const tools = [
   tool('search','Find published answers. Optionally filter by exact product name. With `lang`, search that language. Without it, the default language.',
     {query:string,product:string,lang},['query']),
@@ -22,7 +22,7 @@ const tools = [
       translates:string,lang,basis:{type:'integer'},reason,sources},
     ['title','body','reason']),
   tool('list_due','Published articles due for a check, the longest wait first. An article is due when the newer of its last publish and its last check is older than REVIEW_DAYS days. Each has its public URL, when it was published and its last check under `checked`. Compare each with the real product, then call record_check or save_draft. `lang` filters the list.',{lang}),
-  tool('list_behind','Translations to write on a site with several languages: for each published original, every language where the translation is missing, or is published from an older version of the original. Each has the live `original` with its `version` to use as `basis`, the `translation` id, version and basis when one exists, and `changed`, the headings of the sections of the original that differ from the version the translation followed. Translate only those and save with save_draft. `lang` filters the list.',{lang}),
+  tool('list_behind','Translations to write on a site with several languages: for each published original, every language where the translation is missing, or is published from an older version of the original. Each has the live `original` with its `version` to use as `basis`, and `translation`: null when it is missing, otherwise its id, version and basis. A behind one also has `changed`, the headings of the sections of the original that changed or were added since the version the translation followed, `removed`, the headings that are gone, and `fields`, what else changed among title, product, category, keywords, opening (the text before the first heading) and order (the sequence of the sections). Translate only those and save with save_draft, always with `lang`: the `original` id belongs to the default language. `lang` filters the list.',{lang}),
   tool('record_check','Record that you compared a published article with the real product and it is still correct. Give what you compared as the reason and add the sources you used. Both are recorded with the person who connected you, or as the agent key when you use it. A check changes no text and publishes nothing. If the article is wrong, use save_draft instead. An id in another language than `lang` is refused.',
     {id:string,lang,reason,sources},['id','reason'])
 ]
@@ -55,6 +55,11 @@ export async function rpc(db,msg,origin,by,days,languages) {
   const spoken = list=>args.lang===undefined ? list : list.filter(a=>(a.lang ?? first)===args.lang)
   try {
     let value
+    // Without `lang` nothing says which language the text is in, and the id of an original would take its translation's text.
+    if (languages.length>1 && args.id!==undefined && args.lang===undefined) {
+      const own = await languageOf(db,args.id,first)
+      throw new Problem(400,'This site has several languages. Send lang with id'+(own ? ': this article is in '+own+'.' : '.'))
+    }
     if (spec.name==='search') {
       if (typeof args.query!=='string' || !args.query.trim() || args.query.length>160) return fail(-32602,'Enter a query of 1–160 characters')
       const {articles,signals} = await published(db,languages,args.lang)

@@ -215,6 +215,12 @@ async function guard(db, id, lang, translates, [first,...others] = []) {
     'It has no '+lang+' translation yet. Create one with translates, lang and basis.'),'wrongLanguage')
 }
 
+// The language an article is written in, or nothing for an unknown id.
+export async function languageOf(db, id, first) {
+  const row = await db.prepare('SELECT t.lang FROM answers a LEFT JOIN translations t ON t.id=a.id WHERE a.id=?').bind(id).first()
+  return row && (row.lang ?? first)
+}
+
 export async function recordCheck(db, id, by, days, languages, lang) {
   if (typeof id !== 'string') throw new Problem(400,'ID required.')
   await guard(db,id,lang,null,languages)

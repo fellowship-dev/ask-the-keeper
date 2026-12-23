@@ -77,13 +77,16 @@ const copy = {
   expiredSession:['Keep your changes here. Sign in again in another tab.','Conserva tus cambios aquí. Ingresa de nuevo en otra pestaña.'],
   denied:['Check your editor key.','Revisa tu clave de edición.'],
   stale:['Another edit was saved. Copy your changes before reloading.','Alguien guardó otros cambios. Copia tus cambios antes de recargar.'],
-  missing:['Enter a question, answer and category.','Escribe una pregunta, una respuesta y una categoría.'],
+  incomplete:['Enter a question, answer and category.','Escribe una pregunta, una respuesta y una categoría.'],
   languages:['Languages','Idiomas'],original:['Original','Original'],newTranslation:['New translation','Nueva traducción'],
-  behind:['Behind','Atrasado'],absent:['Missing','Falta'],updateWaiting:['Update waiting','Actualización pendiente'],
+  behind:['Behind','Atrasado'],missing:['Missing','Falta'],updateWaiting:['Update waiting','Actualización pendiente'],
   behindOriginal:['Behind the original','Atrasado respecto al original'],
   translateHelp:['Write the translation beside the original. Saving creates its draft.','Escribe la traducción junto al original. Al guardar se crea su borrador.'],
-  behindHelp:['The original changed after this translation was published. Update the translation and publish it, or choose Matches the original if the meaning did not change.','El original cambió después de publicar esta traducción. Actualiza la traducción y publícala, o elige Coincide con el original si el significado no cambió.'],
-  writerBehind:['The original changed after this translation was published. Update the translation and save it for a reviewer.','El original cambió después de publicar esta traducción. Actualiza la traducción y guárdala para un revisor.'],
+  behindHelp:['The original changed after this translation was published. Update the translation, tick the box above Save draft and publish it. Or choose Matches the original if the meaning did not change.','El original cambió después de publicar esta traducción. Actualiza la traducción, marca la casilla sobre Guardar borrador y publícala. O elige Coincide con el original si el significado no cambió.'],
+  writerBehind:['The original changed after this translation was published. Update the translation, tick the box above Save draft and save it for a reviewer.','El original cambió después de publicar esta traducción. Actualiza la traducción, marca la casilla sobre Guardar borrador y guárdala para un revisor.'],
+  follows:['This translation now says what the original beside it says','Esta traducción ya dice lo mismo que el original de al lado'],
+  changedIn:['Changed in the original: ','Cambió en el original: '],removedIn:['Removed: ','Se quitó: '],
+  productName:['Product','Producto'],opening:['Opening text','Texto inicial'],order:['Order of sections','Orden de las secciones'],
   waitingHelp:['A saved draft follows the current original. It is waiting for a reviewer to publish it.','Un borrador guardado sigue al original actual. Espera a que un revisor lo publique.'],
   originalHidden:['The original is not published, so readers cannot see this translation.','El original no está publicado, así que los lectores no ven esta traducción.'],
   matches:['Matches the original','Coincide con el original'],
@@ -162,7 +165,7 @@ async function run(task) {
 function values() {
   return Object.fromEntries(Object.keys(fields).map(k => [k,$(k).value]))
 }
-const dirty = () => !$('workspace').hidden && initial !== JSON.stringify(values())
+const dirty = () => !$('workspace').hidden && (initial !== JSON.stringify(values()) || $('follows').checked)
 const canLeave = () => !dirty() || confirm(t('discard'))
 window.addEventListener('beforeunload', event => {
   if (dirty() || busy || $('branding').open) { event.preventDefault(); event.returnValue = true }
@@ -175,7 +178,7 @@ const speaks = () => current?.lang ?? pending?.lang ?? langs[0]
 const named = () => langs.includes(speaks()) ? {lang:speaks()} : {}
 // The original whose summary lists this article, or the article itself.
 const guideOf = a => a && (articles.find(o => o.languages && Object.values(o.languages).some(entry => entry.id === a.id)) ?? a)
-const standing = entry => t(entry.updateWaiting ? 'updateWaiting' : entry.status === 'missing' ? 'absent' : entry.status)
+const standing = entry => t(entry.updateWaiting ? 'updateWaiting' : entry.status)
 function changed() {
   $('unsaved').hidden = !dirty()
   $('save').disabled = !!current && !dirty()
@@ -269,6 +272,9 @@ async function showOriginal(guide) {
   $('original').hidden = !translation
   $('behind').hidden = !article?.behind
   $('match').hidden = true
+  // Offered only while the draft follows an older version of the original than the one readers see.
+  $('followsLabel').hidden = !(translation && article && hasLive(guide) && (article.basis ?? 0) < guide.publishedVersion)
+  $('originalChanges').textContent = ''
   if (!translation) return
   $('behind').textContent = t(article?.updateWaiting ? 'updateWaiting' : 'behindOriginal')
   $('originalLabel').textContent = t('original')+' · '+strings[langs[0]].language
@@ -285,11 +291,21 @@ async function showOriginal(guide) {
   $('originalTitle').textContent = live.title
   render($('originalBody'),live.body)
   for (const a of $('originalBody').querySelectorAll('a')) a.target = '_blank'
+  if (!article?.behind) return
+  try {
+    const {behind} = await request('/api/manage?behind='+encodeURIComponent(article.id))
+    if (current !== article || !behind) return
+    const names = {title:'question',category:'category',keywords:'terms',product:'productName',opening:'opening',order:'order'}
+    const parts = [...behind.changed ?? [],...(behind.fields ?? []).map(name => t(names[name]))]
+    $('originalChanges').textContent = [parts.length && t('changedIn')+parts.join(' · '),
+      behind.removed?.length && t('removedIn')+behind.removed.join(' · ')].filter(Boolean).join('. ')
+  } catch { /* The original is still shown in full. */ }
 }
 
 function openArticle(article, start = null) {
   current = article
   pending = article ? null : start
+  $('follows').checked = false
   if (narrow.matches) $('library').open = false
   for (const k of Object.keys(fields)) $(k).value = article?.[k] ?? (k === 'category' ? general : '')
   // Suggestions come from the guides in the language being written.
@@ -584,7 +600,7 @@ async function accept(article, front = true) {
 function valid() {
   if (!$('edit').reportValidity()) return false
   for (const id of ['title','body','category']) {
-    if (!$(id).value.trim()) { $(id).focus(); notice(t('missing'),true); return false }
+    if (!$(id).value.trim()) { $(id).focus(); notice(t('incomplete'),true); return false }
   }
   return true
 }
@@ -595,8 +611,8 @@ async function save() {
   const guide = pending?.guide ?? guideOf(current)
   Object.assign(article,named())
   if (pending) article.translates = guide.id
-  // A translation saved here follows the original shown beside it.
-  if (guide?.languages && guide !== current && hasLive(guide)) article.basis = guide.publishedVersion
+  // A new translation follows the original shown beside it. A later save does only when the editor says so.
+  if (guide?.languages && hasLive(guide) && (pending || $('follows').checked)) article.basis = guide.publishedVersion
   await accept((await request('/api/manage',{action:'save',article})).article)
 }
 $('edit').onsubmit = event => {

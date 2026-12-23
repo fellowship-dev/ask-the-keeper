@@ -960,8 +960,10 @@ test('a site without LANGUAGES gets the same Studio list and the same answers fr
   now += 91*86400000
   const before = await frozen.drafts(await frozen.database(env.DB), 90)
   const listed = await json(manage())
-  assert.deepEqual(Object.keys(listed), ['site','articles'])
-  assert.deepEqual(listed.articles, before)
+  // Studio's whole payload is the one from before languages, plus the three site fields the setup guide declares.
+  assert.deepEqual(listed, {site:{name:'Guides', description:'Ayuda', accent:'#00685e', support:'', attribution:true, logo:'', favicon:'',
+    revision:0, locale:'es', languages:['es'], default:'es', base:''}, articles:before})
+  assert.deepEqual(await json(call('/api/manage?behind='+live.id, undefined, env.EDITOR_TOKEN)), {behind:null})
   assert.deepEqual(Object.keys(listed.articles[0]).sort(), ['body','category','change','checked','due','id','keywords','product',
     'published','publishedVersion','sectionIds','slug','title','updated','version'])
   assert.deepEqual(await read('list_drafts'), before)
@@ -983,6 +985,9 @@ test('a site without LANGUAGES gets the same Studio list and the same answers fr
   assert.deepEqual(Object.keys(revision).sort(), Object.keys(listed.articles[0]).sort())
   const checked = await read('record_check', {id:live.id, lang:'es', reason})
   assert.deepEqual(Object.keys(checked).sort(), Object.keys(revision).sort())
+  // An id without `lang` is accepted as it always was.
+  assert.equal((await read('record_check', {id:live.id, reason})).version, live.version)
+  assert.equal((await read('save_draft', {...guide, id:revision.id, version:revision.version, reason})).version, revision.version+1)
   // Every argument an existing call sends is still accepted, and nothing new is required.
   const {result:{tools}} = await json(call('/mcp', rpc('tools/list'), env.AGENT_TOKEN))
   const schema = name => tools.find(tool => tool.name === name).inputSchema
@@ -1039,11 +1044,16 @@ test('behind is one rule: a translation published from an older version of its o
   const second = await publish(revision)
   assert.deepEqual(await standing(original.id), ['published', 'behind', false])
   assert.deepEqual([(await entry(live.id)).behind, (await entry(waiting.id)).behind], [true, false])
-  // An edit that does not name the new version leaves it behind. One that does is an update waiting.
+  // An edit that does not name the new version leaves the translation behind, saved and published.
   const {basis, ...text} = live
   const edited = await save({...text, body:'Open your account page.'})
   assert.deepEqual([edited.basis, edited.behind, edited.updateWaiting], [2, true, false])
-  const followed = await save({...edited, body:'Open your profile.', basis:second.publishedVersion})
+  const typo = await publish(edited)
+  assert.deepEqual([typo.basis, typo.behind, typo.version, typo.publishedVersion], [2, true, 4, 4])
+  assert.deepEqual(await standing(original.id), ['published', 'behind', false])
+  assert.equal((await json(site.call('/api/public?lang=en'))).articles[0].basis, 2)
+  // One that names it is an update waiting, and current once published.
+  const followed = await save({...text, version:typo.version, body:'Open your profile.', basis:second.publishedVersion})
   assert.deepEqual([followed.basis, followed.behind, followed.updateWaiting], [4, true, true])
   assert.deepEqual(await standing(original.id), ['published', 'behind', true])
   const current = await publish(followed)
@@ -1076,8 +1086,15 @@ test('a text never lands on the row of another language', async t => {
     'This id is the es text of the guide. It has no en translation yet. Create one with translates, lang and basis.')
   assert.equal(await refused('save_draft', {...english, id:translation.id, version:1, lang:'en', translates:bare.id, reason}),
     'This id is not a translation of that guide. Read the drafts again.')
-  assert.equal(await refused('save_draft', {...english, id:original.id, version:original.version, translates:original.id, reason}),
+  assert.equal(await refused('save_draft', {...english, id:original.id, version:original.version, lang:'es', translates:original.id, reason}),
     'This id is not a translation of that guide. Read the drafts again.')
+  // An id with no language at all is refused too: list_behind hands out the id of the original next to a text to translate.
+  assert.equal(await refused('save_draft', {...english, id:original.id, version:original.version, reason}),
+    'This site has several languages. Send lang with id: this article is in es.')
+  assert.equal(await refused('save_draft', {...english, id:original.id, version:original.version, basis:2, reason}),
+    'This site has several languages. Send lang with id: this article is in es.')
+  assert.equal(await refused('record_check', {id:translation.id, reason}), 'This site has several languages. Send lang with id: this article is in en.')
+  assert.equal(await refused('record_check', {id:'missing', reason}), 'This site has several languages. Send lang with id.')
   assert.equal(await refused('record_check', {id:original.id, lang:'en', reason}),
     'This id is the es text of the guide. Its en text is '+translation.id+' at version 1.')
   // A new text in another language is a translation or nothing.
@@ -1113,7 +1130,7 @@ test('a text never lands on the row of another language', async t => {
     'The original is not published at that version or the URL is taken. Refresh before retrying.')
   assert.equal((await json(manage())).articles.length, 3)
   assert.equal((await read('save_draft', {...english, id:translation.id, version:2, lang:'en', basis:moved.publishedVersion, reason})).basis, 4)
-  assert.equal(await refused('save_draft', {...guide, id:original.id, version:moved.version, basis:4, reason}), 'Only a translation has a basis.')
+  assert.equal(await refused('save_draft', {...guide, id:original.id, version:moved.version, lang:'es', basis:4, reason}), 'Only a translation has a basis.')
 
   // Two creations race for the same language: one row, and the loser learns its id.
   const create = () => use('save_draft', {...english, title:'Close the account', translates:bare.id, lang:'en', basis:again.publishedVersion, reason})
@@ -1180,7 +1197,7 @@ test('a writer or an agent drafts a translation and only a reviewer publishes it
 
 test('list_behind names the sections of the original that changed since the translation followed it', async t => {
   const site = bilingual(t)
-  const {json, save, publish, translate} = site
+  const {env, call, json, save, publish, translate} = site
   const {read, use} = agentOf(site)
   const ferry = {title:'¿Cómo cambio mi salida?', category:'Pasajes', keywords:'reprogramar',
     body:'Puedes mover tu pasaje hasta 30 minutos antes de zarpar.\n\n## Elige un nuevo horario\nAbre Mis viajes.\n\n## Paga la diferencia\nRevisa el precio y confirma.'}
@@ -1217,11 +1234,23 @@ test('list_behind names the sections of the original that changed since the tran
     {id:live.id, version:update.version, basis:2, updateWaiting:true})
   await publish(update)
   assert.deepEqual(await read('list_behind'), [untranslated])
+  // The same sections in another order are a change of their own.
+  const last = '## Paga la diferencia\nRevisa el precio, confirma y guarda el recibo.\n\n## Descarga tu pase\nEl pase nuevo reemplaza al anterior.'
+  const swapped = body.replace(last, last.split('\n\n').reverse().join('\n\n'))
+  assert.notEqual(swapped, body)
+  const reordered = await publish(await save({...second, body:swapped}))
+  const moved = (await read('list_behind')).find(item => item.translation)
+  assert.deepEqual([moved.changed, moved.removed, moved.fields], [[], [], ['order']])
+  // Studio asks for the same entry by the id of the translation.
+  const {behind:shown} = await json(call('/api/manage?behind='+live.id, undefined, env.EDITOR_TOKEN))
+  assert.deepEqual([shown.changed, shown.removed, shown.fields, shown.translation], [[], [], ['order'], moved.translation])
+  assert.deepEqual(await json(call('/api/manage?behind='+original.id, undefined, env.EDITOR_TOKEN)), {behind:null})
   // A removed section, the title and the text before the first heading are named too.
-  await publish(await save({...second, title:'¿Cómo cambio de salida?',
-    body:body.replace('30 minutos', '45 minutos').replace('## Elige un nuevo horario\nAbre Mis viajes.\n\n', '')}))
+  await publish(await save({...reordered, title:'¿Cómo cambio de salida?',
+    body:swapped.replace('30 minutos', '45 minutos').replace('## Elige un nuevo horario\nAbre Mis viajes.\n\n', '')}))
   const next = (await read('list_behind')).find(item => item.translation)
-  assert.deepEqual([next.changed, next.removed, next.fields, next.translation.basis], [[], ['Elige un nuevo horario'], ['title','opening'], 4])
+  assert.deepEqual([next.changed, next.removed, next.fields, next.translation.basis],
+    [[], ['Elige un nuevo horario'], ['title','opening','order'], 4])
 })
 
 test('search and the due list follow the language an agent names', async t => {
