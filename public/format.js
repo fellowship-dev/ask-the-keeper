@@ -94,12 +94,9 @@ export function productPath(name) {
   return '#product-' + encodeURIComponent(name)
 }
 
-// The topic of a guide saved without one.
-export const general = 'General'
-
 export function topicPath(category, product) {
   const prefix = product !== undefined ? productPath(product) + '/' : '#'
-  return prefix + 'topic-' + encodeURIComponent(category || general)
+  return prefix + 'topic-' + encodeURIComponent(category)
 }
 
 export function selectedProduct(articles, hash) {
@@ -122,7 +119,7 @@ export function directory(articles, site, hash = '') {
   const names = [...products.keys()].sort((a,b)=>a.localeCompare(b))
   const label = name => escape(name || t.otherGuides)
   const many = names.length > 1
-  const legacyTopic = hash.startsWith('#topic-') && articles.some(a=>topicPath(a.category)===hash)
+  const legacyTopic = hash.startsWith('#topic-') && articles.some(a=>topicPath(a.category || t.general)===hash)
   const switcher = many ? '<div class="products"><a href="'+home+'"'+(current===null?' aria-current="page"':'')+'>'+
     t.allProducts+'</a>'+names.map(name=>
     '<a href="'+home+escape(productPath(name))+'"'+(current===name?' aria-current="page"':'')+'>'+label(name)+'</a>').join('')+'</div>' : ''
@@ -135,7 +132,7 @@ export function directory(articles, site, hash = '') {
   return switcher + names.map(name=>{
     if (current!==null && current!==name) return ''
     const items = products.get(name)
-    if (legacyTopic && !items.some(a=>topicPath(a.category)===hash)) return ''
+    if (legacyTopic && !items.some(a=>topicPath(a.category || t.general)===hash)) return ''
     const title = name || many ? '<div class="product-title"><h2><a href="'+home+escape(productPath(name))+'">'+
       label(name)+'</a></h2><small>'+items.length+(items.length===1?t.guide:t.guides)+'</small></div>' : ''
     return title + topicGrid(items, site, hash, name || many ? name : undefined, !many || current!==null)
@@ -147,7 +144,7 @@ function topicGrid(articles, site, hash, name, showFilters) {
   const home = (site.base ?? '')+'/'
   const groups = new Map()
   for (const item of articles) {
-    const category = item.category || general
+    const category = item.category || t.general
     if (!groups.has(category)) groups.set(category,[])
     groups.get(category).push(item)
   }

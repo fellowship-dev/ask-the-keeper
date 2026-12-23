@@ -18,7 +18,7 @@ const german = {
   certificate: /^(zertifikat|qualifiziert|fortgeschritten|qes$)/,
   access: /^(anmeld|einlogg|passwort|kennwort|konto|zugang|zugriff)/,
   invitation: /^einlad/,
-  download: /^(herunterlad|runterlad|kopie)/,
+  download: /^(herunterlad|runterlad|heruntergelad|runtergelad|kopie)/,
   limits: /^(grenze|begrenz|groe?sse|hoe?chst)/,
   signing: /^(unterschr|unterzeichn|signatur|signier)/,
   documents: /^(dokument|datei|vorlage)/,

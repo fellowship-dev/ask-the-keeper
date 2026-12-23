@@ -843,7 +843,7 @@ test('German is a third language with its own addresses, words and search rules'
   for (const part of ['<html lang="de">', '<h1 id="question">Wie können wir Ihnen helfen?</h1>', 'href="/de/a/e-mail-aendern"',
     '<span class="languages"><a href="/" lang="es" hreflang="es">Español</a><a href="/en/" lang="en" hreflang="en">English</a>' +
       '<span lang="de" aria-current="true">Deutsch</span></span>',
-    '<noscript>Aktivieren Sie JavaScript, um zu suchen.</noscript>']) assert.ok(home.includes(part), part)
+    '<noscript>Bitte aktivieren Sie JavaScript, um die Suche zu nutzen.</noscript>']) assert.ok(home.includes(part), part)
   const page = await html('/de/a/e-mail-aendern')
   for (const part of ['<h1>E-Mail-Adresse ändern</h1>', '<a class="back" href="/de/">← Alle Anleitungen</a>',
     '<link rel="alternate" hreflang="de" href="https://guides.example/de/a/e-mail-aendern">',
@@ -900,6 +900,28 @@ test('another language can have its own name and description, and a site without
   assert.equal('i18n' in cleared, false)
   assert.deepEqual(await names('de'), ['Guides', 'Ayuda', '#123456'])
   assert.deepEqual(await pages(), before)
+})
+
+test('a name for a language the site does not have is refused, and one stored earlier is kept and never shown', async t => {
+  const {env, json, manage, open} = await trilingual(t)
+  const {site} = await open()
+  const i18n = {de:{name:'Hilfe'}, en:{description:'Tickets and travel.'}}
+  const {site:saved} = await json(manage({action:'branding', site:{...site, i18n}}))
+  env.LANGUAGES = 'es,en'
+  for (const refused of [i18n, {de:{name:'Hilfe'}}]) {
+    assert.equal((await manage({action:'branding', site:{...saved, i18n:refused}})).status, 400)
+  }
+  const {i18n:stored, ...shared} = saved
+  const {site:kept} = await json(manage({action:'branding', site:{...shared, accent:'#123456'}}))
+  assert.deepEqual(kept.i18n, i18n)
+  assert.deepEqual([(await open('de')).site.locale, (await open('de')).site.name, (await open('en')).site.description], ['es', 'Guides', 'Tickets and travel.'])
+  const {site:trimmed} = await json(manage({action:'branding', site:{...kept, i18n:{en:i18n.en}}}))
+  assert.deepEqual(trimmed.i18n, {en:i18n.en})
+  // A site with one language has no other language to name.
+  delete env.LANGUAGES
+  assert.equal((await manage({action:'branding', site:{...trimmed, i18n:{en:i18n.en}}})).status, 400)
+  const {i18n:last, ...rest} = trimmed
+  assert.deepEqual((await json(manage({action:'branding', site:rest}))).site.i18n, {en:i18n.en})
 })
 
 test('another language counts the guides it has no translation of', async t => {

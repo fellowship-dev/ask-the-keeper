@@ -246,9 +246,9 @@ SITE=$(curl -s https://YOUR-WORKER/api/manage -H "Authorization: Bearer $EDITOR_
 curl -s https://YOUR-WORKER/api/manage -H "Authorization: Bearer $EDITOR_TOKEN" -H 'Content-Type: application/json' -d "{\"action\":\"branding\",\"site\":$SITE}"
 ```
 
-The example needs `jq`. The first line reads the current settings, which carry the `revision` the save must match, and adds the texts. `i18n` maps a language code to `name` (up to 80 characters), `description` (up to 320) or both. A missing or empty field uses the shared one. The codes are the available languages other than your default, whose texts are the main name and welcome message. Anything else in `i18n` is refused with 400 and nothing is saved. A language's name and description appear on its home, in its page titles and in its `/llms.txt`.
+The example needs `jq`. The first line reads the current settings, which carry the `revision` the save must match, and adds the texts. `i18n` maps a language code to `name` (up to 80 characters), `description` (up to 320) or both. A missing or empty field uses the shared one. The codes are the languages in LANGUAGES other than your default, whose texts are the main name and welcome message. Anything else in `i18n` is refused with 400 and nothing is saved, including a language that is available but not in LANGUAGES. A language's name and description appear on its home, in its page titles and in its `/llms.txt`.
 
-A branding request without `i18n`, which is what Studio sends, keeps the stored texts. Send `"i18n":{}` to remove them all. Once stored, `site.i18n` is part of `GET /api/manage` and `GET /api/public`. A site that never saved any has no such field and renders as before.
+A branding request without `i18n`, which is what Studio sends, keeps the stored texts. Send `"i18n":{}` to remove them all. Texts stored for a language you later take out of LANGUAGES are kept and not shown. Once stored, `site.i18n` is part of `GET /api/manage` and `GET /api/public`. A site that never saved any has no such field and renders as before.
 
 ### German
 
@@ -258,15 +258,18 @@ German guides are searched with rules of their own. English and Spanish search i
 
 - `ß` and `ss` are the same letter: **Strasse** finds **Straße** and the reverse.
 - A guide’s word with an umlaut is also found by its `ae`, `oe` or `ue` spelling and by the bare vowel: **Änderung**, **Aenderung** and **Anderung** all find it. The question is never respelled, so **aktuell** stays as typed. A guide written **Aenderung** is found from **Änderung** only through typo matching, in titles and search terms.
-- A word of five or more letters also finds a longer word that contains it in a title or the search terms: **Änderung** finds **Fahrplanänderung**. Such a match ranks below a guide where the word starts a title word. Topics and the text of a guide are matched by whole words and their beginnings only, so add the parts of an important compound as search terms.
-- German has its own list of filler words, such as **wie**, **kann** and **die**. On English and Spanish pages those words still count.
+- A word of five or more letters also finds a compound that holds it in a title, the search terms or the words of the address: **Änderung** finds **Fahrplanänderung**, **Karte** finds **Speisekarte** and **melde** finds **anmelden**. Such a match ranks below a guide where the word starts a title word. Topics and the text of a guide are matched by whole words and their beginnings only, so add the parts of an important compound as search terms.
+- The word has to start a part of the compound, and three rules decide that. At least two letters with a vowel come before it, so **Reise** does not find **Preise**. After **ver**, **zer**, **ent** or **emp** the consonants that follow belong to the next part, so **Essen** does not find **vergessen**. An umlaut typed in the question is an umlaut in the guide, so **Fähre** does not find **Zahlungsverfahren**. No rule knows every word: **Arten** still finds **Fahrkarten**.
+- A typo is accepted only when the first letter is right. **Lastschrfit** finds **Lastschrift**, and **Reise** is not read as **Preise** with a letter missing.
+- German has its own list of filler words, such as **wie**, **kann**, **die**, **mich** and **nicht**: **Wie kann ich mich anmelden?** searches for **anmelden**. On English and Spanish pages those words still count.
+- A guide saved without a topic is listed under **Allgemein**. On English and Spanish pages it stays under **General**.
 - The topic counters know German words for each topic on German pages. Adjust `german` in public/topics.js for your audience.
 
 A site without `de` in LANGUAGES behaves as before this release, with these differences:
 
 - The home of a second language counts the guides it lacks in place of **Every guide is available in Español**, and its catalog has `site.untranslated`.
 - `POST /api/events` accepts `lang` with a search or miss on a site with several languages. Sites with one language refuse it, and their stored counters are unchanged.
-- The branding request accepts `i18n`.
+- The branding request accepts `i18n`, for the languages in LANGUAGES other than the default.
 
 ## Organize guides by product
 

@@ -22,7 +22,7 @@ test('German words reach the same topics on a German page and change nothing any
   for (const [query,label] of [
     ['Was kostet die Überfahrt?', 'billing'], ['Rechnung herunterladen', 'billing'], ['Gebühr', 'billing'], ['Gebuehren', 'billing'],
     ['Passwort vergessen', 'access'], ['Ich kann mich nicht anmelden', 'access'],
-    ['Einladung erneut senden', 'invitation'], ['Fahrkarte herunterladen', 'download'],
+    ['Einladung erneut senden', 'invitation'], ['Fahrkarte herunterladen', 'download'], ['Bordkarte heruntergeladen', 'download'],
     ['Maximale Größe', 'limits'], ['Dokument unterschreiben', 'signing'], ['Vorlage', 'documents'],
     ['Fehlermeldung', 'support'], ['Störung', 'support'], ['Fahrrad mitnehmen', 'other']
   ]) {

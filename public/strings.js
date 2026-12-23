@@ -5,7 +5,7 @@ export const strings = {
     searchGuides:'Search the guides', searchIn:'Search in ', noMatches:'No matches. Try fewer words.',
     clearSearch:'Clear search', oneResult:'1 result', results:' results',
     noGuides:'No guides have been published yet.', loadFailed:'Couldn’t load the guides.', retry:'Try again',
-    otherGuides:'Other guides', allProducts:'All products', allTopics:'All guides', guide:' guide', guides:' guides',
+    otherGuides:'Other guides', general:'General', allProducts:'All products', allTopics:'All guides', guide:' guide', guides:' guides',
     everyGuide:'Every guide is available in ', moreGuide:' more guide in ', moreGuides:' more guides in ',
     back:'← All guides', unavailable:'Guide unavailable', trySearch:'Try searching for the topic above.',
     onThisPage:'On this page', related:'Related guides', updated:'Updated ',
@@ -19,7 +19,7 @@ export const strings = {
     searchGuides:'Buscar en las guías', searchIn:'Buscar en ', noMatches:'Sin resultados. Prueba con menos palabras.',
     clearSearch:'Borrar búsqueda', oneResult:'1 resultado', results:' resultados',
     noGuides:'Aún no hay guías publicadas.', loadFailed:'No se pudieron cargar las guías.', retry:'Reintentar',
-    otherGuides:'Otras guías', allProducts:'Todos los productos', allTopics:'Todas las guías', guide:' guía', guides:' guías',
+    otherGuides:'Otras guías', general:'General', allProducts:'Todos los productos', allTopics:'Todas las guías', guide:' guía', guides:' guías',
     everyGuide:'Todas las guías están disponibles en ', moreGuide:' guía más en ', moreGuides:' guías más en ',
     back:'← Todas las guías', unavailable:'Guía no disponible', trySearch:'Busca el tema en el buscador.',
     onThisPage:'En esta guía', related:'Guías relacionadas', updated:'Actualizado el ',
@@ -30,17 +30,17 @@ export const strings = {
   },
   de: {
     language:'Deutsch', helpCenter:'Hilfecenter', question:'Wie können wir Ihnen helfen?', contact:'Support kontaktieren',
-    searchGuides:'Anleitungen durchsuchen', searchIn:'Suchen in ', noMatches:'Keine Treffer. Versuchen Sie es mit weniger Wörtern.',
+    searchGuides:'Anleitungen durchsuchen', searchIn:'Suche in ', noMatches:'Keine Treffer. Versuchen Sie es mit weniger Wörtern.',
     clearSearch:'Suche löschen', oneResult:'1 Treffer', results:' Treffer',
     noGuides:'Es wurden noch keine Anleitungen veröffentlicht.', loadFailed:'Die Anleitungen konnten nicht geladen werden.', retry:'Erneut versuchen',
-    otherGuides:'Weitere Anleitungen', allProducts:'Alle Produkte', allTopics:'Alle Anleitungen', guide:' Anleitung', guides:' Anleitungen',
-    everyGuide:'Alle Anleitungen gibt es auf ', moreGuide:' weitere Anleitung auf ', moreGuides:' weitere Anleitungen auf ',
+    otherGuides:'Weitere Anleitungen', general:'Allgemein', allProducts:'Alle Produkte', allTopics:'Alle Anleitungen', guide:' Anleitung', guides:' Anleitungen',
+    everyGuide:'Alle Anleitungen finden Sie auf ', moreGuide:' weitere Anleitung auf ', moreGuides:' weitere Anleitungen auf ',
     back:'← Alle Anleitungen', unavailable:'Anleitung nicht verfügbar', trySearch:'Suchen Sie oben nach dem Thema.',
     onThisPage:'Auf dieser Seite', related:'Verwandte Anleitungen', updated:'Aktualisiert am ',
-    helpful:'War diese Anleitung hilfreich?', yes:'Ja', no:'Nein', thanks:'Vielen Dank für Ihre Rückmeldung!', voteFailed:'Senden fehlgeschlagen. Bitte versuchen Sie es erneut.',
+    helpful:'War diese Anleitung hilfreich?', yes:'Ja', no:'Nein', thanks:'Vielen Dank für Ihre Rückmeldung!', voteFailed:'Ihre Rückmeldung konnte nicht gesendet werden. Bitte versuchen Sie es erneut.',
     copyLink:'Link kopieren', linkCopied:'Link kopiert', copyPrompt:'Kopieren Sie diesen Link',
     languages:'Weitere Sprachen', credit:'Erstellt mit ',
-    noScript:'Aktivieren Sie JavaScript, um zu suchen.'
+    noScript:'Bitte aktivieren Sie JavaScript, um die Suche zu nutzen.'
   }
 }
 export const shipped = Object.keys(strings)

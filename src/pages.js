@@ -1,4 +1,4 @@
-import {escape as e, directory, flow, general, localLink, articlePath, languageBase} from '../public/format.js'
+import {escape as e, directory, flow, localLink, articlePath, languageBase} from '../public/format.js'
 import {strings, text as words} from '../public/strings.js'
 
 import {rank} from '../public/search.js'
@@ -37,7 +37,7 @@ export function agentText(path,origin,site,articles) {
   if (path===base+'/llms.txt') {
     const groups = new Map()
     for (const a of articles) {
-      const key = [a.product,a.category || general].filter(Boolean).map(line).join(' · ')
+      const key = [a.product,a.category || words(site.locale).general].filter(Boolean).map(line).join(' · ')
       groups.set(key,[...(groups.get(key) || []),a])
     }
     const lines = ['# '+line(site.name),...(line(site.description) ? ['','> '+line(site.description)] : [])]

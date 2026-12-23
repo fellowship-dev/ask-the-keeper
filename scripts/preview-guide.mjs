@@ -5,7 +5,7 @@ import {dirname,join} from 'node:path'
 import assert from 'node:assert/strict'
 import {page} from '../src/pages.js'
 import {brandCSS} from '../src/branding.js'
-import {general} from '../public/format.js'
+import {text} from '../public/strings.js'
 import {articleLinks} from './review-guides.mjs'
 import {capture} from './capture.mjs'
 
@@ -14,7 +14,7 @@ assert(file && output, 'Usage: node scripts/preview-guide.mjs guide.json NEW_PRI
 const {article,site:custom={},links=[]} = JSON.parse(await readFile(file,'utf8'))
 assert(article.title?.trim() && article.body?.trim(), 'Missing guide title or body')
 const site = {name:'Help',locale:'en',description:'',accent:'#00685e',...custom}
-const draft = {slug:'preview',category:general,...article,id:'preview',updated:Date.now()}
+const draft = {slug:'preview',category:text(site.locale).general,...article,id:'preview',updated:Date.now()}
 assert(/^[a-z0-9-]+$/.test(draft.slug))
 const catalog = {site,articles:[draft],signals:{}}
 const target = new URL('/a/'+draft.slug,'https://preview.invalid')
