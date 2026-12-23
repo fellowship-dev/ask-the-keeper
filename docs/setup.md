@@ -90,9 +90,9 @@ For CLI deployment, authenticate with Wrangler, check your selected account, run
 
 An installation made before December 23, 2026 has a Worker and a database named `fellowship-help`. Keep those names in your own configuration when you upgrade; deploying with the new defaults would create a second, empty Worker and database.
 
-The Worker creates missing tables, adds the team role column and rebuilds a history table from before checks on its first request after a deploy, so an existing database needs no manual migration. Existing members become reviewers. History entries are kept.
+The Worker creates missing tables and adds the team role column on its first request after a deploy, so an existing database needs no manual migration. Existing members become reviewers.
 
-Before upgrading, export D1 to protected storage with `npx wrangler d1 export ask-the-keeper --remote --output=backup.sql` using your actual database name and a fresh filename. Verify the export in a separate database. Preserve the binding on redeploy. Keep the prior Worker version for rollback. Rolling back code does not roll back data. A Worker version from before roles ignores them: after such a rollback every member, including a writer, can publish until you restore the newer version, and changes made meanwhile get no history entry. A Worker version from before checks lists an article twice in Studio when its current version has a check.
+Before upgrading, export D1 to protected storage with `npx wrangler d1 export ask-the-keeper --remote --output=backup.sql` using your actual database name and a fresh filename. Verify the export in a separate database. Preserve the binding on redeploy. Keep the prior Worker version for rollback. Rolling back code does not roll back data. A Worker version from before roles ignores them: after such a rollback every member, including a writer, can publish until you restore the newer version, and changes made meanwhile get no history entry.
 
 ## How search works
 

@@ -90,7 +90,7 @@ article pre{white-space:pre-wrap}
 .panel{width:min(94%,540px);padding-bottom:var(--lg)}
 .inviteFields input{flex:1 1 200px}
 #members section,.changes>li{padding:var(--md) 0;border-top:1px solid var(--edge)}
-#members section div,#feedback,#agents p,#agents input,#copyAgent,#checkForm button{margin-top:var(--md)}
+#members section div,#feedback,#agents p,#agents input,#copyAgent,#correctForm button{margin-top:var(--md)}
 #members a{padding-block:var(--sm)}
 #feedback:not(:empty){color:var(--muted);margin-bottom:var(--md)}
 
@@ -120,7 +120,7 @@ article pre{white-space:pre-wrap}
   #edit input,#body{scroll-margin-block:80px}
 }
 @media(max-width:480px){
-  .inviteFields button,#copyAgent,#checkForm button{width:100%}
+  .inviteFields button,#copyAgent,#correctForm button{width:100%}
   #members .remove{margin-left:0}
   #login{padding:var(--lg)}
   .taxonomy{display:block}

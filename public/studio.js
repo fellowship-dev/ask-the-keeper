@@ -206,7 +206,8 @@ function openArticle(article) {
   $('state').textContent = state(article)
   $('sharing').hidden = !hasLive(article)
   $('due').hidden = !article?.due
-  const latest = [article?.change,article?.checked].filter(Boolean).sort((a,b) => b.time-a.time)[0]
+  const pending = article?.version !== article?.publishedVersion
+  const latest = [article?.change,!pending && article?.checked].filter(Boolean).sort((a,b) => b.time-a.time)[0]
   $('trail').hidden = !latest
   $('past').open = false
   $('changes').replaceChildren()
@@ -520,15 +521,15 @@ function transition(action) {
 $('publish').onclick = () => { $('review').close(); transition('publish') }
 $('withdraw').onclick = () => { if (confirm(t('withdraw'))) transition('unpublish') }
 $('correct').onclick = () => {
-  $('checkForm').reset()
-  $('checked').showModal()
+  $('correctForm').reset()
+  $('correctDialog').showModal()
 }
-$('checkForm').onsubmit = event => {
+$('correctForm').onsubmit = event => {
   event.preventDefault()
   const {id} = current
-  const reason = $('checkReason').value
-  const sources = $('checkSources').value.split('\n').map(line => line.trim()).filter(Boolean)
-  $('checked').close()
+  const reason = $('correctReason').value
+  const sources = $('correctSources').value.split('\n').map(line => line.trim()).filter(Boolean)
+  $('correctDialog').close()
   run(async () => {
     const {article} = await request('/api/manage',{action:'check',id,reason,sources})
     articles = articles.map(a => a.id === id ? article : a)

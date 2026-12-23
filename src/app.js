@@ -2,7 +2,7 @@ import {branding, saveBranding, brandImage, brandCSS} from './branding.js'
 import {page, discovery, agentText} from './pages.js'
 import {suggest} from '../public/search.js'
 import {record} from './analytics.js'
-import {Problem, database, drafts, evidence, history, published, mutate, recordCheck, reviewDays} from './store.js'
+import {Problem, database, drafts, evidence, history, published, mutate, recordCheck, checkDays} from './store.js'
 import {rpc} from './mcp.js'
 
 function check(ok,status,message) {
@@ -69,7 +69,7 @@ async function route(req,env,access) {
   check(by===access || key?.trim().length>=32 && env.AGENT_TOKEN!==env.EDITOR_TOKEN &&
     req.headers.get('authorization')==='Bearer '+key,401,'Check your access key.')
   const db = await database(env.DB)
-  const days = reviewDays(env.REVIEW_DAYS)
+  const days = checkDays(env.REVIEW_DAYS)
   if (read) {
     const article = url.searchParams.get('history')
     return Response.json(article ? {history:await history(db,article)} : {site:await branding(db,env),articles:await drafts(db,days)})

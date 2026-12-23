@@ -181,14 +181,14 @@
   <div id="members"></div>
   <button id="backTeam" hidden data-t="backTeam"></button>
 </dialog>
-<dialog class="panel" id="checked" aria-labelledby="checkedTitle">
-  <div class="row"><h1 id="checkedTitle" data-t="stillCorrect"></h1><button data-close data-t="close"></button></div>
-  <form id="checkForm">
+<dialog class="panel" id="correctDialog" aria-labelledby="correctTitle">
+  <div class="row"><h1 id="correctTitle" data-t="stillCorrect"></h1><button data-close data-t="close"></button></div>
+  <form id="correctForm">
     <p class="hint" data-t="checkHelp"></p>
-    <label for="checkReason" data-t="reason"></label>
-    <input autofocus id="checkReason" required maxlength="300">
-    <label for="checkSources" data-t="sourceLines"></label>
-    <textarea id="checkSources" rows="3"></textarea>
+    <label for="correctReason" data-t="reason"></label>
+    <textarea autofocus id="correctReason" rows="2" required maxlength="300"></textarea>
+    <label for="correctSources" data-t="sourceLines"></label>
+    <textarea id="correctSources" rows="3"></textarea>
     <button class="primary" data-t="recordCheck"></button>
   </form>
 </dialog>

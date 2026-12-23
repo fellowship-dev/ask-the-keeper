@@ -464,9 +464,15 @@ test('a database created before roles and history keeps serving, saving and publ
   assert.equal(draft.change.person, 'key')
   await change({action:'publish', id:draft.id, version:draft.version})
   assert.match((await catalog()).articles[0].body, /45 minutes/)
+  const check = {action:'check', id:draft.id, reason:'Compared with the booking screen'}
+  assert.equal((await change(check)).checked.person, 'key')
   // A later cold start meets the migrated schema and changes nothing.
   env.DB = {...env.DB}
   assert.equal((await catalog()).articles.length, 1)
+  assert.equal((await change(check)).version, 4)
+  const {history:trail} = await json(call('/api/manage?history=' + draft.id, undefined, env.EDITOR_TOKEN))
+  assert.deepEqual(trail.map(h => [h.version, h.action]), [[4, 'check'], [4, 'check'], [4, 'publish'], [3, 'save']])
+  await assert.rejects(env.DB.prepare("INSERT INTO history VALUES(?,4,'publish','key',NULL,NULL,NULL,4,NULL)").bind(draft.id).run())
   assert.equal((await columns()).filter(name => name === 'role').length, 1)
   const post = (user, data) => team(new Request('https://guides.example/api/team', {method:'POST',
     headers:{origin:'https://guides.example', 'Content-Type':'application/json'}, body:JSON.stringify(data)}), env, user)
@@ -593,41 +599,13 @@ test('a published article is due after the review interval until a check or a ne
   assert.equal((await manage({action:'check', id:live.id, reason})).status, 409)
   assert.deepEqual(await ids(), [gate.id])
   assert.doesNotMatch(JSON.stringify(await catalog()), /checked|Compared|Harbour|example\.org/)
-})
-
-test('a database created before checks keeps its history and accepts a check', async t => {
-  const {env, json, manage, change, catalog} = fixture(t)
-  for (const sql of [
-    `CREATE TABLE answers (id TEXT PRIMARY KEY, slug TEXT UNIQUE NOT NULL,
-      draft TEXT NOT NULL, version INTEGER NOT NULL, updated INTEGER NOT NULL,
-      live TEXT, liveVersion INTEGER, published INTEGER)`,
-    `CREATE TABLE history (article TEXT NOT NULL, version INTEGER NOT NULL, action TEXT NOT NULL,
-      person TEXT NOT NULL, agent TEXT, reason TEXT, sources TEXT, time INTEGER NOT NULL,
-      snapshot TEXT, PRIMARY KEY (article, version))`,
-    "INSERT INTO history VALUES('sailing',1,'save','crew@example.org','Ferry Desk','New route','[\"Harbour notice 12\"]',1,NULL)",
-    "INSERT INTO history VALUES('sailing',2,'publish','admin@example.org',NULL,NULL,NULL,2,'{}')"
-  ]) await env.DB.prepare(sql).run()
-  const old = JSON.stringify(sailing)
-  await env.DB.prepare('INSERT INTO answers VALUES(?,?,?,2,1,?,2,2)').bind('sailing','change-sailing',old,old).run()
-  const before = [[2, 'publish', 'admin@example.org', []], [1, 'save', 'crew@example.org', ['Harbour notice 12']]]
-  const [article] = (await json(manage())).articles
-  assert.equal(article.due, true)
-  assert.equal(article.change.action, 'publish')
-  const check = {action:'check', id:'sailing', reason:'Compared with the booking screen'}
-  for (const expected of [2,2]) assert.equal((await change(check)).version, expected)
-  const after = [[2, 'check', 'key', []], [2, 'check', 'key', []], ...before]
-  const rows = async () => (await env.DB.prepare('SELECT version,action,person,sources FROM history ORDER BY time DESC,rowid DESC').all())
-    .results.map(h => [h.version, h.action, h.person, JSON.parse(h.sources) ?? []])
-  assert.deepEqual(await rows(), after)
-  assert.equal((await catalog()).articles.length, 1)
-  // A later cold start meets the rebuilt table. A slower first request rebuilds it again.
+  // A check that stored no row is an error, never a silent success.
   const {prepare} = env.DB
-  for (const pk of [0,1]) {
-    env.DB = {...env.DB, prepare:sql => sql === 'PRAGMA table_info(history)' ? {all:async () => ({results:[{pk}]})} : prepare(sql)}
-    assert.equal((await catalog()).articles.length, 1)
-    assert.deepEqual(await rows(), after)
-  }
-  const saved = await change({action:'save', article:{...article, body:'Change it up to 45 minutes before departure.'}})
-  assert.deepEqual([saved.version, saved.change.action, saved.checked.action], [3, 'save', 'check'])
-  await assert.rejects(env.DB.prepare("INSERT INTO history VALUES('sailing',3,'publish','key',NULL,NULL,NULL,3,NULL)").run())
+  env.DB = {...env.DB, prepare:sql => sql.includes('INTO history') ?
+    {bind:() => ({all:async () => ({results:[]})})} : prepare(sql)}
+  const lost = await manage({action:'check', id:gate.id, reason})
+  assert.equal(lost.status, 500)
+  assert.equal((await lost.json()).error, 'The check was not recorded. Try again.')
+  env.DB = {...env.DB, prepare}
+  assert.equal((await json(manage({action:'check', id:gate.id, reason}))).article.checked.time, now)
 })
