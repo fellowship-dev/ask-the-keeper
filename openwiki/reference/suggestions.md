@@ -13,3 +13,14 @@ The response shape is `{"articles":[{"title":"Where is my boarding pass?","url":
 Return up to three links. Show titles as text and keep the original form and send action available if suggestions fail, time out or miss the task. Debounce, cancel older requests and ignore late results. Apply rate limits at your integration boundary. To keep the question inside your network, cache GET /api/public server-side and call `suggest(catalog, query, product)` from public/search.js instead. It returns article objects. Expose only their title and canonical article URL.
 
 Ranking uses the existing lexical search, then tries combinations of at least two matching terms from the first 16 distinct substantive words. No LLM, embeddings or guaranteed meaning match. Test actual phrasing, misspellings, similar questions requiring different actions and questions with no answer before enabling a form. A click alone cannot establish a prevented ticket.
+
+## Check a question set before enabling a form
+
+Write the questions people actually ask, each with the slug of the guide that should answer it, or `null` when no guide does:
+
+~~~json
+[{"query":"I lost my boarding pass","expect":"find-ticket"},
+ {"query":"Can I bring a kayak?","expect":null}]
+~~~
+
+Then run `node scripts/eval-suggest.mjs cases.json https://YOUR-WORKER`. It downloads the public catalog and ranks locally, so the questions stay on your machine. Each line shows whether the expected guide was among the three suggestions. The command fails unless at least 80% of answerable questions reach their guide and at most one question with no guide is offered a link; pass other limits as the third and fourth arguments. Keep real questions out of this repository.
