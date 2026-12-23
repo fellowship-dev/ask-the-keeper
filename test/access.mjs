@@ -4,6 +4,9 @@ import {chromium} from 'playwright'
 import {randomBytes, createHash} from 'node:crypto'
 
 const base = 'https://127.0.0.1:8791'
+// test/team.mjs runs next and opens this draft to capture how Studio shows an agent's change.
+const agentDraft = {title:'Can I change the name on a ticket?',category:'Tickets',
+  body:'Yes. Open **My trips**, choose the crossing and select **Edit passenger** up to one hour before departure.'}
 const browser = await chromium.launch()
 const callback = createServer((req,res)=>res.end('Complete'))
 await new Promise(resolve=>callback.listen(0,'127.0.0.1',resolve))
@@ -74,6 +77,12 @@ try {
     const result = await api.post('/mcp',{headers,data:{jsonrpc:'2.0',id:1,method:'tools/list'}})
     assert.equal(result.status(),200)
     assert.deepEqual((await result.json()).result.tools.map(t=>t.name),['search','usefulness_report','list_drafts','save_draft'])
+    const reason = 'Passengers ask after booking under a nickname'
+    const sources = ['Ticket office decision 7','https://example.org/fares']
+    const saved = await api.post('/mcp',{headers,data:{jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'save_draft',
+      arguments:{...agentDraft,reason,sources}}}})
+    const {time,...change} = JSON.parse((await saved.json()).result.content[0].text).change
+    assert.deepEqual(change,{action:'save',person:guest['x-test-user'],agent:'Ferry',reason,sources})
     const check = ()=>api.post('/mcp',{headers,data:{jsonrpc:'2.0',id:2,method:'tools/list'}})
     async function remove(id) {
       assert.equal((await team(user,{action:'remove',id,active:true})).status(),200)

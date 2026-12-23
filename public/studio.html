@@ -51,6 +51,7 @@
         <span id="unsaved" hidden data-t="unsaved"></span>
         <button id="reload" data-t="refresh"></button>
       </div>
+      <p class="hint" id="writerNote" hidden data-t="writerNote"></p>
       <form id="edit">
         <label for="title" data-t="question"></label>
         <input id="title" required>
@@ -86,7 +87,6 @@
           <button type="submit" id="save" data-t="save"></button>
           <button type="button" id="preview" class="primary" data-t="preview"></button>
         </div>
-        <p class="hint" id="writerNote" hidden data-t="writerNote"></p>
       </form>
       <div id="sharing" hidden>
         <div class="row">
@@ -100,7 +100,7 @@
         <div id="lastChange"></div>
         <details id="past">
           <summary data-t="history"></summary>
-          <ol id="changes"></ol>
+          <ol class="changes" id="changes"></ol>
         </details>
       </div>
     </section>
@@ -114,7 +114,7 @@
     <div id="reviewBody"></div>
     <p class="hint" id="reviewTerms"></p>
   </article>
-  <div id="reviewChange"></div>
+  <ol class="changes" id="reviewChanges"></ol>
   <div class="confirm">
     <p id="publicNote"></p>
     <button id="publish" class="primary" data-t="publish"></button>

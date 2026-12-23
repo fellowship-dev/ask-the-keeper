@@ -131,12 +131,11 @@ export function worker(identify) {
       if (path==='/api/access') {
         const email = enabled && await identify(req,env)
         const member = email && await membership(env,email)
-        const editor = !!member
         const db = await database(env.DB)
         const site = await branding(db,env)
         const invite = new URL(req.url).searchParams.get('invite')
         const pending = await pendingInvite(db,invite,email)
-        return Response.json({site,pending,google:enabled,editor,role:member?.role || null,owner:!!email && owner(env,email),email:email||null,denied:!!email && !editor},
+        return Response.json({site,pending,google:enabled,member:!!member,role:member?.role || null,owner:!!email && owner(env,email),email:email||null,denied:!!email && !member},
           {headers:{'Cache-Control':'no-store'}})
       }
       if (!enabled) return app.fetch(req,env)

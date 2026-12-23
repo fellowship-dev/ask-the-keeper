@@ -16,6 +16,7 @@ const copy = {
   rights:['A reviewer publishes, unpublishes and changes branding. A writer saves drafts for a reviewer to publish.','Un revisor publica, retira y cambia la marca. Un redactor guarda borradores para que un revisor los publique.'],
   role:['Role','Rol'],reviewer:['Reviewer','Revisor'],writer:['Writer','Redactor'],
   writerNote:['A reviewer publishes your saved draft.','Un revisor publica tu borrador guardado.'],
+  reviewerOnly:['A reviewer has to do this. Reload to see your current role.','Esto lo debe hacer un revisor. Recarga para ver tu rol actual.'],
   history:['History','Historial'],reason:['Reason','Motivo'],sources:['Sources','Fuentes'],
   saveBy:['Draft saved by','Borrador guardado por'],publishBy:['Published by','Publicado por'],
   unpublishBy:['Unpublished by','Retirado por'],through:['through','mediante'],
@@ -111,6 +112,7 @@ async function request(path, body) {
   })
   const data = await response.json()
   if (!response.ok) throw Object.assign(new Error(response.status === 409 ? t('stale') :
+    response.status === 403 && path === '/api/manage' && !token ? t('reviewerOnly') :
     [401,403].includes(response.status) ? t(token?'denied':'expiredSession') : data.error || t('offline')),{status:response.status})
   return data
 }
@@ -258,7 +260,7 @@ async function start() {
   const state = await request('/api/access'+(invite?'?invite='+encodeURIComponent(invite):''))
   access = state
   localize(state.site)
-  if (state.editor && !invite) return run(load)
+  if (state.member && !invite) return run(load)
   if (!state.google) {
     $('welcome').hidden = true
     const label = element('label',t('key'))
@@ -352,13 +354,14 @@ function describe(change) {
   }
   return el
 }
-$('past').ontoggle = async () => {
+async function listChanges(list,since,limit) {
   const article = current
-  if (!$('past').open || !article) return
+  list.replaceChildren()
+  if (!article) return
   try {
     const {history} = await request('/api/manage?history='+encodeURIComponent(article.id))
     if (current!==article) return
-    $('changes').replaceChildren(...history.map(change=>{
+    list.replaceChildren(...history.filter(change=>change.version>since).slice(0,limit).map(change=>{
       const item = element('li','')
       item.append(describe(change))
       return item
@@ -367,6 +370,7 @@ $('past').ontoggle = async () => {
     notice(error.constructor === Error ? error.message : t('offline'), true)
   }
 }
+$('past').ontoggle = () => { if ($('past').open) listChanges($('changes'),0,50) }
 $('backTeam').onclick = ()=>refreshTeam()
 function memberRow(person,sharing) {
   const active = !!person.accepted
@@ -489,7 +493,7 @@ $('preview').onclick = () => {
   const terms = $('keywords').value.trim()
   $('reviewTerms').textContent = terms ? t('terms') + ' · ' + terms : ''
   $('reviewBody').replaceChildren()
-  $('reviewChange').replaceChildren(...current?.change ? [describe(current.change)] : [])
+  listChanges($('reviewChanges'),current?.publishedVersion ?? 0,10)
   render($('reviewBody'),$('body').value)
   for (const a of $('reviewBody').querySelectorAll('a')) a.target = '_blank'
   $('publicNote').hidden = $('publish').hidden

@@ -59,10 +59,10 @@ nav small,#members small,.change small{display:block;font-weight:400;margin-top:
 .taxonomy{grid-template-columns:repeat(3,minmax(0,1fr));border:0;margin:0;padding:0;min-width:0}
 .taxonomy div{align-content:end}
 .actions{margin-top:var(--lg);justify-content:flex-end}
-#sharing,#trail,#reviewChange:not(:empty){margin-top:var(--md);border-top:1px solid var(--edge);padding-top:var(--md)}
+#sharing,#trail{margin-top:var(--md);border-top:1px solid var(--edge);padding-top:var(--md)}
 .change p,.change ul{margin:var(--sm) 0 0}
 .change ul{padding-left:var(--lg)}
-#changes{list-style:none;margin:0;padding:0}
+.changes{list-style:none;margin:0;padding:0}
 
 dialog{width:min(94%,740px);padding:0 var(--xl);overflow-wrap:anywhere}
 body:has(dialog[open]){overflow:hidden}
@@ -87,7 +87,7 @@ article pre{white-space:pre-wrap}
 #branding input[type=file]{font-size:.875rem}
 .panel{width:min(94%,540px);padding-bottom:var(--lg)}
 .inviteFields input{flex:1 1 200px}
-#members section,#changes li{padding:var(--md) 0;border-top:1px solid var(--edge)}
+#members section,.changes li{padding:var(--md) 0;border-top:1px solid var(--edge)}
 #members section div,#feedback,#agents p,#agents input,#copyAgent{margin-top:var(--md)}
 #members a{padding-block:var(--sm)}
 #feedback:not(:empty){color:var(--muted);margin-bottom:var(--md)}

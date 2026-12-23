@@ -53,9 +53,12 @@ export async function database(db) {
         ON activity(event,dimension,total) WHERE event IN ('yes','no')`)
     ])
     // Installations created before roles keep their team table. Add the column once.
+    // Two first requests can both try. The later one finds the column already there.
     const {results} = await db.prepare('PRAGMA table_info(team)').all()
     if (!results.some(column => column.name === 'role')) {
-      await db.prepare("ALTER TABLE team ADD COLUMN role TEXT NOT NULL DEFAULT 'reviewer'").run()
+      await db.prepare("ALTER TABLE team ADD COLUMN role TEXT NOT NULL DEFAULT 'reviewer'").run().catch(error => {
+        if (!/duplicate column/i.test(error.message)) throw error
+      })
     }
     initialized.add(db)
   }

@@ -441,7 +441,7 @@ test('an agent draft records who approved it, the client, the reason and its sou
 })
 
 test('a database created before roles and history keeps serving, saving and publishing', async t => {
-  const {env, json, manage, change, catalog} = fixture(t)
+  const {env, call, json, manage, change, catalog} = fixture(t)
   env.EDITOR_EMAILS = 'admin@example.org'
   for (const sql of [
     `CREATE TABLE team (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, invitedBy TEXT NOT NULL,
@@ -473,6 +473,14 @@ test('a database created before roles and history keeps serving, saving and publ
   env.PUBLIC_ORIGIN = 'https://guides.example'
   const {members} = await json(post('admin@example.org', {action:'role', id:'crew', role:'writer'}))
   assert.deepEqual(members.map(m => [m.id, m.role]), [['guest','reviewer'], ['crew','writer']])
+  // Two first requests race: the slower one still sees the old columns, then meets the new one.
+  const {prepare} = env.DB
+  const stale = sql => sql.startsWith('PRAGMA') ? {all:async () => ({results:[]})} : prepare(sql)
+  env.DB = {...env.DB, prepare:stale}
+  assert.equal((await catalog()).articles.length, 1)
+  env.DB = {...env.DB, prepare:sql => sql.startsWith('ALTER') ?
+    {run:async () => { throw new Error('disk I/O error') }} : stale(sql)}
+  assert.equal((await call('/api/public')).status, 500)
 })
 
 test('the owner chooses a role with the invitation and can change it afterwards', async t => {
