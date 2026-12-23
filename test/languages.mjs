@@ -171,12 +171,17 @@ async function studio(page, device, ui) {
   }
   if (ui === 'en') {
     // The site's interface is Spanish. The English pass reads the same data with the interface language changed.
-    await page.route(url => ['/api/access','/api/manage'].includes(url.pathname), async route => {
+    // Only the two answers that carry the site. A request the page gave up on has no answer to change.
+    await page.route(url => ['/api/access','/api/manage'].includes(url.pathname) && !url.search, async route => {
       if (route.request().method() !== 'GET') return route.continue()
-      const response = await route.fetch()
-      const data = await response.json()
-      if (data.site) data.site.locale = 'en'
-      await route.fulfill({response,json:data})
+      try {
+        const response = await route.fetch()
+        const data = JSON.parse(await response.text())
+        data.site.locale = 'en'
+        await route.fulfill({response,json:data})
+      } catch {
+        await route.continue().catch(() => {})
+      }
     })
   }
   const [sailingGuide,,dogs] = originals
