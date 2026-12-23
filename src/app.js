@@ -88,7 +88,7 @@ async function route(req,env,access) {
   check(req.method==='POST' || (read && path==='/api/manage'),405,'Method not allowed.')
   const origin = req.headers.get('origin')
   check(!origin || origin===url.origin,403,'Unexpected origin.')
-  if (path==='/api/events') return Response.json(await record(await database(env.DB),await payload(req)))
+  if (path==='/api/events') return Response.json(await record(await database(env.DB),await payload(req),langs))
   if (path==='/api/suggest') {
     const {query,product,lang} = await payload(req)
     check(typeof query==='string' && query.trim() && query.length<=160,400,'Enter a question of 1–160 characters.')

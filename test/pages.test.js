@@ -123,7 +123,7 @@ test('the documented browser walks are the commands CI runs, in its order',async
 test('every reader string exists in each shipped language and every string a module asks for is in the table',async()=>{
   const {strings,shipped} = await import('../public/strings.js')
   const keys = new Set(shipped.flatMap(lang=>Object.keys(strings[lang])))
-  assert.deepEqual(shipped,['en','es'])
+  assert.deepEqual(shipped,['en','es','de'])
   // The whole table, written out. A changed reader string fails here until this copy is changed on purpose.
   assert.deepEqual(strings,{
     en: {
@@ -132,12 +132,13 @@ test('every reader string exists in each shipped language and every string a mod
       clearSearch:'Clear search', oneResult:'1 result', results:' results',
       noGuides:'No guides have been published yet.', loadFailed:'Couldn’t load the guides.', retry:'Try again',
       otherGuides:'Other guides', allProducts:'All products', allTopics:'All guides', guide:' guide', guides:' guides',
-      everyGuide:'Every guide is available in ',
+      everyGuide:'Every guide is available in ', moreGuide:' more guide in ', moreGuides:' more guides in ',
       back:'← All guides', unavailable:'Guide unavailable', trySearch:'Try searching for the topic above.',
       onThisPage:'On this page', related:'Related guides', updated:'Updated ',
       helpful:'Was this helpful?', yes:'Yes', no:'No', thanks:'Thanks for your feedback!', voteFailed:'Vote failed. Try again.',
       copyLink:'Copy link', linkCopied:'Link copied', copyPrompt:'Copy this link',
-      languages:'Other languages', credit:'Powered by '
+      languages:'Other languages', credit:'Powered by ',
+      noScript:'Enable JavaScript to search. Activa JavaScript para buscar.'
     },
     es: {
       language:'Español', helpCenter:'Centro de ayuda', question:'¿En qué te ayudamos?', contact:'Contactar a soporte',
@@ -145,14 +146,33 @@ test('every reader string exists in each shipped language and every string a mod
       clearSearch:'Borrar búsqueda', oneResult:'1 resultado', results:' resultados',
       noGuides:'Aún no hay guías publicadas.', loadFailed:'No se pudieron cargar las guías.', retry:'Reintentar',
       otherGuides:'Otras guías', allProducts:'Todos los productos', allTopics:'Todas las guías', guide:' guía', guides:' guías',
-      everyGuide:'Todas las guías están disponibles en ',
+      everyGuide:'Todas las guías están disponibles en ', moreGuide:' guía más en ', moreGuides:' guías más en ',
       back:'← Todas las guías', unavailable:'Guía no disponible', trySearch:'Busca el tema en el buscador.',
       onThisPage:'En esta guía', related:'Guías relacionadas', updated:'Actualizado el ',
       helpful:'¿Te sirvió esta guía?', yes:'Sí', no:'No', thanks:'¡Gracias por tu opinión!', voteFailed:'No se pudo enviar. Inténtalo de nuevo.',
       copyLink:'Copiar enlace', linkCopied:'Enlace copiado', copyPrompt:'Copia este enlace',
-      languages:'Otros idiomas', credit:'Creado con '
+      languages:'Otros idiomas', credit:'Creado con ',
+      noScript:'Enable JavaScript to search. Activa JavaScript para buscar.'
+    },
+    de: {
+      language:'Deutsch', helpCenter:'Hilfecenter', question:'Wie können wir Ihnen helfen?', contact:'Support kontaktieren',
+      searchGuides:'Anleitungen durchsuchen', searchIn:'Suchen in ', noMatches:'Keine Treffer. Versuchen Sie es mit weniger Wörtern.',
+      clearSearch:'Suche löschen', oneResult:'1 Treffer', results:' Treffer',
+      noGuides:'Es wurden noch keine Anleitungen veröffentlicht.', loadFailed:'Die Anleitungen konnten nicht geladen werden.', retry:'Erneut versuchen',
+      otherGuides:'Weitere Anleitungen', allProducts:'Alle Produkte', allTopics:'Alle Anleitungen', guide:' Anleitung', guides:' Anleitungen',
+      everyGuide:'Alle Anleitungen gibt es auf ', moreGuide:' weitere Anleitung auf ', moreGuides:' weitere Anleitungen auf ',
+      back:'← Alle Anleitungen', unavailable:'Anleitung nicht verfügbar', trySearch:'Suchen Sie oben nach dem Thema.',
+      onThisPage:'Auf dieser Seite', related:'Verwandte Anleitungen', updated:'Aktualisiert am ',
+      helpful:'War diese Anleitung hilfreich?', yes:'Ja', no:'Nein', thanks:'Vielen Dank für Ihre Rückmeldung!', voteFailed:'Senden fehlgeschlagen. Bitte versuchen Sie es erneut.',
+      copyLink:'Link kopieren', linkCopied:'Link kopiert', copyPrompt:'Kopieren Sie diesen Link',
+      languages:'Weitere Sprachen', credit:'Erstellt mit ',
+      noScript:'Aktivieren Sie JavaScript, um zu suchen.'
     }
   })
+  for (const lang of shipped) assert.deepEqual(Object.keys(strings[lang]),Object.keys(strings.en),lang)
+  // German addresses the reader formally.
+  assert.doesNotMatch(Object.values(strings.de).join(' '),/\b(du|dich|dir|dein\w*|euch|euer\w*)\b/i)
+  assert.match(strings.de.noMatches,/ Sie /)
   for (const lang of shipped) {
     for (const key of keys) assert.ok(typeof strings[lang][key]==='string' && strings[lang][key].trim(),lang+' lacks '+key)
   }
@@ -195,6 +215,42 @@ test('a page in two languages names both and a page in one names neither',async(
   assert.ok(index.endsWith('- [How do I sign?](https://guides.example/en/a/one.md)\n\n## Other languages\n\n- [Español](https://guides.example/llms.txt)\n'))
   assert.equal(agentText('/en/a/one.md',origin,english,translated).headers.get('content-language'),'en')
   assert.equal(agentText('/a/one.md',origin,english,translated).status,404)
+})
+
+test('a German page is German throughout, with every language in the switcher under its own name',async()=>{
+  const three = {...site,name:'Cove Ferry',languages:['es','en','de'],default:'es',base:'/de',locale:'de',
+    description:'Fahrkarten, Einstieg und Reisen zwischen den Inseln.',untranslated:2,support:'https://example.org/hilfe'}
+  const guides = [{slug:'fahrplan',title:'Was passiert bei einer Fahrplanänderung?',category:'Fahrkarten',lang:'de',updated:Date.UTC(2026,11,23),
+    body:'Wir schreiben Ihnen.\n\n## Neue Abfahrt\nSehen Sie nach.\n\n## Erstattung\nAuf Wunsch.',alternates:{es:'/a/cambio',en:'/en/a/change'}},
+    {slug:'fahrrad',title:'Kann ich ein Fahrrad mitnehmen?',category:'Fahrkarten',lang:'de',updated:2000,body:'Ja.',alternates:{}}]
+  const home = await (await page(assets,new URL(origin+'/de/'),three,guides)).text()
+  for (const part of ['<html lang="de">','<title>Hilfecenter · Cove Ferry</title>','<h1 id="question">Wie können wir Ihnen helfen?</h1>',
+    '<p id="description">Fahrkarten, Einstieg und Reisen zwischen den Inseln.</p>','Support kontaktieren ↗','<span id="label">Hilfecenter</span>',
+    '<span class="languages"><a href="/" lang="es" hreflang="es">Español</a><a href="/en/" lang="en" hreflang="en">English</a>'+
+      '<span lang="de" aria-current="true">Deutsch</span></span>',
+    '<p class="elsewhere">2 weitere Anleitungen auf <a href="/" lang="es" hreflang="es">Español</a>.</p>',
+    '<noscript>Aktivieren Sie JavaScript, um zu suchen.</noscript>','Erstellt mit Ask the Keeper']) assert.ok(home.includes(part),part)
+  const guide = await (await page(assets,new URL(origin+'/de/a/fahrplan'),three,guides)).text()
+  for (const part of ['<a class="back" href="/de/">← Alle Anleitungen</a>','<summary>Auf dieser Seite</summary>','<h2>Verwandte Anleitungen</h2>',
+    '<small>Aktualisiert am 23.12.2026</small>','<a href="/a/cambio" lang="es" hreflang="es">Español</a><a href="/en/a/change" lang="en" hreflang="en">English</a>',
+    '<link rel="alternate" hreflang="de" href="https://guides.example/de/a/fahrplan">']) assert.ok(guide.includes(part),part)
+  const gone = await (await page(assets,new URL(origin+'/de/a/nichts'),three,guides)).text()
+  assert.ok(gone.includes('<h1>Anleitung nicht verfügbar</h1><p>Suchen Sie oben nach dem Thema.</p>'))
+  const {language,...other} = (await import('../public/strings.js')).strings.en
+  const english = Object.values(other).map(value=>value.trim()).filter(value=>value.length>3)
+  for (const html of [home,guide,gone]) {
+    assert.doesNotMatch(html,/undefined|\bnull\b/)
+    for (const value of english) assert.ok(!html.includes('>'+value) && !html.includes(value+'<'),value)
+  }
+  const {directory} = await import('../public/format.js')
+  const line = (locale,untranslated) => /<p class="elsewhere">.*<\/p>|$/.exec(directory(guides,{...three,locale,untranslated}))[0]
+  assert.equal(line('de',1),'<p class="elsewhere">1 weitere Anleitung auf <a href="/" lang="es" hreflang="es">Español</a>.</p>')
+  assert.equal(line('en',11),'<p class="elsewhere">11 more guides in <a href="/" lang="es" hreflang="es">Español</a>.</p>')
+  assert.equal(line('en',1),'<p class="elsewhere">1 more guide in <a href="/" lang="es" hreflang="es">Español</a>.</p>')
+  assert.equal(line('de',0),'')
+  assert.equal(line('es',5),'')
+  assert.equal(line('de'),'<p class="elsewhere">Alle Anleitungen gibt es auf <a href="/" lang="es" hreflang="es">Español</a>.</p>')
+  assert.equal(line('en'),'<p class="elsewhere">Every guide is available in <a href="/" lang="es" hreflang="es">Español</a>.</p>')
 })
 
 test('all app surfaces import the system and use its palette and typefaces',async()=>{

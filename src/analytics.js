@@ -5,10 +5,13 @@ const articleEvents = ['view','read','copy','yes','no','first_open','result_open
 const searchEvents = ['search','miss']
 const day = timestamp => new Date(timestamp).toISOString().slice(0,10)
 
-export async function record(db,data) {
-  const {event,id,topic} = data
+// A search on another language's pages names that language, and its counter is kept apart as `de:billing`.
+// The default language sends none, so a site with one language stores what it always did.
+export async function record(db,data,[,...others] = []) {
+  const {event,id,topic,lang} = data
   const search = searchEvents.includes(event)
-  if (Object.keys(data).length !== 2 || (search
+  const named = search && others.includes(lang)
+  if (Object.keys(data).length !== (named ? 3 : 2) || (search
     ? !topics.includes(topic)
     : !articleEvents.includes(event) || typeof id !== 'string' || id.length > 64)) {
     throw new Problem(400,'Invalid event.')
@@ -19,7 +22,7 @@ export async function record(db,data) {
     'SELECT ?,?,id FROM answers WHERE id=? AND live IS NOT NULL'
   const row = await db.prepare(`INSERT INTO activity(day,event,dimension) ${source}
     ON CONFLICT(day,event,dimension) DO UPDATE SET total=total+1 RETURNING event`)
-    .bind(day(Date.now()),event,search ? topic : id).first()
+    .bind(day(Date.now()),event,search ? (named ? lang+':' : '')+topic : id).first()
   if (!row) throw new Problem(404,'Article unavailable.')
   return {ok:true}
 }
@@ -57,19 +60,21 @@ export async function report(db,days=7) {
     for (const counters of [totals,daily.get(day),groups.get(dimension)]) counters[event] += total
   }
   const {results:articles} = await db.prepare(
-    'SELECT id,slug,live IS NOT NULL AS published FROM answers WHERE published IS NOT NULL OR id IN (SELECT dimension FROM activity WHERE day BETWEEN ? AND ?)'
+    `SELECT id,slug,live IS NOT NULL AS published,(SELECT lang FROM translations WHERE id=answers.id) AS lang
+      FROM answers WHERE published IS NOT NULL OR id IN (SELECT dimension FROM activity WHERE day BETWEEN ? AND ?)`
   ).bind(from,through).all()
-  const byTopic = Array.from(queries,([topic,{search,miss}])=>({
-    topic, searches:search+miss, misses:miss, missRate:ratio(miss,search+miss)
-  })).sort((a,b)=>b.misses-a.misses || b.searches-a.searches)
+  const byTopic = Array.from(queries,([dimension,{search,miss}])=>{
+    const [topic,lang] = dimension.split(':').reverse()
+    return {topic, ...(lang && {lang}), searches:search+miss, misses:miss, missRate:ratio(miss,search+miss)}
+  }).sort((a,b)=>b.misses-a.misses || b.searches-a.searches)
   return {
     period:{from,through,days,timezone:'UTC'}, totals:summary(totals),
     daily:Array.from(daily,([day,counts])=>({day,...summary(counts)})),
     topics:byTopic,
-    gaps:byTopic.filter(t=>t.misses>0).map(t=>t.topic),
-    articles:articles.map(({id,slug,published})=>{
+    gaps:byTopic.filter(t=>t.misses>0).map(t=>(t.lang ? t.lang+':' : '')+t.topic),
+    articles:articles.map(({id,slug,published,lang})=>{
       const {view,read,copy,yes,no,first_open,result_open} = guides.get(id) || empty()
-      return {slug,published:Boolean(published),view,read,copy,yes,no,resultOpens:first_open+result_open,
+      return {slug,...(lang && {lang}),published:Boolean(published),view,read,copy,yes,no,resultOpens:first_open+result_open,
         readRate:ratio(read,view),helpfulRate:ratio(yes,yes+no)}
     }).sort((a,b)=>b.no-a.no || b.view-a.view),
     notes:[

@@ -11,8 +11,22 @@ const vocabulary = {
   documents: /^(document|archivo|pdf|file|plantilla|template)/,
   support: /^(error|contact|soporte|support|problem|ayuda|help)/
 }
+// German words for the same topics, tried on a German page only.
+const german = {
+  billing: /^(rechnung|preis|kost|gebue?hr|zahl|bezahl|abbuch|erstatt)/,
+  integration: /^(schnittstelle|anbindung)/,
+  certificate: /^(zertifikat|qualifiziert|fortgeschritten|qes$)/,
+  access: /^(anmeld|einlogg|passwort|kennwort|konto|zugang|zugriff)/,
+  invitation: /^einlad/,
+  download: /^(herunterlad|runterlad|kopie)/,
+  limits: /^(grenze|begrenz|groe?sse|hoe?chst)/,
+  signing: /^(unterschr|unterzeichn|signatur|signier)/,
+  documents: /^(dokument|datei|vorlage)/,
+  support: /^(fehler|kontakt|hilfe|stoe?rung)/
+}
 export const topics = [...Object.keys(vocabulary), 'other']
-export function topicFor(query) {
-  const words = query.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().match(/[a-z]+/g) || []
-  return topics.find(topic => vocabulary[topic] && words.some(word => vocabulary[topic].test(word))) || 'other'
+export function topicFor(query, lang) {
+  const stems = lang === 'de' && german
+  const words = (stems ? query.replace(/ß/g,'ss') : query).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().match(/[a-z]+/g) || []
+  return topics.find(topic => vocabulary[topic] && words.some(word => vocabulary[topic].test(word) || stems && stems[topic].test(word))) || 'other'
 }

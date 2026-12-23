@@ -11,6 +11,8 @@ export function languages(env) {
 }
 
 // A reader can choose the default language and every other one that has a live translation.
+// Another language may have a name and description of its own under settings.i18n. Everything else is shared.
+// Its site also counts the default language's guides it has no translation of.
 export async function branding(db,env,lang) {
   const row = await db.prepare('SELECT settings FROM branding WHERE id=1').first()
   const settings = row ? JSON.parse(row.settings) : {
@@ -19,10 +21,34 @@ export async function branding(db,env,lang) {
   }
   const configured = languages(env)
   const [first] = configured
-  const live = new Set((await pairs(db,configured)).map(pair => pair.lang))
-  const open = configured.filter(code => code === first || live.has(code))
+  const links = await pairs(db,configured)
+  const open = configured.filter(code => code === first || links.some(pair => pair.lang === code))
   const locale = open.includes(lang) ? lang : first
-  return {...settings, locale, languages:open, default:first, base:languageBase(locale,first)}
+  const site = {...settings, ...settings.i18n?.[locale], locale, languages:open, default:first, base:languageBase(locale,first)}
+  if (locale !== first) {
+    const {total} = await db.prepare('SELECT COUNT(*) AS total FROM answers WHERE live IS NOT NULL AND id NOT IN (SELECT id FROM translations)').first()
+    site.untranslated = total - links.filter(pair => pair.lang === locale).length
+  }
+  return site
+}
+
+const limits = {name:80, description:320}
+// The names and descriptions of the other languages, as {de:{name,description}}. An empty field uses the shared one.
+function overrides(value,first) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) invalid()
+  const kept = {}
+  for (const [code,fields] of Object.entries(value)) {
+    if (!shipped.includes(code) || code === first || !fields || typeof fields !== 'object' || Array.isArray(fields) ||
+        Object.keys(fields).some(key => !Object.hasOwn(limits,key))) invalid()
+    const entry = {}
+    for (const [key,max] of Object.entries(limits)) {
+      const text = fields[key] ?? ''
+      if (typeof text !== 'string' || text.length > max) invalid()
+      if (text.trim()) entry[key] = text.trim()
+    }
+    if (Object.keys(entry).length) kept[code] = entry
+  }
+  return Object.keys(kept).length ? kept : undefined
 }
 
 function invalid() { throw new Problem(400,'Check the brand fields and HTTPS support link.') }
@@ -50,8 +76,8 @@ function image(value,previous,icon) {
 
 export async function saveBranding(db,env,site) {
   const previous = await branding(db,env)
-  if (!site || typeof site.name!=='string' || !site.name.trim() || site.name.length>80 ||
-      typeof site.description!=='string' || site.description.length>320 ||
+  if (!site || typeof site.name!=='string' || !site.name.trim() || site.name.length>limits.name ||
+      typeof site.description!=='string' || site.description.length>limits.description ||
       typeof site.attribution!=='boolean' || typeof site.support!=='string' || site.support.length>500 ||
       typeof site.accent!=='string' || !/^#[0-9a-f]{6}$/i.test(site.accent) ||
       typeof site.logo!=='string' || typeof site.favicon!=='string') invalid()
@@ -65,13 +91,16 @@ export async function saveBranding(db,env,site) {
   const logo = image(site.logo,previous.logo,false)
   const favicon = image(site.favicon,previous.favicon,true)
   const revision = previous.revision + 1
+  // A request without i18n keeps the stored names and descriptions of the other languages.
+  const i18n = site.i18n === undefined ? previous.i18n : overrides(site.i18n,previous.default)
   const settings = {
     name:site.name.trim(), description:site.description.trim(), support:site.support,
     accent:site.accent, attribution:site.attribution, revision,
     coast:typeof site.coast==="boolean" ? site.coast : previous.coast ?? !site.logo,
     wordmark:logo===null ? !!previous.wordmark : !!logo.wide,
     logo:site.logo?'/brand/logo.png?v='+revision:'',
-    favicon:site.favicon?'/brand/favicon.png?v='+revision:''
+    favicon:site.favicon?'/brand/favicon.png?v='+revision:'',
+    ...(i18n && {i18n})
   }
   const row = await db.prepare(`INSERT INTO branding (id,settings,logo,favicon,revision)
     VALUES (1,?,?,?,?) ON CONFLICT(id) DO UPDATE SET settings=excluded.settings,

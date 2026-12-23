@@ -18,7 +18,7 @@ Use fictional examples in issues, pull requests, screenshots and test fixtures. 
 
 ## Run the browser walks
 
-These are the browser commands of the [CI workflow](.github/workflows/check.yml), in its order. They need Node.js 22.19 or newer, npm, `curl` and `openssl`, and ports 8791, 8787 and 8788 free. They overwrite `.dev.vars` and fill the local database, so use a disposable checkout. Before each run, delete `.wrangler/state` and `test-results`. The team walk expects no published articles. Each walk is one CI step, written for a script that stops at the first failure. Run it as a script. Pasted into a terminal, a failing `exit 1` closes it. Every walk but the demo leaves a server running in the background. Stop it when you are done.
+These are the browser commands of the [CI workflow](.github/workflows/check.yml), in its order. They need Node.js 22.19 or newer, npm, `curl` and `openssl`, and ports 8791, 8787, 8788 and 8789 free. They overwrite `.dev.vars` and fill the local database, so use a disposable checkout. Before each run, delete `.wrangler/state` and `test-results`. The team walk expects no published articles. Each walk is one CI step, written for a script that stops at the first failure. Run it as a script. Pasted into a terminal, a failing `exit 1` closes it. Every walk but the demo leaves a server running in the background. Stop it when you are done.
 
 Install the dependencies and the browser. On Linux, `--with-deps` also installs system packages and needs administrator rights.
 
@@ -48,7 +48,7 @@ kill $DEMO
 wait $DEMO || true
 ```
 
-The reader and Studio on both screen sizes, then the guide preview and the signed-out link check, which use what the walk left. The last three lines are a step of their own: a Spanish Cove Ferry with two guides also in English, on a second local database.
+The reader and Studio on both screen sizes, then the guide preview and the signed-out link check, which use what the walk left. The last six lines are a step of their own: a Spanish Cove Ferry with two guides also in English on a second local database, then the same ferry with German as a third language on a third.
 
 ```sh
 export EDITOR_TOKEN=$(openssl rand -hex 32)
@@ -65,6 +65,9 @@ node scripts/verify-link.mjs http://127.0.0.1:8787/a/change-sailing
 ./node_modules/.bin/wrangler dev --local --port 8788 --persist-to .wrangler/languages --log-level error --var "SITE_NAME:Cove Ferry" --var "DESCRIPTION:Pasajes, embarque y viajes entre las islas." --var "LANGUAGES:es,en" &
 curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8788/api/public
 EDITOR_TOKEN=$(cut -d= -f2 .dev.vars) node test/languages.mjs
+./node_modules/.bin/wrangler dev --local --port 8789 --persist-to .wrangler/german --log-level error --var "SITE_NAME:Cove Ferry" --var "DESCRIPTION:Pasajes, embarque y viajes entre las islas." --var "LANGUAGES:es,en,de" &
+curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8789/api/public
+EDITOR_TOKEN=$(cut -d= -f2 .dev.vars) node test/german.mjs
 ```
 
 The captures are in `test-results/`, and the story in `test-results/story/`.

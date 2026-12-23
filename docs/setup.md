@@ -113,6 +113,8 @@ Before upgrading, export D1 to protected storage with `npx wrangler d1 export as
 
 The browser downloads all published answers in the page’s language once per page load. Each language is searched on its own. Suggestions update as you type. Titles, keywords, categories and the words of each article address support prefixes, accent folding and typo matching. Helpful votes adjust the order within relevance bands on subsequent loads. Search text stays in the browser. The reader uses no visitor cookie or persistent identifier. Anonymous counters record one search after 1.5 seconds, submission or selection. Only a fixed topic label and whether there were matches leave the browser. Adjust the vocabulary in public/topics.js for your audience. The database stores daily counts, without query text, visitor addresses or user agents. Review hosting logs separately.
 
+On a site with [several languages](#offer-more-than-one-language), a search made on another language’s pages is counted under that language and its topic, such as `de:billing`. A search on the default language’s pages is counted under the bare topic, as on a site with one language. In `usefulness_report`, a row of `topics` for another language has `lang`, and `gaps` lists it as `de:billing`. A row of `articles` for a translation has `lang` too. Rows of the default language have no `lang`. German pages also classify by [German words](#german).
+
 A read is 15 seconds visible on the page. Counts include repeated visits and votes. Earlier votes still affect ranking but stay out of the report. Bots and missing events may distort rates. A missing denominator returns null. Never interpret these aggregates as unique visitors or resolved tickets.
 
 ## Public discovery
@@ -129,7 +131,7 @@ Run [the browser walks](../CONTRIBUTING.md#run-the-browser-walks) against an iso
 
 Sign in at `/studio` and open **Settings → Branding**. Set the name, welcome message and accent color. You can upload a logo and browser icon (PNG, JPEG or WebP, up to 5 MB each). The browser resizes them to PNG. A wide logo replaces the text name. A square mark appears beside it. Before your first settings save, uploading a logo can suggest an accent color. Use **Show lighthouse illustration** to control the artwork separately from your logo. Add an HTTPS support link if you have one. The footer credit is optional. Select **Preview** to return to the reader header. **Publish branding** applies the changes immediately.
 
-Published settings live in D1 and take precedence over SITE_NAME and DESCRIPTION. LOCALE and LANGUAGES still come from the deployment. Changing the branding does not change article addresses. The agent key cannot change branding.
+Published settings live in D1 and take precedence over SITE_NAME and DESCRIPTION. LOCALE and LANGUAGES still come from the deployment. Changing the branding does not change article addresses. The agent key cannot change branding. With several languages, each other language can have [a name and welcome message of its own](#a-name-and-welcome-message-per-language).
 
 ## Make an answer easy to follow
 
@@ -149,7 +151,7 @@ Attach the new hostname to the same Worker and verify HTTPS, the catalog and Stu
 
 ## Offer more than one language
 
-A guide can exist in several languages. English (`en`) and Spanish (`es`) are available. Set the Worker variable LANGUAGES in wrangler.jsonc to a comma-separated list with the language of your existing guides first, such as `"LANGUAGES": "es,en"`, and deploy. The first entry is the default language. With LANGUAGES set, LOCALE is ignored. An entry that is not an available language, or that repeats an earlier one, is skipped. If nothing usable is left, the site has the one language LOCALE names. `site.default` in `GET /api/public` shows the default in effect.
+A guide can exist in several languages. English (`en`), Spanish (`es`) and German (`de`) are available. Set the Worker variable LANGUAGES in wrangler.jsonc to a comma-separated list with the language of your existing guides first, such as `"LANGUAGES": "es,en"`, and deploy. The first entry is the default language. With LANGUAGES set, LOCALE is ignored. An entry that is not an available language, or that repeats an earlier one, is skipped. If nothing usable is left, the site has the one language LOCALE names. `site.default` in `GET /api/public` shows the default in effect.
 
 **List the language your guides are written in first.** Every guide you already have is an original in the default language, and the Worker cannot read which language a text is in. With the order wrong, nothing moves and nothing is lost: each guide keeps its address and its text. But its page is announced in the wrong language, with the interface text and the `lang` attribute of the first entry, until you correct the order and deploy again. Correct it before you create a translation. A translation is stored with its language code, so changing the first entry once translations exist is unsupported: a translation stored under the new default code is no longer shown.
 
@@ -167,12 +169,12 @@ The default language keeps the addresses it always had. A translation has its ow
 - A language is offered once it has a published translation. Until then its addresses answer 404 and nothing links to it.
 - Three kinds of address answer with one permanent redirect to the address in the table: a language without its closing slash (`/en`), the default language written with its code (`/es/a/SLUG` on a site whose default is Spanish) and a translation's slug without its language (`/a/SLUG`). Everything else is 404, including `/en/studio` and a code that is not in LANGUAGES. With LEGACY_HOST, the old hostname redirects straight to the final address. Nothing redirects by browser language.
 - The language comes from the address alone. The reader sets no cookie for it. The header lists the offered languages as plain links, which work without JavaScript. From a guide, a link opens the same guide in that language when it is published there, otherwise that language’s home.
-- A second language lists and searches only its own guides, and its home links to the default language, which has them all.
+- A second language lists and searches only its own guides. Its home says how many more guides the default language has, such as **11 more guides in Español**, and links there. When every guide is translated the line is left out.
 - A translation is public only while its original is. It cannot be published before its original, and unpublishing the original takes its translations out of the reader, the sitemap and search until the original is published again. In Studio they still read as published.
 - Each page names itself as canonical. A guide published in several languages links them with `hreflang`, with the default language as `x-default`. The sitemap lists every language with the same links. A Markdown copy carries `Content-Language`. /llms.txt stays the default language’s index and links each other language’s index.
-- `GET /api/public?lang=en` returns that language’s catalog and `POST /api/suggest` accepts `"lang":"en"`. A missing or unoffered language gets the default. `site.languages` lists the offered languages, `site.default` the default and `site.base` the address prefix of the catalog returned, `""` or `"/en"`. Each article has its `lang` and `alternates`, the addresses of the same guide in the other languages.
+- `GET /api/public?lang=en` returns that language’s catalog and `POST /api/suggest` accepts `"lang":"en"`. A missing or unoffered language gets the default. `site.languages` lists the offered languages, `site.default` the default and `site.base` the address prefix of the catalog returned, `""` or `"/en"`. Each article has its `lang` and `alternates`, the addresses of the same guide in the other languages. The catalog of another language also has `site.untranslated`, the number of published guides of the default language that have no published translation in it. The default language’s catalog has no such field.
 
-Name, welcome message and support link are shared by all languages for now.
+Accent color, logo, browser icon, support link and footer credit are shared by all languages. The name and welcome message are shared too unless you give a language [its own](#a-name-and-welcome-message-per-language).
 
 ### Create a translation
 
@@ -202,6 +204,37 @@ Without LANGUAGES nothing changes for readers or editors: the same addresses, ca
 ### Rolling back
 
 Until a translation exists, an earlier Worker version runs on the same database as before. Until one is published, readers see no difference. After that, the first version with languages is the oldest one to roll back to. An earlier version knows nothing of languages and would list every published translation as an ordinary guide at `/a/SLUG`, in the default catalog, the sitemap and search. Unpublish the translations first if you must go further back. A translation’s draft is also affected on an earlier version, published or not: Studio shows it as an ordinary draft, it can be published there even while its original is unpublished, and saving it drops its `basis`.
+
+### A name and welcome message per language
+
+Without this, every language shows the name and welcome message from **Settings → Branding**, so an English home on a Spanish site greets readers in Spanish. Studio has no form for it yet. A reviewer sends the branding request with the editor key and adds `i18n`:
+
+```sh
+SITE=$(curl -s https://YOUR-WORKER/api/manage -H "Authorization: Bearer $EDITOR_TOKEN" | jq -c '.site + {i18n:{en:{description:"Tickets, boarding and travel around the islands."},de:{name:"Cove Fähre",description:"Fahrkarten, Einstieg und Reisen zwischen den Inseln."}}}')
+curl -s https://YOUR-WORKER/api/manage -H "Authorization: Bearer $EDITOR_TOKEN" -H 'Content-Type: application/json' -d "{\"action\":\"branding\",\"site\":$SITE}"
+```
+
+The example needs `jq`. The first line reads the current settings, which carry the `revision` the save must match, and adds the texts. `i18n` maps a language code to `name` (up to 80 characters), `description` (up to 320) or both. A missing or empty field uses the shared one. The codes are the available languages other than your default, whose texts are the main name and welcome message. Anything else in `i18n` is refused with 400 and nothing is saved. A language's name and description appear on its home, in its page titles and in its `/llms.txt`.
+
+A branding request without `i18n`, which is what Studio sends, keeps the stored texts. Send `"i18n":{}` to remove them all. Once stored, `site.i18n` is part of `GET /api/manage` and `GET /api/public`. A site that never saved any has no such field and renders as before.
+
+### German
+
+Add `de` to LANGUAGES for German guides, or set LANGUAGES to `de` alone for a German help center. LOCALE accepts only `en` and `es`. The reader addresses people formally, with “Sie”. Studio and the agent consent page have no German yet and appear in English on a site whose default is German.
+
+German guides are searched with rules of their own. English and Spanish search is unchanged, and so are suggestions for them.
+
+- `ß` and `ss` are the same letter: **Strasse** finds **Straße** and the reverse.
+- A guide’s word with an umlaut is also found by its `ae`, `oe` or `ue` spelling and by the bare vowel: **Änderung**, **Aenderung** and **Anderung** all find it. The question is never respelled, so **aktuell** stays as typed. A guide written **Aenderung** is found from **Änderung** only through typo matching, in titles and search terms.
+- A word of five or more letters also finds a longer word that contains it in a title or the search terms: **Änderung** finds **Fahrplanänderung**. Such a match ranks below a guide where the word starts a title word. Topics and the text of a guide are matched by whole words and their beginnings only, so add the parts of an important compound as search terms.
+- German has its own list of filler words, such as **wie**, **kann** and **die**. On English and Spanish pages those words still count.
+- The topic counters know German words for each topic on German pages. Adjust `german` in public/topics.js for your audience.
+
+A site without `de` in LANGUAGES behaves as before this release, with these differences:
+
+- The home of a second language counts the guides it lacks in place of **Every guide is available in Español**, and its catalog has `site.untranslated`.
+- `POST /api/events` accepts `lang` with a search or miss on a site with several languages. Sites with one language refuse it, and their stored counters are unchanged.
+- The branding request accepts `i18n`.
 
 ## Organize guides by product
 

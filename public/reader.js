@@ -38,7 +38,9 @@ function settle() {
   clearTimeout(settleTimer)
   if (!interaction || interaction.sent) return
   interaction.sent = true
-  emit({event:interaction.found ? 'search' : 'miss',topic:topicFor(interaction.query)})
+  const {locale,default:first} = catalog.site
+  // Only another language names itself, so the default language's counters stay as they were.
+  emit({event:interaction.found ? 'search' : 'miss',topic:topicFor(interaction.query,locale),...(locale !== first && {lang:locale})})
 }
 function choose(id) {
   if (!interaction) return

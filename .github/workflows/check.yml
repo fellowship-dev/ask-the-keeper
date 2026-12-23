@@ -63,6 +63,9 @@ jobs:
           ./node_modules/.bin/wrangler dev --local --port 8788 --persist-to .wrangler/languages --log-level error --var "SITE_NAME:Cove Ferry" --var "DESCRIPTION:Pasajes, embarque y viajes entre las islas." --var "LANGUAGES:es,en" &
           curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8788/api/public
           EDITOR_TOKEN=$(cut -d= -f2 .dev.vars) node test/languages.mjs
+          ./node_modules/.bin/wrangler dev --local --port 8789 --persist-to .wrangler/german --log-level error --var "SITE_NAME:Cove Ferry" --var "DESCRIPTION:Pasajes, embarque y viajes entre las islas." --var "LANGUAGES:es,en,de" &
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8789/api/public
+          EDITOR_TOKEN=$(cut -d= -f2 .dev.vars) node test/german.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
