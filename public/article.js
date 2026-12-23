@@ -10,7 +10,7 @@ export function articleHTML(item, items, spanish) {
     const scope = item.product || (items.some(a=>a.product) ? '' : undefined)
     crumbs.push('<a href="/'+e(topicPath(item.category,scope))+'">'+e(item.category)+'</a>')
   }
-  const trail = '<div class="crumbs">'+crumbs.join('<span aria-hidden="true">›</span>')+'</div>'
+  const trail = '<div class="crumbs">'+crumbs.map((crumb,i)=>i ? '<span><span aria-hidden="true">›</span>'+crumb+'</span>' : crumb).join('')+'</div>'
   if (!item) return trail+'<h1>'+t('Guide unavailable','Guía no disponible')+'</h1><p>'+
     t('Try searching for the topic above.','Busca el tema en el buscador.')+'</p>'
 

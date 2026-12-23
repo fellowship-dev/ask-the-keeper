@@ -71,6 +71,7 @@ main {flex:1;padding:var(--lg) 0 var(--xl)}
 #results .entry:hover {text-decoration:none}
 #results .entry:hover strong {text-decoration:underline}
 #results .entry small {display:block}
+.crumbs>span {display:flex;align-items:baseline;gap:var(--sm)}
 .crumbs a {text-decoration:none}
 .crumbs a:hover {text-decoration:underline}
 .columns {grid-template-columns:minmax(0,2.6fr) minmax(0,1fr);gap:8%}

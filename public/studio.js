@@ -1,5 +1,5 @@
 import {previewReader} from './preview.js'
-import { render } from './format.js'
+import { general, render } from './format.js'
 
 const $ = id => document.getElementById(id)
 const copy = {
@@ -57,7 +57,7 @@ const copy = {
   heading:['Heading','Título'],bold:['Bold','Negrita'],list:['List','Lista'],code:['Code','Código'],link:['Link','Enlace'],
   address:['Enter the web address','Ingresa la dirección web'],
   invalid:['Use an https:// or http:// address.','Usa una dirección https:// o http://.'],
-  general:['General','General'],keywords:['Search terms (optional)','Términos de búsqueda (opcional)'],
+  keywords:['Search terms (optional)','Términos de búsqueda (opcional)'],
   terms:['Search terms','Términos de búsqueda'],
   example:['Separate with commas','Separa con comas'],save:['Save draft','Guardar borrador'],
   preview:['Preview','Vista previa'],review:['Article preview','Vista previa'],back:['Back to editing','Volver a editar'],
@@ -200,13 +200,14 @@ async function verify(article) {
 function openArticle(article) {
   current = article
   if (narrow.matches) $('library').open = false
-  for (const k of Object.keys(fields)) $(k).value = article?.[k] ?? (k === 'category' ? t('general') : '')
+  for (const k of Object.keys(fields)) $(k).value = article?.[k] ?? (k === 'category' ? general : '')
   const products = new Set(articles.map(a=>a.product || ''))
   if (!article && products.size===1) $('product').value = articles[0].product || ''
   initial = JSON.stringify(values())
   $('state').textContent = state(article)
   $('sharing').hidden = !hasLive(article)
   $('due').hidden = !article?.due
+  $('title').setAttribute('aria-describedby',article?.due ? 'state due' : 'state')
   const pending = article?.version !== article?.publishedVersion
   const latest = [article?.change,!pending && article?.checked].filter(Boolean).sort((a,b) => b.time-a.time)[0]
   $('trail').hidden = !latest
@@ -382,7 +383,10 @@ async function listChanges(list,since,limit) {
     notice(error.constructor === Error ? error.message : t('offline'), true)
   }
 }
-$('past').ontoggle = () => { if ($('past').open) listChanges($('changes'),0,50) }
+$('past').ontoggle = async () => {
+  if ($('past').open) await listChanges($('changes'),0,50)
+  $('lastChange').hidden = $('past').open && !!$('changes').childElementCount
+}
 $('backTeam').onclick = ()=>refreshTeam()
 function memberRow(person,sharing) {
   const active = !!person.accepted

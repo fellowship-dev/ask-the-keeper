@@ -19,6 +19,11 @@ async function reader(page, device) {
   await page.goto('/')
   await page.locator('.group').first().waitFor()
   await capture(page, device+'-home')
+  for (const path of ['/llms.txt','/a/'+guides[0].slug+'.md']) {
+    const copy = await page.request.get(path)
+    assert.equal(copy.headers()['content-type'],'text/markdown; charset=utf-8')
+    assert((await copy.text()).includes(guides[0].title),path)
+  }
   const input = page.locator('#query')
   const events = []
   page.on('request', req=>{
@@ -136,6 +141,15 @@ async function studio(editor, visitor, device) {
   await editor.locator('#sharing').waitFor({state:'hidden'})
   assert.equal((await visitor.reload()).status(),404)
   assert.equal(await visitor.locator('article').count(),0)
+  const other = guides[1].title
+  if (!await editor.locator('#new').isVisible()) await editor.locator('#library summary').press('Enter')
+  await editor.locator('#articles button').filter({hasText:other}).press('Enter')
+  await editor.locator('#title:focus').waitFor()
+  assert.equal(await editor.locator('#title').inputValue(),other)
+  assert.equal(await editor.locator('#title').getAttribute('aria-describedby'),'state')
+  assert.equal(await editor.locator('#state').innerText(),'Published')
+  assert.equal(await editor.locator('#library').evaluate(el=>el.open),device==='desktop')
+  await capture(editor,device+'-switched')
   await editor.locator('#options').click()
   await editor.locator('#appearance').click()
   const logo = await editor.evaluate(() => {

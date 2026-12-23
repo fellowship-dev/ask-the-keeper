@@ -108,6 +108,18 @@ test('a logo and the lighthouse can coexist without changing the document struct
   assert.doesNotMatch(plain,/class="coast"/)
 })
 
+test('the documented browser walks are the commands CI runs, in its order',async()=>{
+  const workflow = await readFile('.github/workflows/check.yml','utf8')
+  const blocks = (await readFile('CONTRIBUTING.md','utf8')).match(/(?<=```sh\n)[^]*?(?=\n```)/g)
+  let from = 0
+  for (const command of blocks.flatMap(block=>block.split('\n'))) {
+    from = workflow.indexOf(command,from)
+    assert.notEqual(from,-1,command)
+    from += command.length
+  }
+  assert.match(blocks.at(-1),/test\/walk\.mjs/)
+})
+
 test('all app surfaces import the system and use its palette and typefaces',async()=>{
   for (const file of ['public/index.html','public/studio.html','src/worker.js']) {
     const source = await readFile(file,'utf8')
