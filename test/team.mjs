@@ -86,7 +86,7 @@ try {
     await p.click('#preview')
     await p.locator('#reviewChanges li',{hasText:'Ferry'}).waitFor()
     assert(await p.locator('#publish').isHidden())
-    assert.match(await p.locator('#publicNote').innerText(),/A reviewer publishes|Un revisor publica/)
+    await p.locator('#publicNote',{hasText:/A reviewer publishes|Un revisor publica/}).waitFor()
     await shot('writer-review')
     await p.click('#back')
     await library()

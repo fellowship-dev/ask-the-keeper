@@ -24,7 +24,8 @@ const copy = {
   checkHelp:['Record that you compared the published article with the product and it is still correct. Nothing changes for readers.','Registra que comparaste el artículo publicado con el producto y que sigue correcto. Nada cambia para los lectores.'],
   sourceLines:['Sources, one per line (optional)','Fuentes, una por línea (opcional)'],
   recordCheck:['Record check','Registrar comprobación'],checkSaved:['Check recorded','Comprobación registrada'],
-  keyHolder:['the editor key','la clave de edición'],agentKey:['the agent key','la clave del agente'],
+  keyHolder:['an access key','una clave de acceso'],
+  editorKey:['the editor key','la clave de edición'],agentKey:['the agent key','la clave del agente'],
   invited:['Join the help center team. Use the invited Google account.','Únete al equipo del centro de ayuda. Usa la cuenta de Google invitada.'],
   joining:['Accept the invitation as','Acepta la invitación con'],
   join:['Accept invitation','Aceptar invitación'],switch:['Use another account','Usar otra cuenta'],
@@ -353,7 +354,8 @@ function element(tag,text) {
 function describe(change) {
   const el = element('div','')
   el.className = 'change'
-  const who = change.person==='key' ? t('keyHolder') : change.person==='agent-key' ? t('agentKey') : change.person
+  const holder = {key:'keyHolder','editor-key':'editorKey','agent-key':'agentKey'}[change.person]
+  const who = holder ? t(holder) : change.person
   el.append(element('strong',t(change.action+'By')+' '+who+(change.agent ? ' '+t('through')+' '+change.agent : '')),
     element('small',new Date(change.time).toLocaleString(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short'})))
   if (change.reason) el.append(element('p',t('reason')+' · '+change.reason))

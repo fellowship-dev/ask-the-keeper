@@ -435,10 +435,10 @@ test('an agent draft records who approved it, the client, the reason and its sou
   const next = JSON.parse((await use('save_draft', {...sailing, id:draft.id, version:draft.version, reason})).result.content[0].text)
   assert.deepEqual({...next.change, time:0}, {action:'save', person:'agent-key', agent:null, reason, sources:[], time:0})
   const {article:live} = await json(manage({action:'publish', id:next.id, version:next.version}))
-  assert.deepEqual({...live.change, time:0}, {action:'publish', person:'key', agent:null, reason:null, sources:[], time:0})
+  assert.deepEqual({...live.change, time:0}, {action:'publish', person:'editor-key', agent:null, reason:null, sources:[], time:0})
   const {history} = await json(call('/api/manage?history=' + draft.id, undefined, env.EDITOR_TOKEN))
   assert.deepEqual(history.map(h => [h.version, h.action, h.person, h.agent]),
-    [[3, 'publish', 'key', null], [2, 'save', 'agent-key', null], [1, 'save', 'writer@example.org', 'Ferry Desk']])
+    [[3, 'publish', 'editor-key', null], [2, 'save', 'agent-key', null], [1, 'save', 'writer@example.org', 'Ferry Desk']])
 })
 
 test('a database created before roles and history keeps serving, saving and publishing', async t => {
@@ -462,11 +462,11 @@ test('a database created before roles and history keeps serving, saving and publ
   const [article] = (await json(manage())).articles
   assert.equal(article.change, null)
   const draft = await change({action:'save', article:{...article, body:'Change it up to 45 minutes before departure.'}})
-  assert.equal(draft.change.person, 'key')
+  assert.equal(draft.change.person, 'editor-key')
   await change({action:'publish', id:draft.id, version:draft.version})
   assert.match((await catalog()).articles[0].body, /45 minutes/)
   const check = {action:'check', id:draft.id, reason:'Compared with the booking screen'}
-  assert.equal((await change(check)).checked.person, 'key')
+  assert.equal((await change(check)).checked.person, 'editor-key')
   // A later cold start meets the migrated schema and changes nothing.
   env.DB = {...env.DB}
   assert.equal((await catalog()).articles.length, 1)
@@ -568,7 +568,7 @@ test('a published article is due after REVIEW_DAYS until a check or a new publis
   const {history} = await json(call('/api/manage?history=' + live.id, undefined, env.EDITOR_TOKEN))
   assert.deepEqual(history.map(h => [h.version, h.action, h.person, h.agent]), [
     [2, 'check', 'agent-key', null], [2, 'check', 'writer@example.org', 'Ferry Desk'], [2, 'check', 'writer@example.org', null],
-    [2, 'publish', 'key', null], [1, 'save', 'key', null]])
+    [2, 'publish', 'editor-key', null], [1, 'save', 'editor-key', null]])
   now += 90*day+1
   const revision = await save({...byKey, body:'Change it up to 45 minutes before departure.'})
   assert.equal(revision.due, true)
@@ -582,7 +582,7 @@ test('a published article is due after REVIEW_DAYS until a check or a new publis
   now += 1
   assert.deepEqual(await ids(), [live.id, gate.id])
   const {article:kept} = await json(manage({action:'check', id:live.id, reason}))
-  assert.equal(kept.checked.person, 'key')
+  assert.equal(kept.checked.person, 'editor-key')
   assert.equal(kept.version, next.version)
   assert.deepEqual(await ids(), [gate.id])
   now += 91*day
@@ -613,4 +613,17 @@ test('a published article is due after REVIEW_DAYS until a check or a new publis
 
 test('the setup guide documents the agent call the demo prints and seeds with', async () => {
   assert((await readFile('docs/setup.md', 'utf8')).includes(agentExample('https://YOUR-WORKER/mcp', '$AGENT_TOKEN')))
+})
+
+test('a fractional REVIEW_DAYS makes an article due after that part of a day', async t => {
+  const {env, json, manage, save, publish} = fixture(t)
+  let now = Date.UTC(2026,0,1)
+  t.mock.method(Date, 'now', () => now)
+  env.REVIEW_DAYS = '0.5'
+  await publish(await save(sailing))
+  const due = async () => (await json(manage())).articles[0].due
+  now += 43200000
+  assert.equal(await due(), false)
+  now += 1
+  assert.equal(await due(), true)
 })
