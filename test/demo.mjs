@@ -103,6 +103,7 @@ try {
     const topic = visitor.locator('.crumbs a').last()
     assert.equal(await topic.innerText(),spanish.category)
     assert(await topic.evaluate(lines) > 1 && await visitor.locator('article h1').evaluate(lines) > 1)
+    assert(await topic.evaluate(el => el.previousElementSibling.getBoundingClientRect().top >= el.getBoundingClientRect().top),'The separator is left behind at '+width)
     await visitor.locator('article summary').click()
     await visitor.locator('article details a',{hasText:'Elige una nueva fecha y hora de zarpe'}).click()
     await visitor.waitForURL('**#section-1')
