@@ -24,7 +24,7 @@ const copy = {
   checkHelp:['Record that you compared the published article with the product and it is still correct. Nothing changes for readers.','Registra que comparaste el artículo publicado con el producto y que sigue correcto. Nada cambia para los lectores.'],
   sourceLines:['Sources, one per line (optional)','Fuentes, una por línea (opcional)'],
   recordCheck:['Record check','Registrar comprobación'],checkSaved:['Check recorded','Comprobación registrada'],
-  keyHolder:['an access key','una clave de acceso'],
+  keyHolder:['the editor key','la clave de edición'],agentKey:['the agent key','la clave del agente'],
   invited:['Join the help center team. Use the invited Google account.','Únete al equipo del centro de ayuda. Usa la cuenta de Google invitada.'],
   joining:['Accept the invitation as','Acepta la invitación con'],
   join:['Accept invitation','Aceptar invitación'],switch:['Use another account','Usar otra cuenta'],
@@ -46,7 +46,8 @@ const copy = {
   applyBrand:['Publish branding','Publicar cambios de marca'],brandSaved:['Branding published','Marca actualizada'],
   badImage:['Select a PNG, JPEG or WebP up to 5 MB.','Selecciona un PNG, JPEG o WebP de hasta 5 MB.'],
   studio:['Article studio','Editor de artículos'],site:['Help center ↗','Centro de ayuda ↗'],
-  logout:['Sign out','Salir'],key:['Editor token','Clave de edición'],
+  logout:['Sign out','Salir'],key:['Editor key','Clave de edición'],
+  keyNote:['Studio does not store this key. Enter it again after you reload or close this page.','El editor no guarda esta clave. Vuelve a ingresarla después de recargar o cerrar esta página.'],
   enter:['Sign in','Entrar'],library:['Articles','Artículos'],new:['+ New article','+ Nuevo artículo'],
   filter:['Find an article','Buscar un artículo'],empty:['No matching articles','Sin coincidencias'],
   draft:['Draft','Borrador'],published:['Published','Publicado'],revision:['Draft · previous version live','Borrador · versión anterior publicada'],
@@ -71,7 +72,7 @@ const copy = {
   failed:['Could not verify the public version. Reload to check again.','No pudimos verificar la versión pública. Recarga para volver a comprobar.'],
   offline:['Could not connect. Try again.','No pudimos conectar. Intenta de nuevo.'],
   expiredSession:['Keep your changes here. Sign in again in another tab.','Conserva tus cambios aquí. Ingresa de nuevo en otra pestaña.'],
-  denied:['Check your editor token.','Revisa tu clave de edición.'],
+  denied:['Check your editor key.','Revisa tu clave de edición.'],
   stale:['Another edit was saved. Copy your changes before reloading.','Alguien guardó otros cambios. Copia tus cambios antes de recargar.'],
   missing:['Enter a question, answer and category.','Escribe una pregunta, una respuesta y una categoría.']
 }
@@ -90,7 +91,6 @@ function localize(site) {
   $('filter').setAttribute('aria-label', t('filter'))
   $('keywords').placeholder = t('example')
   $('role').setAttribute('aria-label', t('role'))
-  $('publicNote').textContent = t('publicNote')
 }
 function applyIdentity(site) {
   $('mark').hidden = !site.logo
@@ -278,7 +278,9 @@ async function start() {
     const enter = element('button',t('enter'))
     enter.dataset.t = 'enter'
     enter.className = 'primary'
-    $('login').append(label,key,enter)
+    const note = element('p',t('keyNote'))
+    note.dataset.t = 'keyNote'
+    $('login').append(label,key,enter,note)
   } else {
     $('google').hidden = false
     if (invite) {
@@ -351,7 +353,7 @@ function element(tag,text) {
 function describe(change) {
   const el = element('div','')
   el.className = 'change'
-  const who = change.person==='key' ? t('keyHolder') : change.person
+  const who = change.person==='key' ? t('keyHolder') : change.person==='agent-key' ? t('agentKey') : change.person
   el.append(element('strong',t(change.action+'By')+' '+who+(change.agent ? ' '+t('through')+' '+change.agent : '')),
     element('small',new Date(change.time).toLocaleString(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short'})))
   if (change.reason) el.append(element('p',t('reason')+' · '+change.reason))
@@ -504,7 +506,8 @@ $('preview').onclick = () => {
   listChanges($('reviewChanges'),current?.publishedVersion ?? 0,10)
   render($('reviewBody'),$('body').value)
   for (const a of $('reviewBody').querySelectorAll('a')) a.target = '_blank'
-  $('publicNote').hidden = $('publish').hidden
+  $('publicNote').textContent = t(writer() ? 'writerNote' : 'publicNote')
+  $('publicNote').hidden = !writer() && $('publish').hidden
   $('review').showModal()
   $('review').scrollTop = 0
 }

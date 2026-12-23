@@ -1,8 +1,9 @@
-// Run against a fresh "npm run demo". Only the fictional local installation is accepted.
+// Run against a fresh "npm run demo", as CI does. Only the fictional local installation is accepted.
 import {chromium} from 'playwright'
 import {mkdir} from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import {guides} from '../scripts/demo.mjs'
+import {setTimeout as delay} from 'node:timers/promises'
+import {agentDraft, guides, keys} from '../scripts/demo.mjs'
 
 const baseURL = 'http://127.0.0.1:8787'
 const catalog = await (await fetch(baseURL+'/api/public',{redirect:'error'})).json()
@@ -25,9 +26,29 @@ try {
   assert.equal(reader.url(),baseURL+'/a/change-sailing')
   const answer = reader.locator('.prose')
   assert.match(await answer.innerText(),/30 minutes/)
+  const signIn = async () => {
+    await editor.locator('#login',{hasText:'Studio does not store this key.'}).waitFor()
+    await editor.locator('#key').fill(keys.editor)
+    await editor.locator('#login button[data-t=enter]').click()
+  }
   await editor.goto('/studio')
-  await editor.locator('#key').fill('cove-ferry-demo-only-never-use-live')
-  await editor.locator('#login button[data-t=enter]').click()
+  await signIn()
+  // Studio opens on the guide the agent revised last.
+  await editor.locator('#lastChange',{hasText:'Draft saved by the agent key'}).waitFor()
+  const change = await editor.locator('#lastChange').innerText()
+  for (const text of [agentDraft.reason,...agentDraft.sources]) assert(change.includes(text))
+  assert.match(await editor.locator('#body').inputValue(),/eight bikes/)
+  assert.match(catalog.articles.find(a=>a.slug===agentDraft.slug).body,/six bikes/)
+  await editor.locator('#past summary').click()
+  await editor.locator('#changes li',{hasText:'Published by the editor key'}).waitFor()
+  assert.equal(await editor.locator('#changes>li').count(),3)
+  await editor.locator('#past').scrollIntoViewIfNeeded()
+  await shot(editor,'desktop-agent-draft')
+  await editor.locator('#preview').click()
+  await editor.locator('#reviewChanges>li',{hasText:agentDraft.reason}).waitFor()
+  await editor.locator('#reviewChanges').scrollIntoViewIfNeeded()
+  await shot(editor,'desktop-agent-review')
+  await editor.locator('#back').click()
   await editor.locator('#articles button').filter({hasText:guides[0].title}).press('Enter')
   await editor.locator('#title:focus').waitFor()
   const body = editor.locator('#body')
@@ -52,6 +73,27 @@ try {
   assert.equal(await plain.locator('#section-1').innerText(),'Choose a new time')
   assert.match(await plain.locator('.prose').innerText(),/45 minutes/)
   console.log('Same link, 30 before publication and 45 after, with and without JavaScript.')
+  // The demo's check interval is one minute. A reload drops the key, which Studio never stores.
+  const parking = guides.find(a=>a.slug==='parking')
+  const {articles} = await (await fetch(baseURL+'/api/manage',{headers:{Authorization:'Bearer '+keys.editor}})).json()
+  await delay(Math.max(0,articles.find(a=>a.slug===parking.slug).published+61000-Date.now()))
+  await editor.reload()
+  await signIn()
+  const entry = editor.locator('#articles button').filter({hasText:parking.title})
+  await entry.locator('strong',{hasText:'Check due'}).waitFor()
+  await entry.click()
+  await editor.locator('#due').waitFor()
+  await shot(editor,'desktop-due')
+  await editor.locator('#correct').click()
+  await editor.locator('#correctReason').fill('Compared with the signs at the market car park')
+  await editor.locator('#correctSources').fill('Harbour notice 12')
+  await editor.locator('#correctForm button').click()
+  await editor.locator('#message',{hasText:'Check recorded'}).waitFor()
+  assert(await editor.locator('#due').isHidden())
+  await editor.locator('#lastChange',{hasText:'Checked by the editor key'}).waitFor()
+  await editor.locator('#trail').scrollIntoViewIfNeeded()
+  await shot(editor,'desktop-checked')
+  console.log('An agent draft with its reason, a guide that came due and its recorded check.')
 } finally {
   await browser.close()
 }

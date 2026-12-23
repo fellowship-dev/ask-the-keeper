@@ -8,17 +8,17 @@ A self-hosted help center for small support teams. Send customers a link to an a
 
 ## Try Cove Ferry
 
-Clone this repository and run the following command from its root with Node.js 24 and npm. The first run installs dependencies. You don’t need a Cloudflare account.
+Clone this repository and run the following command from its root with Node.js 22.19 or newer and npm. The first run installs dependencies. You don’t need a Cloudflare account.
 
 ```sh
 npm run demo
 ```
 
-When the terminal says **Cove Ferry is ready**, open the [reader](http://127.0.0.1:8787/) in a private window. Try typing `sailng`. Open **How do I change my sailing?** A passenger can change their ticket up to **30 minutes** before departure.
+When the terminal says **Cove Ferry is ready**, open the [reader](http://127.0.0.1:8787/) in a private window. Try typing `sailng`, typo included. Open **How do I change my sailing?** A passenger can change their ticket up to **30 minutes** before departure.
 
 ### Change the cutoff
 
-Cove Ferry now needs **45 minutes**. Open [Studio](http://127.0.0.1:8787/studio) in another window and use the demo key printed in the terminal. Edit the same guide and choose **Save draft**. Reload the passenger’s page. It still says 30 minutes.
+Cove Ferry now needs **45 minutes**. Open [Studio](http://127.0.0.1:8787/studio) in another window and paste the editor key printed in the terminal into **Editor key**. In **Articles**, open the same guide, edit it and choose **Save draft**. Reload the passenger’s page. It still says 30 minutes.
 
 Choose **Review & publish** to check the revised answer before anyone else sees it.
 
@@ -30,6 +30,16 @@ Choose **Publish**. Studio checks the public page and its contents without your 
 
 <img src="docs/mobile-answer.jpg" width="292" alt="A passenger reading the updated 45-minute cutoff on a phone">
 
+### See what else is waiting
+
+The demo also has an agent key, a draft an agent saved for review and a check interval of one minute instead of 90 days.
+
+- **An agent’s draft.** In **Articles**, open **Can I bring a bicycle?** Under the editor it says **Draft saved by the agent key**, with the agent’s reason and sources. **History** lists every change. **Review & publish** shows the reason again beside **Publish**.
+- **A guide that came due.** A minute after its last publish or check, a guide shows **Check due** in **Articles**. Open one, compare it with the product and choose **Still correct**.
+- **Your own agent.** The terminal prints a `curl` call that searches the guides over MCP with the demo’s agent key.
+
+The demo has no Google sign-in, so it has no **Team**, no writers and no agent connected by sign-in. For those, set up [Google sign-in](docs/setup.md#google-sign-in) on your own installation.
+
 Press Ctrl+C to stop. The next run starts with the original nine fictional guides. [Full demo instructions](docs/setup.md#try-cove-ferry-locally)
 
 ## Host your own help center
@@ -38,7 +48,7 @@ Press Ctrl+C to stop. The next run starts with the original nine fictional guide
 
 Run a Worker and a D1 database in your Cloudflare account. Each installation starts empty. Choose English or Spanish, [add your logo and colors](docs/setup.md#brand-your-help-center), and decide whether to show the footer credit. Published guides and their search terms are public.
 
-Write in Studio or [connect an agent over MCP](docs/setup.md#bring-your-own-agent). An agent can search guides, read feedback reports and save drafts. Each agent draft records who connected the agent, its reason and its sources. Publishing takes a reviewer in Studio. Published guides come [due for a check](docs/setup.md#check-published-articles) against your product, by a person or by your agent. The same agent can [propose drafts when a change ships](openwiki/guides/keep-current.md). You can also [invite writers and reviewers with Google](docs/setup.md#invite-your-team) or [suggest guides before someone opens a ticket](openwiki/reference/suggestions.md).
+Write in Studio or [connect an agent over MCP](docs/setup.md#bring-your-own-agent). An agent can search guides, read feedback reports and save drafts. Each agent draft records its reason and its sources. An agent connected through Google sign-in is also recorded with the address of the person who approved it and the name the agent gave. An agent connected with the agent key is recorded as the agent key. Publishing takes a reviewer in Studio. Published guides come [due for a check](docs/setup.md#check-published-articles) against your product, by a person or by your agent. The same agent can [propose drafts when a change ships](openwiki/guides/keep-current.md). You can also [invite writers and reviewers with Google](docs/setup.md#invite-your-team) or [suggest guides before someone opens a ticket](openwiki/reference/suggestions.md).
 
 ## Work on Ask the Keeper
 

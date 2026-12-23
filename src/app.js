@@ -65,7 +65,7 @@ async function route(req,env,access) {
     return Response.json({articles:matches.map(({title,slug})=>({title,url:publicOrigin+'/a/'+slug}))})
   }
   const key = agent ? env.AGENT_TOKEN : env.EDITOR_TOKEN
-  const by = access?.mcp===agent ? access : {person:'key',role:'reviewer'}
+  const by = access?.mcp===agent ? access : {person:agent ? 'agent-key' : 'key',role:'reviewer'}
   check(by===access || key?.trim().length>=32 && env.AGENT_TOKEN!==env.EDITOR_TOKEN &&
     req.headers.get('authorization')==='Bearer '+key,401,'Check your access key.')
   const db = await database(env.DB)

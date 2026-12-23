@@ -9,6 +9,8 @@ try {
   for (const [device,width,height] of [['mobile',390,844],['desktop',1280,800]]) {
     const ctx = await browser.newContext({baseURL,ignoreHTTPSErrors:true,viewport:{width,height},
       permissions:['clipboard-read','clipboard-write']})
+    assert.deepEqual((await (await ctx.request.get('/api/public')).json()).articles,[],
+      'Published articles found. Stop the server, delete .wrangler/state and start again on a clean local database.')
     const p = await ctx.newPage()
     p.setDefaultTimeout(8000)
     p.on('pageerror',e=>console.error(e.message))
@@ -84,6 +86,8 @@ try {
     await p.click('#preview')
     await p.locator('#reviewChanges li',{hasText:'Ferry'}).waitFor()
     assert(await p.locator('#publish').isHidden())
+    assert.match(await p.locator('#publicNote').innerText(),/A reviewer publishes|Un revisor publica/)
+    await shot('writer-review')
     await p.click('#back')
     await library()
     await p.click('#new')

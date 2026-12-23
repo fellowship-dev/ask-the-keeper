@@ -20,7 +20,7 @@ Maintain this small JSON index beside the pages. The example timestamps stand fo
 }
 ~~~
 
-Download the same tenant's public catalog to a private file. Run from the checkout with Node 24:
+Download the same tenant's public catalog to a private file. Run from the checkout with Node.js 22.19 or newer:
 
 ~~~sh
 node scripts/review-guides.mjs /private/wiki/index.json /private/catalog.json

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { readFile } from 'node:fs/promises'
 import worker from '../src/app.js'
+import {agentExample} from '../scripts/demo.mjs'
 
 // Run the Worker against its real schema and statements. Only the D1 transport
 // and the static asset binding are replaced here.
@@ -432,12 +433,12 @@ test('an agent draft records who approved it, the client, the reason and its sou
   assert.deepEqual((await json(manage())).articles, [draft])
   assert.equal((await call('/api/manage', {action:'publish', id:draft.id, version:draft.version}, undefined, undefined, agent)).status, 401)
   const next = JSON.parse((await use('save_draft', {...sailing, id:draft.id, version:draft.version, reason})).result.content[0].text)
-  assert.deepEqual({...next.change, time:0}, {action:'save', person:'key', agent:null, reason, sources:[], time:0})
+  assert.deepEqual({...next.change, time:0}, {action:'save', person:'agent-key', agent:null, reason, sources:[], time:0})
   const {article:live} = await json(manage({action:'publish', id:next.id, version:next.version}))
   assert.deepEqual({...live.change, time:0}, {action:'publish', person:'key', agent:null, reason:null, sources:[], time:0})
   const {history} = await json(call('/api/manage?history=' + draft.id, undefined, env.EDITOR_TOKEN))
   assert.deepEqual(history.map(h => [h.version, h.action, h.person, h.agent]),
-    [[3, 'publish', 'key', null], [2, 'save', 'key', null], [1, 'save', 'writer@example.org', 'Ferry Desk']])
+    [[3, 'publish', 'key', null], [2, 'save', 'agent-key', null], [1, 'save', 'writer@example.org', 'Ferry Desk']])
 })
 
 test('a database created before roles and history keeps serving, saving and publishing', async t => {
@@ -562,11 +563,11 @@ test('a published article is due after REVIEW_DAYS until a check or a new publis
   assert.deepEqual(await catalog(), open)
   now += 90*day+1
   const byKey = read(await tool('record_check', {id:live.id, reason}))
-  assert.deepEqual(byKey.checked, {action:'check', person:'key', agent:null, reason, sources:[], time:now})
+  assert.deepEqual(byKey.checked, {action:'check', person:'agent-key', agent:null, reason, sources:[], time:now})
   assert.deepEqual(await due(), [])
   const {history} = await json(call('/api/manage?history=' + live.id, undefined, env.EDITOR_TOKEN))
   assert.deepEqual(history.map(h => [h.version, h.action, h.person, h.agent]), [
-    [2, 'check', 'key', null], [2, 'check', 'writer@example.org', 'Ferry Desk'], [2, 'check', 'writer@example.org', null],
+    [2, 'check', 'agent-key', null], [2, 'check', 'writer@example.org', 'Ferry Desk'], [2, 'check', 'writer@example.org', null],
     [2, 'publish', 'key', null], [1, 'save', 'key', null]])
   now += 90*day+1
   const revision = await save({...byKey, body:'Change it up to 45 minutes before departure.'})
@@ -608,4 +609,8 @@ test('a published article is due after REVIEW_DAYS until a check or a new publis
   assert.equal((await lost.json()).error, 'The check was not recorded. Try again.')
   env.DB = {...env.DB, prepare}
   assert.equal((await json(manage({action:'check', id:gate.id, reason}))).article.checked.time, now)
+})
+
+test('the setup guide documents the agent call the demo prints and seeds with', async () => {
+  assert((await readFile('docs/setup.md', 'utf8')).includes(agentExample('https://YOUR-WORKER/mcp', '$AGENT_TOKEN')))
 })

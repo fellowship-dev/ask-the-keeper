@@ -4,12 +4,17 @@
 
 ## Try Cove Ferry locally
 
-From a checkout with Node.js 24 and npm, run `npm run demo`. The first run downloads dependencies. Leave port 8787 free and wait for **Cove Ferry is ready**. You can try all nine guides without a Cloudflare account.
+From a checkout with Node.js 22.19 or newer and npm, run `npm run demo`. The first run downloads dependencies. Leave port 8787 free and wait for **Cove Ferry is ready**. You can try all nine guides without a Cloudflare account.
 
-1. Open the [reader](http://127.0.0.1:8787/) in a private window. Search for **sailing** and open **How do I change my sailing?** The cutoff is 30 minutes.
-2. Open [Studio](http://127.0.0.1:8787/studio) in a second window. Paste the public demo key `cove-ferry-demo-only-never-use-live` and select **Sign in**.
+1. Open the [reader](http://127.0.0.1:8787/) in a private window. Search for **sailng**, typo included, and open **How do I change my sailing?** The cutoff is 30 minutes.
+2. Open [Studio](http://127.0.0.1:8787/studio) in a second window. Paste the editor key `cove-ferry-demo-only-never-use-live` into **Editor key** and select **Sign in**. Studio keeps the key in memory only. Enter it again after a reload.
 3. In **Articles**, open the same guide. Change 30 minutes to 45 and select **Save draft**. Reload the reader. It should still say 30.
 4. In Studio, choose **Review & publish**, check the new cutoff and select **Publish**. Reload the same reader link. It should now say 45.
+5. In **Articles**, open **Can I bring a bicycle?** An agent saved this draft through MCP with the demo’s agent key. Under the editor, read **Draft saved by the agent key**, its reason and its sources. Open **History** for every change. Choose **Review & publish** to see the reason beside **Publish**.
+6. Wait a minute and select **Reload**. The demo sets REVIEW_DAYS to one minute, so each guide shows **Check due** a minute after its last publish or check. Open one, choose **Still correct**, enter a reason and select **Record check**. The mark returns a minute later.
+7. Copy the `curl` line from the terminal into a second terminal. It calls the `search` tool at http://127.0.0.1:8787/mcp with the agent key `cove-ferry-agent-demo-never-use-live`. [Bring your own agent](#bring-your-own-agent) explains the request.
+
+The demo has no Google sign-in. **Team**, writers and **Connect an agent** do not appear in it. They need [Google sign-in](#google-sign-in) on your own installation.
 
 The demo binds to your computer’s loopback address and uses temporary local storage. Press Ctrl+C to stop. Each run starts fresh. Keep the demo private to your machine and use fictional data. For your own installation, generate fresh keys and start with an empty database.
 
@@ -17,7 +22,7 @@ The demo binds to your computer’s loopback address and uses temporary local st
 
 1. [Deploy to your own Cloudflare account](https://deploy.workers.cloudflare.com/?url=https://github.com/fellowship-dev/ask-the-keeper). Use one Worker and a new D1 database per site. Choose a unique Worker and database name if you already have a site. Keep the DB binding. Set SITE_NAME, DESCRIPTION and LOCALE (en or es) in wrangler.jsonc.
 2. Generate two independent random keys in a password manager (at least 32 characters each). Set EDITOR_TOKEN and AGENT_TOKEN as Worker secrets in the deploy form or under Settings → Variables and Secrets. Leave AGENT_TOKEN unset to disable key-based agent access. Never put keys into source, article text or a URL.
-3. Open /studio with Google if configured, otherwise use the owner key. Write a question customers already ask. Put the short answer first, then steps and an example. Add terms customers use. Everything in a published guide, including search terms, is public.
+3. Open /studio with Google if configured, otherwise paste EDITOR_TOKEN into **Editor key**. Write a question customers already ask. Put the short answer first, then steps and an example. Add terms customers use. Everything in a published guide, including search terms, is public.
 4. Save the draft and select **Review & publish**. After publishing, Studio verifies the public URL and published data without credentials. Copy the link and try it in a private window. For an automated signed-out check, see [Verify a link](agent-install.md#verify-a-link). Later edits stay private until you publish again. Unpublishing removes the public entry on the next load. Previously downloaded copies may remain.
 
 The screenshots use fictional test data. Each installation starts empty. This is a small help center for one trusted editorial team. Anyone with the editor key can publish any article. There are no private reader groups or ticket inboxes.
@@ -40,6 +45,8 @@ The screenshots use fictional test data. Each installation starts empty. This is
 
 The Worker enforces the role on every request. A writer sees no **Publish**, **Unpublish** or **Branding** control and gets a 403 for those actions. EDITOR_TOKEN acts as a reviewer.
 
+**Team** appears only for the owner signed in with Google. A key sign-in and the local demo have no **Team**, so finish [Google sign-in](#google-sign-in) first.
+
 1. In **Team**, enter the colleague’s Google email, pick **Reviewer** or **Writer** and choose **Create invitation**. Reviewer is the default. The owner can change the role later from the same list. It applies from the member’s next request.
 2. Select **Copy link** to share privately or **Open email draft** and send from your mail app. Studio never sends mail automatically. Invitations expire in seven days.
 3. The recipient opens the link, signs in with that exact Google account and selects **Accept invitation**. An internal Google client only admits accounts from the organization.
@@ -50,6 +57,14 @@ The Worker enforces the role on every request. A writer sees no **Publish**, **U
 When signed in with Google, choose **Settings → Connect an agent → Copy MCP address**. Add `https://YOUR-WORKER/mcp` to a Streamable HTTP client that supports OAuth and dynamic registration. Omit custom headers. Start a connection, sign in if prompted, check the return host, and allow only the app you just opened. Ask for a list of tools. Expect search, usefulness_report, list_drafts, save_draft, list_due and record_check. Reconnect after 30 days at the latest. A client name alone does not prove who operates it. An agent connected by a writer or a reviewer saves drafts and records checks. It never publishes.
 
 For a key-based connection, connect a client supporting Streamable HTTP and custom bearer headers to https://YOUR-WORKER/mcp. Supply AGENT_TOKEN from your client's secret storage as an Authorization bearer token. Only connect a trusted agent. It can read and replace every draft and record a check of any published article. It cannot publish.
+
+Without an MCP client, send one JSON-RPC request per POST. Content-Type must be application/json. The reply is JSON. This calls the `search` tool:
+
+```sh
+curl -s https://YOUR-WORKER/mcp -H "Authorization: Bearer $AGENT_TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search","arguments":{"query":"change my sailing"}}}'
+```
+
+Use `"method":"tools/list"` without `params` for the tool list. A tool’s result is JSON text under `result.content[0].text`.
 
 > Search for how to change a sailing. If no guide covers it, ask me for the approved policy and save a draft for review. Never invent a fee.
 
@@ -62,7 +77,7 @@ For a key-based connection, connect a client supporting Streamable HTTP and cust
 
 ## Check published articles
 
-A published article is **due** when the newer of its last publish and its last check is older than REVIEW_DAYS days. REVIEW_DAYS is a Worker variable in wrangler.jsonc. It defaults to 90. A missing, negative or non-numeric value also means 90. Set it to 0 to turn this off. Then nothing is due and Studio shows no mark. After an upgrade, every article published longer ago than the interval is due. A database first created while main was at commit d7cdf83 has an older history table and answers every check with "The check was not recorded. Try again." Delete a local database and start again.
+A published article is **due** when the newer of its last publish and its last check is older than REVIEW_DAYS days. REVIEW_DAYS is a Worker variable in wrangler.jsonc. It defaults to 90. A fraction works: 0.5 is twelve hours, and the local demo uses one minute to let you watch an article come due. A missing, negative or non-numeric value also means 90. Set it to 0 to turn this off. Then nothing is due and Studio shows no mark. After an upgrade, every article published longer ago than the interval is due. A database first created while main was at commit d7cdf83 has an older history table and answers every check with "The check was not recorded. Try again." Delete a local database and start again.
 
 A check records that a person or an agent compared the published article with the real product and found it still correct. It needs a reason of 1 to 300 characters and takes the same optional sources as save_draft. It changes no text and no version, and readers see nothing of it. Only a published article can be checked. Publishing again also makes the article current.
 
@@ -70,13 +85,13 @@ In Studio a due article carries **Check due** in **Articles** and beside its sta
 
 ## Who changed an article and why
 
-Every save, publish, unpublish and check adds a history entry with the resulting version, the action, the person, the time and for an agent its client name, reason and sources. The person is the signed-in Google address, or `key` when EDITOR_TOKEN or AGENT_TOKEN was used. An agent approved before this feature has no stored client name until it reconnects. A publish also stores the published text. Studio shows the latest change under the open article. Before **Publish**, the review lists the latest 10 changes since the published version, or since creation for an unpublished article, so an agent’s reason and sources stay visible after a later edit. Open **History** for the latest 50 entries, newest first. Members can read the same list from `GET /api/manage?history=ARTICLE_ID`. Reasons and sources stay private and are never part of the public article. Changes made before this feature have no entry.
+Every save, publish, unpublish and check adds a history entry with the resulting version, the action, the person, the time and for an agent its client name, reason and sources. The person is the signed-in Google address, `key` for EDITOR_TOKEN or `agent-key` for AGENT_TOKEN. Studio shows these as **the editor key** and **the agent key**. Only an agent approved through Google sign-in has a person’s address and a client name. An entry AGENT_TOKEN made before this distinction reads `key`. An agent approved before this feature has no stored client name until it reconnects. A publish also stores the published text. Studio shows the latest change under the open article. Before **Publish**, the review lists the latest 10 changes since the published version, or since creation for an unpublished article, so an agent’s reason and sources stay visible after a later edit. Open **History** for the latest 50 entries, newest first. Members can read the same list from `GET /api/manage?history=ARTICLE_ID`. Reasons and sources stay private and are never part of the public article. Changes made before this feature have no entry.
 
 An agent can record an unanswered question as a draft with the missing information in its body. Expert assignment and notifications are still manual. Content supports paragraphs, level-two headings, bullets, bold, inline code and links.
 
 ## Run it by hand
 
-Use Node 24. No model, vector store or third-party runtime service is required.
+Use Node.js 22.19 or newer. CI runs Node 24 and the unit tests on 22.19. No model, vector store or third-party runtime service is required.
 
 ```sh
 npm install
@@ -108,7 +123,7 @@ For small libraries only. Catalog requests read published articles and aggregate
 
 ## Contributing
 
-Run the [browser workflow](../.github/workflows/check.yml) against an isolated local database. It publishes fictional guides and exercises both desktop and mobile. See [the release checklist](release.md). MIT licensed.
+Run the [browser workflow](../.github/workflows/check.yml) against an isolated local database. It publishes fictional guides and exercises both desktop and mobile. Delete `.wrangler/state` first if you used `npm run dev` in the same checkout, because the team walk expects no published articles. That walk reaches **Team**, writers and the consent screen through `test/access-worker.js`, a test-only entry that takes a fictional identity from a request header. Never deploy it. See [the release checklist](release.md). MIT licensed.
 
 ## Brand your help center
 

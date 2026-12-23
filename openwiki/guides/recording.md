@@ -8,7 +8,7 @@
 
 ## Render without publishing
 
-Use an approved isolated workspace with Node 24 and a private directory outside the checkout. From the repository root run:
+Use an approved isolated workspace with Node.js 22.19 or newer and a private directory outside the checkout. From the repository root run:
 
 ~~~sh
 npm install
