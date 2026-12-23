@@ -2,7 +2,7 @@
 
 A help center falls behind in two ways. A change ships and a guide still describes the old screen. Or nothing announces itself and a guide drifts until a customer finds out. Your own agent can watch for both. It proposes drafts and records checks over MCP. It never publishes. A reviewer does that in Studio.
 
-The help center stores what the agent sends. It has no scheduler, never reads your repository, never signs in to your product and does not retake screenshots. Your agent runs where you run agents, such as a CI job, a scheduled agent or your own session, with the access you give it. It follows [the keep-current skill](../../.agents/skills/keep-current/SKILL.md).
+The help center stores what the agent sends. It has no scheduler, never reads your repository, never signs in to your product and does not retake screenshots. Your agent runs where you run agents, such as a CI job, a scheduled agent or your own session, with the access you give it. It follows [the keep-current skill](../../.agents/skills/keep-current/SKILL.md). Copy `.agents/skills/keep-current` and `.agents/skills/support-guide` from this repository into the agent's skills folder. The first links to the second for the article pattern and the capture checklist. No agent has run either job with this skill yet. Review its first drafts closely.
 
 ## The two jobs
 
@@ -12,7 +12,7 @@ The help center stores what the agent sends. It has no scheduler, never reads yo
 ## Set it up
 
 1. Choose how the agent [connects](../../docs/setup.md#bring-your-own-agent). A writer or reviewer signed in with Google can approve an MCP client from **Settings → Connect an agent**. Each change is then recorded with that person's address and the client's name. The approval lasts 30 days at the latest and needs a person at a browser, so it suits an agent someone starts. An unattended job uses the AGENT_TOKEN key from its own secret storage. Its changes are recorded as `key` with no client name, so tell the agent to name the automation in every reason. The key identifies no person. Whoever holds it can read and replace every draft and record a check of any published article.
-2. Choose the level and write it into the agent's instructions. The help center has no setting for it.
+2. Choose the level and write it into the agent's instructions. The help center has no setting for it. Also tell the agent whether a merge counts or only a release does. A merge behind a flag or a staged release is not yet what your users see.
 3. For the first job, start the agent when a pull request closes as merged, and pass it the pull request. It needs read access to that repository. This project ships no CI workflow for this and has not run one.
 4. For the second job, start the agent from your own scheduler, such as a weekly job. Give it a test account in your product, never a customer's.
 
@@ -32,12 +32,14 @@ Open the guide. Under it, the latest change reads **Draft saved by** with the pe
 
 A due guide carries **Check due** in **Articles** and beside its status. When the agent records a check, the mark goes and **History** shows **Checked by** with the reason and sources. A draft does not clear the mark. Publishing does.
 
-The agent replaces the waiting draft of a guide instead of adding a second one. If a person edited the draft first, the agent builds on that text. Read the proposed text before you publish. The agent treats merged code as the truth, and leaves out what the change does not confirm.
+These are the English labels. With LOCALE es, Studio shows **Borrador · versión anterior publicada**, **Borrador**, **Borrador guardado por**, **mediante**, **una clave de acceso**, **Motivo**, **Fuentes**, **Historial**, **Comprobación pendiente** and **Comprobado por**.
+
+The agent replaces the waiting draft of a guide instead of adding a second one. If a person edited the draft first, the agent builds on that text. Read the proposed text before you publish, and publish when the change is live for your users. The agent treats merged code as the truth, and leaves out what the change does not confirm. When a draft it would save is already waiting, it saves nothing and reports that.
 
 ## Limits
 
 - The agent cannot publish, unpublish or change branding by either connection.
 - MCP uploads no media. When a screenshot is outdated, the agent names it. A person deploys the new file.
-- Reasons and sources are private to the team. Keep customer names, secrets and internal identifiers out of them anyway. Keep screenshots and recordings in the tenant's private storage, as [the evidence decision](../decisions/evidence.md) describes.
+- Reasons and sources are private to the team. Keep customer names, secrets and customer or account identifiers out of them anyway. Keep screenshots and recordings in the tenant's private storage, as [the evidence decision](../decisions/evidence.md) describes.
 - Nothing notifies a reviewer of a new draft. Read the agent's own report, or look for **Draft** in **Articles**.
 - With REVIEW_DAYS set to 0, nothing is due and the scheduled job finds nothing.

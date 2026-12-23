@@ -2,11 +2,11 @@
 
 ## Two ways to connect
 
-The address is `https://YOUR-WORKER/mcp` over Streamable HTTP. [The setup guide](../../../../docs/setup.md#bring-your-own-agent) owns the steps. Neither way can publish or change branding.
+The address is `https://YOUR-WORKER/mcp` over Streamable HTTP. [The setup guide](https://github.com/fellowship-dev/ask-the-keeper/blob/main/docs/setup.md#bring-your-own-agent) owns the steps. Neither way can publish or change branding.
 
 | | A person connects a client | An unattended job uses the key |
 | --- | --- | --- |
-| Needs | [Google sign-in](../../../../docs/setup.md#google-sign-in) on the installation and a client that supports OAuth and dynamic registration. No custom headers. | The AGENT_TOKEN secret set on the Worker, sent as an Authorization bearer token from the job's secret storage. |
+| Needs | [Google sign-in](https://github.com/fellowship-dev/ask-the-keeper/blob/main/docs/setup.md#google-sign-in) on the installation and a client that supports OAuth and dynamic registration. No custom headers. | The AGENT_TOKEN secret set on the Worker, sent as an Authorization bearer token from the job's secret storage. |
 | Who starts it | A writer or reviewer signed in with Google chooses **Settings → Connect an agent → Copy MCP address**, then approves the client in a browser. | The owner sets the secret and gives it to the job. |
 | Recorded as | That person's Google address and the client's name, as the client registered it. The first 120 characters are kept. The name is unverified. | `key`, with no client name. Studio shows **an access key**. Name the automation at the start of every `reason`. |
 | Ends | 30 days after approval at the latest. Earlier when the member is removed. A person approves again. | When the owner changes or removes the secret. |
@@ -21,17 +21,17 @@ The Worker accepts the key only when AGENT_TOKEN has at least 32 characters, dif
 | `search` | `query`, 1 to 160 characters | `product`, an exact product name | Up to five published guides, best match first, each with its fields, `id`, `slug` and public `url`. |
 | `list_drafts` | | | Every article, most recently edited first. Each has `id`, `slug`, the private `title`, `body`, `product`, `category` and `keywords`, `version`, `publishedVersion`, `published`, the latest change under `change`, the last check under `checked` and `due`. |
 | `save_draft` | `title` up to 160 characters, `body` up to 24,000, `reason` of 1 to 300 | `id` and `version` together, `product` and `category` up to 64 each, `keywords` up to 300, `sources` | The saved article in the same shape, with its new `version` and your change under `change`. |
-| `list_due` | | | Published articles that are [due](../../../../docs/setup.md#check-published-articles), the longest wait first. Each has `id`, `slug`, `title`, `url`, `published` and `checked`. |
+| `list_due` | | | Published articles that are [due](https://github.com/fellowship-dev/ask-the-keeper/blob/main/docs/setup.md#check-published-articles), the longest wait first. Each has `id`, `slug`, `title`, `url`, `published` and `checked`. |
 | `record_check` | `id`, `reason` of 1 to 300 characters | `sources` | The article in the same shape as `list_drafts`, with your check under `checked`. |
 
-`sources` is a list of up to 10 strings of 1 to 300 characters each. `usefulness_report` is not part of these jobs.
+`sources` is a list of up to 10 strings of 1 to 300 characters each. Pass `save_draft` only the arguments in this table. Other fields of a `list_drafts` entry, such as `slug`, are refused. `usefulness_report` is not part of these jobs.
 
 ## The version rule
 
 - Without `id` and `version`, `save_draft` creates a new private article at version 1. The Worker derives its address from the title.
 - With both, it replaces the draft of that article and adds one to the version. It succeeds only when `version` equals the article's current version. A published guide keeps its public text until a reviewer publishes.
 - A replacement is complete. An omitted `category` or `keywords` becomes empty. An omitted `product` keeps its value and an empty string removes it. The address never changes.
-- `publishedVersion` is null for an article that was never published. When it equals `version`, no edit is waiting. When `version` is higher, a draft is waiting for review.
+- `publishedVersion` is null for an article that is not published: never published, or withdrawn. When it equals `version`, no edit is waiting. When `version` is higher, a draft is waiting for review.
 - A check changes no text and no version. Only a published article can be checked.
 
 ## Errors
@@ -56,3 +56,6 @@ A call the store rejects comes back as a tool result with `isError` true and the
 | Check the article fields and length limits. | A blank `title` or `body`, or a field over its limit. |
 | ID required. | `record_check` received no `id`. |
 | Only a published article can be checked. | `record_check` named a draft, a withdrawn article or an unknown `id`. |
+| The check was not recorded. Try again. | The check did not reach the history. Call `record_check` once more, then stop and report. |
+
+A refused connection is an HTTP 401 or 403, not a tool result. Stop and report it. A person approves again or the owner checks the key.
