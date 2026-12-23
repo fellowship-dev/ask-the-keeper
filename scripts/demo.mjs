@@ -8,6 +8,7 @@ import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {pathToFileURL} from 'node:url'
 
+const toGuide = ([slug,category,title,body,keywords = '']) => ({slug,category,title,body,keywords})
 export const guides = [
   ['change-sailing','Tickets & changes','How do I change my sailing?',
     'You can move your ticket to another sailing up to **30 minutes before departure**.\n\n## Choose a new time\n- Open **My trips** and select your ticket.\n- Choose **Change sailing** and pick a time.\n- Review the price difference and confirm.\n\nYour new boarding pass replaces the original. If you saved it to your phone, download the new pass before you travel.', 'reschedule, rebook'],
@@ -19,7 +20,26 @@ export const guides = [
   ['arrival','At the pier','How early should I arrive?', 'Arrive at the gate 15 minutes before departure. Boarding closes five minutes before the ferry leaves.'],
   ['parking','At the pier','Where can I park overnight?', 'Use the long-stay car park behind the market. Follow the blue signs to the pier.'],
   ['weather','At the pier','What happens in bad weather?', 'If we cancel a crossing, we email you a choice of a free transfer or a full refund.']
-].map(([slug,category,title,body,keywords = '']) => ({slug,category,title,body,keywords}))
+].map(toGuide)
+
+// Some of the guides in Spanish and in German, by the address of the English guide each translates.
+export const translations = {
+  es: {
+    'change-sailing':toGuide(['cambiar-salida','Pasajes y cambios','¿Cómo cambio mi salida?',
+      'Puedes mover tu pasaje a otra salida hasta **30 minutos antes de zarpar**.\n\n## Elige un nuevo horario\n- Abre **Mis viajes** y selecciona tu pasaje.\n- Elige **Cambiar salida** y escoge un horario.\n- Revisa la diferencia de precio y confirma.\n\nTu nuevo pase de abordaje reemplaza al original. Si lo guardaste en tu teléfono, descarga el nuevo pase antes de viajar.', 'reprogramar, cambiar']),
+    bikes:toGuide(['bicicletas','A bordo','¿Puedo llevar una bicicleta?', 'Elige **Agregar bicicleta** al reservar. Hay espacio para seis bicicletas por cruce.']),
+    pets:toGuide(['mascotas','A bordo','¿Puede viajar mi perro conmigo?', 'Los perros viajan gratis en la cubierta abierta. Lleva a tu perro con correa corta.']),
+    arrival:toGuide(['llegada','En el muelle','¿Con cuánta anticipación debo llegar?', 'Llega a la puerta 15 minutos antes de zarpar. El embarque cierra cinco minutos antes de la salida.'])
+  },
+  de: {
+    'change-sailing':toGuide(['abfahrt-aendern','Fahrkarten und Umbuchung','Wie ändere ich meine Abfahrt?',
+      'Sie können Ihre Fahrkarte bis **30 Minuten vor der Abfahrt** auf eine andere Abfahrt umbuchen.\n\n## Neue Abfahrtszeit wählen\n- Öffnen Sie **Meine Reisen** und wählen Sie Ihre Fahrkarte aus.\n- Wählen Sie **Abfahrt ändern** und dann eine neue Abfahrtszeit.\n- Prüfen Sie den Preisunterschied und bestätigen Sie die Umbuchung.\n\nIhre neue Bordkarte ersetzt die bisherige. Wenn Sie die Bordkarte auf Ihrem Smartphone gespeichert haben, laden Sie vor der Reise die neue herunter.\n\n## Fahrplanänderungsbenachrichtigung\nBei einer Fahrplanänderung oder einem witterungsbedingten Ausfall buchen wir Sie kostenlos um und schicken Ihnen eine neue Bordkarte.', 'umbuchen, verschieben, Fahrplanänderung']),
+    bikes:toGuide(['fahrrad','An Bord','Kann ich ein Fahrrad mitnehmen?', 'Wählen Sie bei der Buchung **Fahrrad hinzufügen**. Pro Überfahrt gibt es Platz für sechs Fahrräder.', 'Rad, Fahrradmitnahme'])
+  }
+}
+export const welcomes = {es:'Pasajes, embarque y viajes entre las islas.', de:'Fahrkarten, Boarding und Reisen zwischen den Inseln.'}
+// With --languages the dog guide gains a sentence after its Spanish translation was published, which leaves that translation behind.
+export const revision = {slug:'pets', from:'short leash.', to:'short leash. Bring water on warm days.'}
 
 export const keys = {editor:'cove-ferry-demo-only-never-use-live', agent:'cove-ferry-agent-demo-never-use-live'}
 export const agentDraft = {slug:'bikes', from:'six bikes', to:'eight bikes',
@@ -54,9 +74,9 @@ export async function seedAgentDraft(base, key) {
   await tool('save_draft', {id,version,title,category,keywords,body:body.replace(from,to),reason,sources})
 }
 
-export async function seedFerry(base, token) {
+function editor(base, token) {
   local(base)
-  async function api(data) {
+  return async data => {
     const response = await fetch(new URL('/api/manage',base), {
       headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Origin:base.origin},
       method:data ? 'POST' : 'GET', body:JSON.stringify(data), redirect:'error'
@@ -64,6 +84,28 @@ export async function seedFerry(base, token) {
     assert(response.ok, 'Fixture request failed ('+response.status+')')
     return response.json()
   }
+}
+
+// Spanish and German through Studio's own requests: published translations, a welcome message for each language,
+// then a change to one original that its Spanish translation has not followed. Most guides stay untranslated.
+export async function seedLanguages(base, token) {
+  const api = editor(base, token)
+  const {articles, site} = await api()
+  for (const [lang,texts] of Object.entries(translations)) {
+    for (const [slug,article] of Object.entries(texts)) {
+      const {id:translates,publishedVersion:basis} = articles.find(item => item.slug === slug)
+      const {id,version} = (await api({action:'save',article:{...article,translates,lang,basis}})).article
+      await api({action:'publish',id,version,lang})
+    }
+  }
+  await api({action:'branding',site:{...site,i18n:Object.fromEntries(Object.entries(welcomes).map(([lang,description]) => [lang,{description}]))}})
+  const {id,version,title,body,category,keywords} = articles.find(item => item.slug === revision.slug)
+  const saved = (await api({action:'save',article:{id,version,lang:site.default,title,category,keywords,body:body.replace(revision.from,revision.to)}})).article
+  await api({action:'publish',id,version:saved.version,lang:site.default})
+}
+
+export async function seedFerry(base, token) {
+  const api = editor(base, token)
 
   const {articles} = await api()
   for (const guide of guides.toReversed()) {
@@ -78,6 +120,7 @@ export async function seedFerry(base, token) {
 }
 
 async function demo() {
+  const several = process.argv.includes('--languages')
   const base = new URL('http://127.0.0.1:8787')
   const root = join(import.meta.dirname, '..')
   const cli = join(root, 'node_modules/wrangler/bin/wrangler.js')
@@ -97,7 +140,7 @@ async function demo() {
     assets:{directory:join(root,'public'),binding:'ASSETS',html_handling:'none'},
     d1_databases:[{binding:'DB',database_name:'cove-ferry'}],
     vars:{SITE_NAME:'Cove Ferry', DESCRIPTION:'Tickets, boarding and travel around the islands.', LOCALE:'en',
-      EDITOR_TOKEN:keys.editor, AGENT_TOKEN:keys.agent, REVIEW_DAYS:1/1440}
+      EDITOR_TOKEN:keys.editor, AGENT_TOKEN:keys.agent, REVIEW_DAYS:1/1440, ...(several && {LANGUAGES:'en,es,de'})}
   }
   writeFileSync(join(dir,'wrangler.json'), JSON.stringify(config))
   const server = spawn(process.execPath, [cli, 'dev', '--local', '--ip', base.hostname, '--port', base.port], {
@@ -117,6 +160,7 @@ async function demo() {
     }
     await seedFerry(base, keys.editor)
     await seedAgentDraft(base, keys.agent)
+    if (several) await seedLanguages(base, keys.editor)
     console.log(`
 Cove Ferry is ready. Search for “sailng”, typo included.
 Reader      ${base}
@@ -125,7 +169,8 @@ Editor key  ${keys.editor}
 Agent key   ${keys.agent}
 
 Studio opens on a draft an agent saved for review, with its reason and sources.
-This demo sets REVIEW_DAYS to one minute instead of 90 days. A guide shows “Check due” a minute after its last publish or check.
+${several ? `Some guides are also in Spanish at ${base}es/ and in German at ${base}de/. In Studio, “Can my dog travel with me?” has a Spanish translation that is behind and no German one.
+` : ''}This demo sets REVIEW_DAYS to one minute instead of 90 days. A guide shows “Check due” a minute after its last publish or check.
 Call the agent endpoint (MCP) with the agent key from another terminal:
 
 ${agentExample(base+'mcp',keys.agent)}

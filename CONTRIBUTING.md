@@ -27,7 +27,7 @@ npm ci
 ./node_modules/.bin/playwright install --with-deps chromium --only-shell
 ```
 
-Sign-in, **Team**, roles and agent consent, in English and Spanish:
+Sign-in, **Team** and roles in English and Spanish, and agent consent in English and German:
 
 ```sh
 printf 'BETTER_AUTH_SECRET=%s\nGOOGLE_CLIENT_ID=ferry\nGOOGLE_CLIENT_SECRET=fixture\nEDITOR_EMAILS=editor@example.org\nPUBLIC_ORIGIN=https://127.0.0.1:8791\n' "$(openssl rand -hex 32)" >.dev.vars
@@ -37,7 +37,7 @@ node test/access.mjs
 node test/team.mjs
 ```
 
-The README story on the demo, then a long Spanish guide at 320, 390 and 1280 pixels wide. It also needs `timeout` from GNU coreutils and takes over a minute while a guide comes due.
+The README story on the demo, then a long Spanish guide at 320, 390 and 1280 pixels wide. It also needs `timeout` from GNU coreutils and takes over a minute while a guide comes due. The last six lines start the demo again with Spanish and German and check what a reader, an agent and Studio see of the three languages.
 
 ```sh
 node scripts/demo.mjs >demo.log 2>&1 &
@@ -46,9 +46,15 @@ timeout 120 sh -c 'until grep -q "Cove Ferry is ready" demo.log; do sleep 1; don
 node test/demo.mjs
 kill $DEMO
 wait $DEMO || true
+node scripts/demo.mjs --languages >demo-languages.log 2>&1 &
+DEMO=$!
+timeout 120 sh -c 'until grep -q "Cove Ferry is ready" demo-languages.log; do sleep 1; done' || { cat demo-languages.log; exit 1; }
+node test/demo-languages.mjs
+kill $DEMO
+wait $DEMO || true
 ```
 
-The reader and Studio on both screen sizes, then the guide preview and the signed-out link check, which use what the walk left. The last six lines are a step of their own: a Spanish Cove Ferry with two guides also in English on a second local database, then the same ferry with German as a third language on a third.
+The reader and Studio on both screen sizes, then the guide preview and the signed-out link check, which use what the walk left. The last six lines are a step of their own: a Spanish Cove Ferry with two guides also in English on a second local database, then the same ferry with German as a third language on a third, where Studio is walked in German.
 
 ```sh
 export EDITOR_TOKEN=$(openssl rand -hex 32)

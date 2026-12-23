@@ -36,7 +36,7 @@ On a site with several languages, **Articles** shows a chip per language. A tran
 
 A due guide carries **Check due** in **Articles** and beside its status. When the agent records a check, the mark goes and **History** shows **Checked by** with the reason and sources. A draft does not clear the mark. Publishing does.
 
-These are the English labels. With LOCALE es, Studio shows **Borrador · versión anterior publicada**, **Borrador**, **Borrador guardado por**, **mediante**, **la clave del agente**, **Motivo**, **Fuentes**, **Historial**, **Comprobación pendiente** and **Comprobado por**.
+These are the English labels. In Spanish, Studio shows **Borrador · versión anterior publicada**, **Borrador**, **Borrador guardado por**, **mediante**, **la clave del agente**, **Motivo**, **Fuentes**, **Historial**, **Comprobación pendiente** and **Comprobado por**. In German it shows **Entwurf · vorherige Version veröffentlicht**, **Entwurf**, **Entwurf gespeichert durch**, **über**, **den Agentenschlüssel**, **Begründung**, **Quellen**, **Verlauf**, **Prüfung fällig** and **Geprüft durch**. A site with one language uses that language. On a site with several, each person chooses under **Settings → Interface language**.
 
 The agent replaces the waiting draft of a guide instead of adding a second one. If a person edited the draft first, the agent builds on that text. Read the proposed text before you publish, and publish when the change is live for your users. The agent treats merged code as the truth, and leaves out what the change does not confirm. When a draft it would save is already waiting, it saves nothing and reports that.
 
