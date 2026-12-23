@@ -56,11 +56,8 @@ try {
   await editor.locator('#changes li',{hasText:'Published by the editor key'}).waitFor()
   assert.equal(await editor.locator('#changes>li').count(),3)
   await editor.locator('#lastChange').waitFor({state:'hidden'})
-  for (const [device,size] of Object.entries({mobile,desktop})) {
-    await editor.setViewportSize(size)
-    await editor.locator('#past').scrollIntoViewIfNeeded()
-    await shot(editor,device+'-agent-draft')
-  }
+  await editor.locator('#past').scrollIntoViewIfNeeded()
+  await shot(editor,'desktop-agent-draft')
   await editor.locator('#preview').click()
   await editor.locator('#reviewChanges>li',{hasText:agentDraft.reason}).waitFor()
   await editor.locator('#reviewChanges').scrollIntoViewIfNeeded()
@@ -114,7 +111,7 @@ try {
     await visitor.bringToFront()
     await copy.click()
     await visitor.waitForFunction(() => navigator.clipboard.readText().then(text => text === location.href))
-    await visitor.addStyleTag({content:'article{width:480px}'})
+    await visitor.locator('article').evaluate(el => { el.style.width = '480px' })
     assert.equal(await fits(visitor,width),false,'An oversized article passed at '+width)
   }
   console.log('A long Spanish guide fits 320, 390 and 1280 pixels, and an oversized article is caught.')
