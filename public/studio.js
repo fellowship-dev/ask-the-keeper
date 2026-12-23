@@ -379,7 +379,7 @@ function memberRow(person,sharing) {
   const title = element('strong',person.email)
   const label = active ? '' : expired ? t('expired') :
     t('expires')+' '+new Date(person.expires).toLocaleDateString(document.documentElement.lang,{day:'numeric',month:'short'})
-  row.append(title,element('small',[t(person.role),label].filter(Boolean).join(' · ')))
+  row.append(title,element('small',[sharing && t(person.role),label].filter(Boolean).join(' · ')))
   const actions = element('div','')
   if (!active && !expired) {
     const link = location.origin+'/studio?invite='+person.id

@@ -87,7 +87,7 @@ article pre{white-space:pre-wrap}
 #branding input[type=file]{font-size:.875rem}
 .panel{width:min(94%,540px);padding-bottom:var(--lg)}
 .inviteFields input{flex:1 1 200px}
-#members section,.changes li{padding:var(--md) 0;border-top:1px solid var(--edge)}
+#members section,.changes>li{padding:var(--md) 0;border-top:1px solid var(--edge)}
 #members section div,#feedback,#agents p,#agents input,#copyAgent{margin-top:var(--md)}
 #members a{padding-block:var(--sm)}
 #feedback:not(:empty){color:var(--muted);margin-bottom:var(--md)}
