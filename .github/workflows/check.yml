@@ -59,6 +59,10 @@ jobs:
           node scripts/eval-suggest.mjs test-results/mislabelled.json http://127.0.0.1:8787 && exit 1 || [ $? -eq 2 ]
           node .flowchad/flowchad/.flowchad/skills/flow-walk/scripts/flowfile.mjs .flowchad/mock/flows --check
           node .flowchad/mock/build.mjs
+      - run: |
+          ./node_modules/.bin/wrangler dev --local --port 8788 --persist-to .wrangler/languages --log-level error --var "SITE_NAME:Cove Ferry" --var "DESCRIPTION:Pasajes, embarque y viajes entre las islas." --var "LANGUAGES:es,en" &
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8788/api/public
+          EDITOR_TOKEN=$(cut -d= -f2 .dev.vars) node test/languages.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

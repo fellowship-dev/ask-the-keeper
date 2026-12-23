@@ -1,5 +1,6 @@
 import {report} from './analytics.js'
 import {rank} from '../public/search.js'
+import {articlePath, languageBase} from '../public/format.js'
 import {drafts, dueArticles, evidence, mutate, published, recordCheck, Problem} from './store.js'
 
 const string = {type:'string'}
@@ -20,7 +21,7 @@ const tools = [
   tool('record_check','Record that you compared a published article with the real product and it is still correct. Give what you compared as the reason and add the sources you used. Both are recorded with the person who connected you, or as the agent key when you use it. A check changes no text and publishes nothing. If the article is wrong, use save_draft instead.',
     {id:string,reason,sources},['id','reason'])
 ]
-export async function rpc(db,msg,origin,by,days) {
+export async function rpc(db,msg,origin,by,days,languages) {
   const {id,method,params={}} = msg
   const reply = data => Response.json({jsonrpc:'2.0',id:id??null,...data})
   const fail = (code,message) => reply({error:{code,message}})
@@ -47,19 +48,19 @@ export async function rpc(db,msg,origin,by,days) {
     let value
     if (spec.name==='search') {
       if (typeof args.query!=='string' || !args.query.trim() || args.query.length>160) return fail(-32602,'Enter a query of 1–160 characters')
-      const {articles,signals} = await published(db)
+      const {articles,signals} = await published(db,languages)
       const scope = args.product === undefined ? articles : articles.filter(a=>(a.product || '')===args.product)
-      value = rank(scope,args.query,signals).slice(0,5).map(a=>({...a,url:origin+'/a/'+a.slug}))
+      value = rank(scope,args.query,signals,languages[0]).slice(0,5).map(a=>({...a,url:origin+articlePath(a.slug)}))
     } else if (spec.name==='usefulness_report') value = await report(db,args.days)
     else if (spec.name==='list_drafts') value = await drafts(db,days)
-    else if (spec.name==='list_due') value = (await dueArticles(db,days)).map(({id,slug,title,published,checked})=>
-      ({id,slug,title,url:origin+'/a/'+slug,published,checked}))
+    else if (spec.name==='list_due') value = (await dueArticles(db,days)).map(({id,slug,title,published,checked,lang})=>
+      ({id,slug,title,url:origin+articlePath(slug,lang && languageBase(lang,languages[0])),published,checked}))
     else {
       const {reason,sources,...article} = args
       let actor
       try { actor = {...by,...evidence(reason,sources)} } catch (error) { return fail(-32602,error.message) }
       value = spec.name==='record_check' ? await recordCheck(db,article.id,actor,days) :
-        await mutate(db,{action:'save',article},actor,days)
+        await mutate(db,{action:'save',article},actor,days,languages)
     }
     return content(JSON.stringify(value))
   } catch (error) {

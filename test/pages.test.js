@@ -68,12 +68,12 @@ test('flow diagrams stay readable as text and escape each step',()=>{
 test('a single product keeps topics visible and old topic links useful',async()=>{
   const {directory,topicPath}=await import('../public/format.js')
   const guides=[...articles,{...articles[0],slug:'dos',category:'Pago'}].map(a=>({...a,product:'A & B'}))
-  const all=directory(guides,true)
+  const all=directory(guides,{locale:'es'})
   assert.match(all,/A &amp; B/)
   assert.match(all,/2 guías/)
   assert.doesNotMatch(all,/Todos los productos/)
   for (const hash of ['#topic-Inicio',topicPath('Inicio','A & B')]) {
-    const one=directory(guides,true,hash)
+    const one=directory(guides,{locale:'es'},hash)
     assert.match(one,/a\/una/)
     assert.doesNotMatch(one,/a\/dos/)
   }
@@ -87,11 +87,11 @@ test('legacy topic links exclude unrelated products and unassigned topics keep t
     {category:'Start',slug:'three'},
     {category:'Pay',slug:'four'}
   ].map(a=>({...a,title:a.slug}))
-  const old=directory(items,false,'#topic-Start')
+  const old=directory(items,{locale:'en'},'#topic-Start')
   assert.match(old,/a\/one/)
   assert.match(old,/a\/three/)
   assert.doesNotMatch(old,/a\/(two|four)/)
-  const unassigned=directory(items,false,'#product-/topic-Start')
+  const unassigned=directory(items,{locale:'en'},'#product-/topic-Start')
   assert.match(unassigned,/href="\/#product-"/)
   assert.match(unassigned,/href="\/#product-\/topic-Pay"/)
   assert.match(unassigned,/a\/three/)
@@ -118,6 +118,83 @@ test('the documented browser walks are the commands CI runs, in its order',async
     from += command.length
   }
   assert.match(blocks.at(-1),/test\/walk\.mjs/)
+})
+
+test('every reader string exists in each shipped language and every string a module asks for is in the table',async()=>{
+  const {strings,shipped} = await import('../public/strings.js')
+  const keys = new Set(shipped.flatMap(lang=>Object.keys(strings[lang])))
+  assert.deepEqual(shipped,['en','es'])
+  // The whole table, written out. A changed reader string fails here until this copy is changed on purpose.
+  assert.deepEqual(strings,{
+    en: {
+      language:'English', helpCenter:'Help center', question:'How can we help?', contact:'Contact support',
+      searchGuides:'Search the guides', searchIn:'Search in ', noMatches:'No matches. Try fewer words.',
+      clearSearch:'Clear search', oneResult:'1 result', results:' results',
+      noGuides:'No guides have been published yet.', loadFailed:'Couldn’t load the guides.', retry:'Try again',
+      otherGuides:'Other guides', allProducts:'All products', allTopics:'All guides', guide:' guide', guides:' guides',
+      everyGuide:'Every guide is available in ',
+      back:'← All guides', unavailable:'Guide unavailable', trySearch:'Try searching for the topic above.',
+      onThisPage:'On this page', related:'Related guides', updated:'Updated ',
+      helpful:'Was this helpful?', yes:'Yes', no:'No', thanks:'Thanks for your feedback!', voteFailed:'Vote failed. Try again.',
+      copyLink:'Copy link', linkCopied:'Link copied', copyPrompt:'Copy this link',
+      languages:'Other languages', credit:'Powered by '
+    },
+    es: {
+      language:'Español', helpCenter:'Centro de ayuda', question:'¿En qué te ayudamos?', contact:'Contactar a soporte',
+      searchGuides:'Buscar en las guías', searchIn:'Buscar en ', noMatches:'Sin resultados. Prueba con menos palabras.',
+      clearSearch:'Borrar búsqueda', oneResult:'1 resultado', results:' resultados',
+      noGuides:'Aún no hay guías publicadas.', loadFailed:'No se pudieron cargar las guías.', retry:'Reintentar',
+      otherGuides:'Otras guías', allProducts:'Todos los productos', allTopics:'Todas las guías', guide:' guía', guides:' guías',
+      everyGuide:'Todas las guías están disponibles en ',
+      back:'← Todas las guías', unavailable:'Guía no disponible', trySearch:'Busca el tema en el buscador.',
+      onThisPage:'En esta guía', related:'Guías relacionadas', updated:'Actualizado el ',
+      helpful:'¿Te sirvió esta guía?', yes:'Sí', no:'No', thanks:'¡Gracias por tu opinión!', voteFailed:'No se pudo enviar. Inténtalo de nuevo.',
+      copyLink:'Copiar enlace', linkCopied:'Enlace copiado', copyPrompt:'Copia este enlace',
+      languages:'Otros idiomas', credit:'Creado con '
+    }
+  })
+  for (const lang of shipped) {
+    for (const key of keys) assert.ok(typeof strings[lang][key]==='string' && strings[lang][key].trim(),lang+' lacks '+key)
+  }
+  for (const file of ['public/reader.js','public/article.js','public/format.js','public/header.js','src/pages.js']) {
+    const source = await readFile(file,'utf8')
+    const used = Array.from(source.matchAll(/\bt\.(\w+)/g),match=>match[1])
+    assert.ok(used.length,file)
+    for (const key of used) assert.ok(keys.has(key),file+' asks for '+key)
+    assert.doesNotMatch(source,/\bes\?|\bspanish\b/,file)
+  }
+})
+
+test('a page in two languages names both and a page in one names neither',async()=>{
+  const both = {...site,languages:['es','en'],default:'es',base:''}
+  const guides = [{...articles[0],lang:'es',alternates:{en:'/en/a/one'}},{...articles[0],slug:'dos',lang:'es',alternates:{}}]
+  const html = await (await page(assets,new URL(origin+'/a/una'),both,guides)).text()
+  for (const part of ['<link rel="canonical" href="https://guides.example/a/una">',
+    '<link rel="alternate" hreflang="es" href="https://guides.example/a/una">',
+    '<link rel="alternate" hreflang="en" href="https://guides.example/en/a/one">',
+    '<link rel="alternate" hreflang="x-default" href="https://guides.example/a/una">',
+    '<span lang="es" aria-current="true">Español</span><a href="/en/a/one" lang="en" hreflang="en">English</a>']) assert.ok(html.includes(part),part)
+  const alone = await (await page(assets,new URL(origin+'/a/dos'),both,guides)).text()
+  assert.doesNotMatch(alone,/hreflang="x-default"|rel="alternate" hreflang/)
+  assert.ok(alone.includes('<a href="/en/" lang="en" hreflang="en">English</a>'))
+  const english = {...both,locale:'en',base:'/en'}
+  const translated = [{...articles[0],slug:'one',title:'How do I sign?',lang:'en',alternates:{es:'/a/una'}}]
+  const home = await (await page(assets,new URL(origin+'/en/'),english,translated)).text()
+  for (const part of ['<html lang="en">','href="/en/a/one"','<a href="/en/" id="brand"','hreflang="x-default" href="https://guides.example/"',
+    'Every guide is available in <a href="/" lang="es" hreflang="es">Español</a>.']) assert.ok(home.includes(part),part)
+  assert.equal((await page(assets,new URL(origin+'/a/one'),english,translated)).status,404)
+  const sitemap = await discovery('/sitemap.xml',origin,guides,both,[[english,translated]]).text()
+  assert.ok(sitemap.includes('<url><loc>https://guides.example/en/a/one</loc><lastmod>1970-01-01T00:00:01.000Z</lastmod>'+
+    '<xhtml:link rel="alternate" hreflang="es" href="https://guides.example/a/una"/>'+
+    '<xhtml:link rel="alternate" hreflang="en" href="https://guides.example/en/a/one"/>'+
+    '<xhtml:link rel="alternate" hreflang="x-default" href="https://guides.example/a/una"/></url>'))
+  assert.equal(await discovery('/sitemap.xml',origin,articles).text(),'<?xml version="1.0" encoding="UTF-8"?>'+
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://guides.example/</loc></url>'+
+    '<url><loc>https://guides.example/a/una</loc><lastmod>1970-01-01T00:00:01.000Z</lastmod></url></urlset>')
+  const index = await agentText('/en/llms.txt',origin,english,translated).text()
+  assert.ok(index.endsWith('- [How do I sign?](https://guides.example/en/a/one.md)\n\n## Other languages\n\n- [Español](https://guides.example/llms.txt)\n'))
+  assert.equal(agentText('/en/a/one.md',origin,english,translated).headers.get('content-language'),'en')
+  assert.equal(agentText('/a/one.md',origin,english,translated).status,404)
 })
 
 test('all app surfaces import the system and use its palette and typefaces',async()=>{

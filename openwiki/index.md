@@ -6,6 +6,7 @@ okf_version: "0.2"
 - [Try Cove Ferry locally](../docs/setup.md#try-cove-ferry-locally) with nine fictional guides.
 - [Install a help center](../docs/agent-install.md) with a coding agent.
 - [Publish and connect MCP](../docs/setup.md) as the owner.
+- [Offer more than one language](../docs/setup.md#offer-more-than-one-language) with a translation per guide.
 - [Turn a screen recording into a tested article](guides/recording.md) with private media.
 - [Review sources and links](guides/review.md) against a tenant's private wiki.
 - [Run a periodic check](guides/check.md) of published articles with your own agent.

@@ -1,7 +1,8 @@
 import {topicFor} from './topics.js'
 import {rank} from './search.js'
-import {directory, selectedProduct} from './format.js'
+import {directory, selectedProduct, articlePath, languageLinks} from './format.js'
 import {articleHTML} from './article.js'
+import {text} from './strings.js'
 
 const get = id => document.getElementById(id)
 const input = get('query')
@@ -9,8 +10,11 @@ const content = get('content')
 const results = get('results')
 const status = get('status')
 const search = document.querySelector('search')
-let spanish = navigator.language.startsWith('es')
-const t = (en, es) => spanish ? es : en
+// The Worker chose the language from the address and wrote it on the page. Only a language
+// under its own prefix is asked for by name, so the default language loads the catalog as it always did.
+const lang = document.documentElement.lang
+const named = location.pathname.startsWith('/' + lang + '/') ? '?lang=' + lang : ''
+let t = text(lang)
 let catalog
 
 // Temporary interaction state only. Browser history gets an ordinal, never
@@ -64,7 +68,7 @@ function add(parent, tag, text = '', className = '') {
 
 function searchResult(item) {
   const anchor = add(results, 'a', '', 'entry')
-  anchor.href = '/a/' + encodeURIComponent(item.slug)
+  anchor.href = articlePath(item.slug, catalog.site.base)
   const summary = add(anchor, 'div')
   if (item.product) add(summary,'small',[item.product,item.category].filter(Boolean).join(' › '))
   add(summary, 'strong', item.title)
@@ -90,20 +94,20 @@ function searchResult(item) {
 
 function vote(parent, id) {
   const box = add(parent, 'div', '', 'vote')
-  const message = add(box, 'p', t('Was this helpful?', '¿Te sirvió esta guía?'))
+  const message = add(box, 'p', t.helpful)
   message.setAttribute('role', 'status')
-  const yes = add(box, 'button', t('Yes', 'Sí'))
-  const no = add(box, 'button', 'No')
+  const yes = add(box, 'button', t.yes)
+  const no = add(box, 'button', t.no)
   async function send(helpful) {
     yes.disabled = no.disabled = true
     try {
       const response = await track({event:helpful?'yes':'no',id})
       if (!response.ok) throw new Error()
-      message.textContent = t('Thanks for your feedback!', '¡Gracias por tu opinión!')
+      message.textContent = t.thanks
       yes.remove()
       no.remove()
     } catch {
-      message.textContent = t('Vote failed. Try again.', 'No se pudo enviar. Inténtalo de nuevo.')
+      message.textContent = t.voteFailed
       yes.disabled = no.disabled = false
     }
   }
@@ -115,7 +119,7 @@ function enhanceArticle(item) {
   const reader = content.querySelector('article')
   reader.querySelector('h1').tabIndex = -1
   const tools = reader.querySelector('.tools')
-  const copy = add(tools, 'button', t('Copy link', 'Copiar enlace'))
+  const copy = add(tools, 'button', t.copyLink)
   copy.setAttribute('aria-live', 'polite')
   copy.onclick = async () => {
     const hash = location.hash
@@ -124,9 +128,9 @@ function enhanceArticle(item) {
     try {
       await navigator.clipboard.writeText(url)
       emit({event:'copy',id:item.id})
-      copy.textContent = t('Link copied', 'Enlace copiado')
+      copy.textContent = t.linkCopied
     } catch {
-      window.prompt(t('Copy this link', 'Copia este enlace'), url)
+      window.prompt(t.copyPrompt, url)
     }
   }
   vote(reader, item.id)
@@ -149,18 +153,17 @@ function suggest(restored = null) {
   if (!query) return
   const scope = selectedProduct(catalog.articles,location.hash)
   const articles = scope===null ? catalog.articles : catalog.articles.filter(a=>(a.product || '')===scope)
-  const matches = rank(articles, query, catalog.signals)
+  const matches = rank(articles, query, catalog.signals, catalog.site.locale)
   if (!interaction) {
     interaction = {query,found:matches.length>0}
     settleTimer = setTimeout(settle,1500)
   }
   if (!matches.length) {
-    status.textContent = t('No matches. Try fewer words.', 'Sin resultados. Prueba con menos palabras.')
-    add(results, 'button', t('Clear search', 'Borrar búsqueda')).onclick = clearSearch
+    status.textContent = t.noMatches
+    add(results, 'button', t.clearSearch).onclick = clearSearch
     return
   }
-  status.textContent = matches.length === 1 ? t('1 result', '1 resultado')
-    : matches.length + t(' results', ' resultados')
+  status.textContent = matches.length === 1 ? t.oneResult : matches.length + t.results
   for (const match of matches) searchResult(match)
 }
 
@@ -191,42 +194,48 @@ function keyboard(event) {
 }
 
 let renderedPath
+const homePath = () => (catalog.site.base ?? '') + '/'
 function page() {
+  // Links to other languages in the head describe the guide the Worker rendered.
+  if (renderedPath && renderedPath !== location.pathname) document.querySelectorAll('link[hreflang]').forEach(link => link.remove())
   renderedPath = location.pathname
   const {site, articles, signals} = catalog
-  const items = rank(articles, '', signals)
+  const items = rank(articles, '', signals, site.locale)
   clearInterval(readTimer)
   const restored = searches.get(history.state?.searchIndex)
   input.value = restored?.query || ''
-  const home = location.pathname === '/'
+  const home = location.pathname === homePath()
   get('hero').hidden = !home
-  const current = items.find(item => '/a/' + encodeURIComponent(item.slug) === location.pathname)
-  const heading = home ? get('label').textContent : current?.title || t('Guide unavailable', 'Guía no disponible')
+  const current = items.find(item => articlePath(item.slug, site.base) === location.pathname)
+  const heading = home ? get('label').textContent : current?.title || t.unavailable
   document.title = heading + ' · ' + site.name
   const canonical = document.querySelector('link[rel="canonical"]')
   if (canonical) canonical.href = new URL(location.pathname,canonical.href).href
   const product = home && selectedProduct(items, location.hash)
-  input.placeholder = product ? t('Search in ', 'Buscar en ')+product : t('Search the guides', 'Buscar en las guías')
+  input.placeholder = product ? t.searchIn+product : t.searchGuides
   input.setAttribute('aria-label', input.placeholder)
-  const html = home ? directory(items,spanish,location.hash) : articleHTML(current, articles, spanish)
+  const html = home ? directory(items,site,location.hash) : articleHTML(current, articles, site)
   if (content.innerHTML !== html) content.innerHTML = html
+  const switcher = document.querySelector('.languages')
+  const links = languageLinks(site, current?.alternates)
+  if (switcher && switcher.outerHTML !== links) switcher.outerHTML = links
   if (current) enhanceArticle(current)
   suggest(restored)
   if (current && !restored) beginReading(current.id)
-  if (!items.length && home) status.textContent = t('No guides have been published yet.', 'Aún no hay guías publicadas.')
+  if (!items.length && home) status.textContent = t.noGuides
 }
 
 async function start() {
   try {
-    const response = await fetch('/api/public', {signal: AbortSignal.timeout(12000)})
+    const response = await fetch('/api/public' + named, {signal: AbortSignal.timeout(12000)})
     if (!response.ok) throw new Error()
     catalog = await response.json()
     const {site, articles} = catalog
-    spanish = site.locale.startsWith('es')
-    document.documentElement.lang = spanish ? 'es' : 'en'
+    t = text(site.locale)
+    document.documentElement.lang = site.locale
     get('name').textContent = site.name
-    get('label').textContent = t('Help center', 'Centro de ayuda')
-    get('question').textContent = t('How can we help?', '¿En qué te ayudamos?')
+    get('label').textContent = t.helpCenter
+    get('question').textContent = t.question
     get('description').textContent = site.description
 
     page()
@@ -234,12 +243,12 @@ async function start() {
     input.addEventListener('input', ()=>suggest())
     document.addEventListener('keydown', keyboard)
     window.addEventListener('popstate', () => {
-      if (location.pathname !== renderedPath || location.pathname === '/' || history.state?.searchIndex) page()
+      if (location.pathname !== renderedPath || location.pathname === homePath() || history.state?.searchIndex) page()
     })
     if (/^#section-\d+$/.test(location.hash)) get(location.hash.slice(1))?.scrollIntoView()
   } catch {
-    status.textContent = t('Couldn’t load the guides.', 'No se pudieron cargar las guías.')
-    add(status, 'button', t('Try again', 'Reintentar')).onclick = () => location.reload()
+    status.textContent = t.loadFailed
+    add(status, 'button', t.retry).onclick = () => location.reload()
   }
 }
 

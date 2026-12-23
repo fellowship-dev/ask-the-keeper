@@ -20,7 +20,7 @@ const catalog = {site,articles:[draft],signals:{}}
 const target = new URL('/a/'+draft.slug,'https://preview.invalid')
 const assets = {fetch:async()=>new Response(await readFile('public/index.html'))}
 const html = await (await page(assets,target,site,[draft])).text()
-const staticFiles = new Set(['article.js','mark.svg','system.css','reader.js','reader.css','media.css','topics.js','format.js','search.js'])
+const staticFiles = new Set(['article.js','mark.svg','system.css','reader.js','reader.css','media.css','topics.js','format.js','search.js','strings.js'])
 const errors = []
 const browser = await chromium.launch()
 try {

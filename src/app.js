@@ -1,8 +1,9 @@
-import {branding, saveBranding, brandImage, brandCSS} from './branding.js'
+import {branding, languages, saveBranding, brandImage, brandCSS} from './branding.js'
 import {page, discovery, agentText} from './pages.js'
 import {suggest} from '../public/search.js'
+import {articlePath, languageBase} from '../public/format.js'
 import {record} from './analytics.js'
-import {Problem, database, drafts, evidence, history, published, mutate, recordCheck, checkDays} from './store.js'
+import {Problem, database, drafts, evidence, history, published, pairs, mutate, recordCheck, checkDays} from './store.js'
 import {rpc} from './mcp.js'
 
 function check(ok,status,message) {
@@ -26,31 +27,62 @@ async function payload(request) {
   check(data && typeof data==='object' && !Array.isArray(data),400,'Invalid JSON.')
   return data
 }
+// The one place that reads a language from an address. Only a site with several languages has prefixes,
+// and only its home, guides and llms.txt take one. `to` is the single address the request should have used.
+async function locate(env,path,langs) {
+  const [first] = langs
+  const [,prefix,rest='/'] = langs.length>1 && /^\/([a-z]{2})(\/.*)?$/.exec(path) || []
+  const localized = langs.includes(prefix) && (rest==='/' || rest.startsWith('/a/') || rest==='/llms.txt')
+  const lang = localized ? prefix : first
+  const inner = localized ? rest : path
+  let to = languageBase(lang,first)+inner
+  if (langs.length>1 && lang===first && inner.startsWith('/a/')) {
+    // A translation's bare address moves under its language.
+    const slug = inner.slice(3).replace(/\.md$/,'')
+    const moved = (await pairs(await database(env.DB),langs)).find(pair=>pair.slug===slug)
+    if (moved) to = languageBase(moved.lang,first)+inner
+  }
+  return {lang,inner,to}
+}
+
 async function route(req,env,access) {
   const url = new URL(req.url)
   const path = url.pathname
   const read = req.method==='GET'
   const publicOrigin = env.PUBLIC_ORIGIN ? new URL(env.PUBLIC_ORIGIN).origin : url.origin
-  const readerPath = path==='/' || path.startsWith('/a/') || path==='/sitemap.xml' || path==='/robots.txt' || path==='/llms.txt'
+  const langs = languages(env)
+  const {lang,inner,to} = await locate(env,path,langs)
+  const readerPath = inner==='/' || inner.startsWith('/a/') || path==='/sitemap.xml' || path==='/robots.txt' || inner==='/llms.txt'
   const pageRead = read || req.method==='HEAD'
-  if (pageRead && (readerPath || path==='/studio') &&
-      url.hostname===env.LEGACY_HOST && publicOrigin!==url.origin) {
-    return Response.redirect(publicOrigin + path + url.search, 301)
+  const legacy = url.hostname===env.LEGACY_HOST && publicOrigin!==url.origin
+  if (pageRead && (readerPath || path==='/studio') && (legacy || to!==path)) {
+    return Response.redirect((legacy ? publicOrigin : url.origin) + to + url.search, 301)
   }
   if (read && (path==='/brand/logo.png' || path==='/brand/favicon.png')) return brandImage(await database(env.DB),path)
   if (read && path==='/brand.css') return brandCSS(await branding(await database(env.DB),env))
   if (pageRead && path==='/studio') return env.ASSETS.fetch(new Request(new URL('/studio.html',url)))
   if (pageRead && readerPath) {
-    const {articles,signals} = path==='/robots.txt' ? {articles:[]} : await published(await database(env.DB))
-    if (path==='/sitemap.xml' || path==='/robots.txt') return discovery(path,publicOrigin,articles)
-    const site = await branding(env.DB,env)
-    if (path==='/llms.txt' || /^\/a\/[^/]+\.md$/.test(path)) return agentText(path,publicOrigin,site,articles)
+    if (path==='/robots.txt') return discovery(path,publicOrigin)
+    const db = await database(env.DB)
+    const site = await branding(db,env,lang)
+    check(site.locale===lang,404,'Page unavailable.')
+    const {articles,signals} = await published(db,langs,lang)
+    if (path==='/sitemap.xml') {
+      const translated = []
+      for (const code of site.languages.slice(1)) {
+        translated.push([await branding(db,env,code),(await published(db,langs,code)).articles])
+      }
+      return discovery(path,publicOrigin,articles,site,translated)
+    }
+    if (inner==='/llms.txt' || /^\/a\/[^/]+\.md$/.test(inner)) return agentText(path,publicOrigin,site,articles)
     return page(env.ASSETS,new URL(path,publicOrigin),site,articles,signals)
   }
-  if (read && path==='/api/public') {
-    const db = await database(env.DB)
-    return Response.json({site:await branding(db,env),...await published(db)})
+  // An API caller may name a language. One the site cannot serve gets the default.
+  const catalog = async (db,code) => {
+    const site = await branding(db,env,code)
+    return {site,...await published(db,langs,site.locale)}
   }
+  if (read && path==='/api/public') return Response.json(await catalog(await database(env.DB),url.searchParams.get('lang')))
   const agent = path==='/mcp'
   check(agent || path==='/api/suggest' || path==='/api/manage' || path==='/api/events',404,'Page unavailable.')
   check(req.method==='POST' || (read && path==='/api/manage'),405,'Method not allowed.')
@@ -58,11 +90,13 @@ async function route(req,env,access) {
   check(!origin || origin===url.origin,403,'Unexpected origin.')
   if (path==='/api/events') return Response.json(await record(await database(env.DB),await payload(req)))
   if (path==='/api/suggest') {
-    const {query,product} = await payload(req)
+    const {query,product,lang} = await payload(req)
     check(typeof query==='string' && query.trim() && query.length<=160,400,'Enter a question of 1–160 characters.')
     check(product===undefined || (typeof product==='string' && product.length<=64),400,'Invalid product.')
-    const matches = suggest(await published(await database(env.DB)),query,product)
-    return Response.json({articles:matches.map(({title,slug})=>({title,url:publicOrigin+'/a/'+slug}))})
+    check(lang===undefined || typeof lang==='string',400,'Invalid language.')
+    const {site,...found} = await catalog(await database(env.DB),lang)
+    const matches = suggest(found,query,product,site.locale)
+    return Response.json({articles:matches.map(({title,slug})=>({title,url:publicOrigin+articlePath(slug,site.base)}))})
   }
   const key = agent ? env.AGENT_TOKEN : env.EDITOR_TOKEN
   const by = access?.mcp===agent ? access : {person:agent ? 'agent-key' : 'editor-key',role:'reviewer'}
@@ -75,11 +109,11 @@ async function route(req,env,access) {
     return Response.json(article ? {history:await history(db,article)} : {site:await branding(db,env),articles:await drafts(db,days)})
   }
   const data = await payload(req)
-  if (agent) return rpc(db,data,publicOrigin,by,days)
+  if (agent) return rpc(db,data,publicOrigin,by,days,langs)
   check(by.role==='reviewer' || data.action==='save' || data.action==='check',403,'Only a reviewer can publish, unpublish or change branding.')
   if (data.action==='branding') return Response.json({site:await saveBranding(db,env,data.site)})
   if (data.action==='check') return Response.json({article:await recordCheck(db,data.id,{...by,...evidence(data.reason,data.sources)},days)})
-  return Response.json({article:await mutate(db,data,by,days)})
+  return Response.json({article:await mutate(db,data,by,days,langs)})
 }
 
 export default {

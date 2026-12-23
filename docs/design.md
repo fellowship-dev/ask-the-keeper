@@ -8,7 +8,7 @@ Load [system.css](../public/system.css) first. It owns the marine ink, warm pape
 
 | Surface | Owner | Rule |
 | --- | --- | --- |
-| Identity | [Reader header](../public/header.js) and [mark](../public/mark.svg) | Use the same header in the isolated Studio preview. Keep links legible with light or dark tenant colors. |
+| Identity | [Reader header](../public/header.js) and [mark](../public/mark.svg) | Use the same header in the isolated Studio preview. Keep links legible with light or dark tenant colors. With several languages the header lists them as plain links. |
 | Reading | [Reader layout](../public/reader.css) | Give search the full mobile width. Collapse the introduction while typing. Put the answer first for a single section. |
 | Editing | [Studio layout](../public/studio.css) | Keep the question and answer together. Keep the primary action reachable on narrow screens. Show the publication consequence next to Publish. |
 | Media | [Shared media](../public/media.css) | Contain images, video and diagrams within the text width. |

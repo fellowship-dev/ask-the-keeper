@@ -1,4 +1,4 @@
-import {branding} from './branding.js'
+import {branding, languages} from './branding.js'
 import {database} from './store.js'
 import {membership,owner,team,pendingInvite} from './team.js'
 import {betterAuth} from 'better-auth/minimal'
@@ -61,7 +61,7 @@ async function consent(req,env,email) {
     const {headers,handle} = await oauth.beginConsent(request)
     headers.set('Content-Type','text/html; charset=utf-8')
     headers.set('Referrer-Policy','same-origin')
-    const es = env.LOCALE?.startsWith('es')
+    const es = (env.LANGUAGES ? languages(env)[0] : env.LOCALE)?.startsWith('es')
     const name = '<bdi>'+escape(d.clientName)+'</bdi>'
     const warning = es ? 'Cualquier aplicación local podría estar escuchando en este puerto.' :
       'Any local app could be listening on this port.'
