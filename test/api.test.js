@@ -67,10 +67,14 @@ test('first publish, private revision, stale edits, anonymous links and withdraw
   assert.deepEqual((await json(manage())).articles, [draft])
   const path = '/a/' + draft.slug
   assert.equal((await call(path)).status, 404)
+  assert.equal((await call(path+'.md')).status, 404)
+  assert.doesNotMatch(await (await call('/llms.txt')).text(), /Cambiar correo/)
   assert.deepEqual((await catalog()).articles, [])
   const live = await publish(draft)
   assert.equal(live.version, live.publishedVersion)
   assert.equal(live.version, 2)
+  assert.equal(await (await call(path+'.md')).text(), '# Cambiar correo\n\nAbre tu cuenta.\n')
+  assert.match(await (await call('/llms.txt')).text(), new RegExp('\\]\\(https://guides\\.example'+path+'\\.md\\)'))
   const page = await call(path)
   assert.equal(page.status, 200)
   assert.match(page.headers.get('content-type'), /text\/html/)
@@ -83,6 +87,7 @@ test('first publish, private revision, stale edits, anonymous links and withdraw
   assert.equal(revision.publishedVersion, live.version)
   assert.deepEqual(await catalog(), before)
   assert.doesNotMatch(await (await call(path)).text(), /Private draft/)
+  assert.doesNotMatch(await (await call(path+'.md')).text(), /Private draft|Nuevo título/)
   for (const stale of [
     {action:'save', article:live}, {action:'publish', ...live},
     {action:'unpublish', ...live}, {action:'save', article:{...guide, slug:live.slug}}
@@ -93,6 +98,7 @@ test('first publish, private revision, stale edits, anonymous links and withdraw
   const removed = await change({action:'unpublish', id:updated.id, version:updated.version})
   assert.equal(removed.publishedVersion, null)
   assert.equal((await call(path)).status, 404)
+  assert.equal((await call(path+'.md')).status, 404)
   assert.deepEqual((await catalog()).articles, [])
   assert.deepEqual((await json(manage())).articles, [removed])
 })

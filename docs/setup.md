@@ -77,7 +77,7 @@ A read is 15 seconds visible on the page. Counts include repeated visits and vot
 
 ## Public discovery
 
-The Worker renders HTML and serves /sitemap.xml and /robots.txt. Set PUBLIC_ORIGIN to the final HTTPS origin if you also serve another hostname. Only publish content that can be indexed. Do not create an indexable copy on a second domain. Add links to related guides and submit the sitemap to Search Console. For local images or silent video, deploy public/media files and write `![Description](/media/example.webp)` or `![Walkthrough](/media/example.webm)`. Include the steps as text.
+The Worker renders HTML and serves /sitemap.xml and /robots.txt. For agents it also serves each published article as Markdown at its address plus `.md`, and an index of them at /llms.txt. Drafts and withdrawn articles are never included. Set PUBLIC_ORIGIN to the final HTTPS origin if you also serve another hostname. Only publish content that can be indexed. Do not create an indexable copy on a second domain. Add links to related guides and submit the sitemap to Search Console. For local images or silent video, deploy public/media files and write `![Description](/media/example.webp)` or `![Walkthrough](/media/example.webm)`. Include the steps as text.
 
 For small libraries only. Catalog requests read published articles and aggregate their votes. MCP search also ranks on the Worker. Measure CPU, D1 reads, writes and transfer with your library before relying on the free allowance. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) · [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)
 
