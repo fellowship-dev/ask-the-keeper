@@ -18,11 +18,12 @@ The Worker accepts the key only when AGENT_TOKEN has at least 32 characters, dif
 
 | Tool | Required | Optional | Returns |
 | --- | --- | --- | --- |
-| `search` | `query`, 1 to 160 characters | `product`, an exact product name | Up to five published guides, best match first, each with its fields, `id`, `slug` and public `url`. |
-| `list_drafts` | | | Every article, most recently edited first. Each has `id`, `slug`, the private `title`, `body`, `product`, `category` and `keywords`, `version`, `publishedVersion`, `published`, the latest change under `change`, the last check under `checked` and `due`. |
-| `save_draft` | `title` up to 160 characters, `body` up to 24,000, `reason` of 1 to 300 | `id` and `version` together, `product` and `category` up to 64 each, `keywords` up to 300, `sources` | The saved article in the same shape, with its new `version` and your change under `change`. |
-| `list_due` | | | Published articles that are [due](https://github.com/fellowship-dev/ask-the-keeper/blob/main/docs/setup.md#check-published-articles), the longest wait first. Each has `id`, `slug`, `title`, `url`, `published` and `checked`. |
-| `record_check` | `id`, `reason` of 1 to 300 characters | `sources` | The article in the same shape as `list_drafts`, with your check under `checked`. |
+| `search` | `query`, 1 to 160 characters | `product`, an exact product name. `lang` | Up to five published guides in one language, best match first, each with its fields, `id`, `slug`, `lang` and public `url`. |
+| `list_drafts` | | `lang` | Every article, most recently edited first. Each has `id`, `slug`, the private `title`, `body`, `product`, `category` and `keywords`, `version`, `publishedVersion`, `published`, the latest change under `change`, the last check under `checked` and `due`. |
+| `save_draft` | `title` up to 160 characters, `body` up to 24,000, `reason` of 1 to 300 | `id` and `version` together, `product` and `category` up to 64 each, `keywords` up to 300, `sources`. `translates`, `lang` and `basis` | The saved article in the same shape, with its new `version` and your change under `change`. |
+| `list_due` | | `lang` | Published articles that are [due](https://github.com/fellowship-dev/ask-the-keeper/blob/main/docs/setup.md#check-published-articles), the longest wait first. Each has `id`, `slug`, `title`, `url`, `published` and `checked`. |
+| `list_behind` | | `lang` | One entry per language of each published original where the translation is missing or behind. Each has `lang`, `original` (`id`, `version`, `url` and its live fields), `translation` (null, or `id`, `version`, `basis`, `updateWaiting`), and for a behind one `changed`, `removed` and `fields`. Empty on a site with one language. |
+| `record_check` | `id`, `reason` of 1 to 300 characters | `sources`. `lang` | The article in the same shape as `list_drafts`, with your check under `checked`. |
 
 `sources` is a list of up to 10 strings of 1 to 300 characters each. Pass `save_draft` only the arguments in this table. Other fields of a `list_drafts` entry, such as `slug`, are refused. `usefulness_report` is not part of these jobs.
 
@@ -34,6 +35,18 @@ The Worker accepts the key only when AGENT_TOKEN has at least 32 characters, dif
 - `publishedVersion` is null for an article that is not published: never published, or withdrawn. When it equals `version`, no edit is waiting. When `version` is higher, a draft is waiting for review.
 - A check changes no text and no version. Only a published article can be checked.
 
+## Several languages
+
+A site has one language unless its owner configured more. Then every `list_drafts` entry has a `lang`, and the first language is the default.
+
+- An original is written in the default language. A translation is an article of its own, with `translates` (the `id` of its original) and `basis` (the published version of the original its text follows). Its `version` and `publishedVersion` work as for any article.
+- `lang` is a two-letter code of the site. With `id`, it is the language of the text you send. A row in another language is never written: the call is refused and the message names the right `id`.
+- To create a translation, call `save_draft` with `translates`, `lang` and `basis`, without `id` and `version`. A guide has one translation per language.
+- To update one, pass its `id`, `version` and `lang`. Add `basis` only when the text now follows the live original. It must be the original's current published version. Without `basis` the draft keeps the one it had.
+- A translation is `behind` when it was published from an older version of its original than the live one. A check of the original never causes that. `updateWaiting` is true when a saved draft already follows the live original.
+- An original's `languages` gives each language's `status`: `published`, `behind`, `draft` or `missing`.
+- A translation is public only while its original is. `search` covers one language per call, the default without `lang`.
+
 ## Errors
 
 A refused call comes back as a JSON-RPC error with code -32602.
@@ -44,6 +57,7 @@ A refused call comes back as a JSON-RPC error with code -32602.
 | Invalid field type | An argument of the wrong type. `version` must be an integer and `sources` a list. |
 | Supply id and version together | `save_draft` received one without the other. |
 | Enter a query of 1–160 characters | An empty or overlong `query`. |
+| Unknown language. This site has es, en | `lang` is not a language of the site. The message lists them. |
 | Give a reason of 1–300 characters. | A missing, blank or overlong `reason`. |
 | Give up to 10 sources of 1–300 characters each. | Too many sources, or one that is blank or overlong. |
 
@@ -57,5 +71,14 @@ A call the store rejects comes back as a tool result with `isError` true and the
 | ID required. | `record_check` received no `id`. |
 | Only a published article can be checked. | `record_check` named a draft, a withdrawn article or an unknown `id`. |
 | The check was not recorded. Try again. | The check did not reach the history. Call `record_check` once more, then stop and report. |
+| This id is the es text of the guide. Its en text is ID at version N. | `lang` does not match the row. The codes vary. Use the `id` the message names. When it ends "It has no en translation yet", create one. |
+| This id is not a translation of that guide. Read the drafts again. | `translates` was sent with an `id` that belongs to another guide, or to an original. |
+| A new guide is written in the default language. A translation names its original with translates, lang and basis. | A call without `id` named another language or a `basis` without `translates`. |
+| A translation names the original, one of the other languages of this site and the published version it follows. | A creation with `translates` lacked `lang` or `basis`, or named the default language. |
+| This guide already has a translation in en: ID at version N. | The translation exists. Update it by that `id`. |
+| The original is not published at that version or the URL is taken. Refresh before retrying. | A creation named a `basis` that is not the original's live version. Call `list_behind` again. |
+| The original is now published at version N. Read it again and save with that basis. | The original was published again after you read it. Call `list_behind` again and redo the entry. |
+| The original is not published. A translation can follow only a published version. | `basis` was sent while the original is withdrawn. Save without `basis`, or wait. |
+| Only a translation has a basis. | `basis` was sent with the `id` of an original. |
 
 A refused connection is an HTTP 401 or 403, not a tool result. Stop and report it. A person approves again or the owner checks the key.

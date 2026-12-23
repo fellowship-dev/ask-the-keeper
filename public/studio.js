@@ -301,8 +301,8 @@ function openArticle(article, start = null) {
   $('sharing').hidden = !hasLive(article)
   $('due').hidden = !article?.due
   $('title').setAttribute('aria-describedby',article?.due ? 'state due' : 'state')
-  const pending = article?.version !== article?.publishedVersion
-  const latest = [article?.change,!pending && article?.checked].filter(Boolean).sort((a,b) => b.time-a.time)[0]
+  const revised = article?.version !== article?.publishedVersion
+  const latest = [article?.change,!revised && article?.checked].filter(Boolean).sort((a,b) => b.time-a.time)[0]
   $('trail').hidden = !latest
   $('past').open = false
   $('changes').replaceChildren()

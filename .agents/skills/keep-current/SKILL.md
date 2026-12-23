@@ -1,6 +1,6 @@
 ---
 name: keep-current
-description: Keep an Ask the Keeper help center in step with the product it documents. Use after a pull request merges into the product repository to propose guide edits as drafts, or on a schedule to compare the guides that are due with the real product and record a check or a correction. It saves drafts and records checks. A reviewer publishes in Studio.
+description: Keep an Ask the Keeper help center in step with the product it documents. Use after a pull request merges into the product repository to propose guide edits as drafts, on a schedule to compare the guides that are due with the real product and record a check or a correction, or on a site with several languages to translate what changed in an original. It saves drafts and records checks. A reviewer publishes in Studio.
 ---
 
 # Keep the help center current
@@ -9,7 +9,9 @@ You work for the team that owns the help center, in their environment: a CI job,
 
 ## Connect and agree the scope
 
-Read [the tool reference](references/tools.md) for the two ways to connect, every argument, limit and error text. Ask for a list of tools and expect search, usefulness_report, list_drafts, save_draft, list_due and record_check. Stop if save_draft or record_check is missing.
+Read [the tool reference](references/tools.md) for the two ways to connect, every argument, limit and error text. Ask for a list of tools and expect search, usefulness_report, list_drafts, save_draft, list_due, list_behind and record_check. Stop if save_draft or record_check is missing.
+
+On a site with several languages every entry of `list_drafts` has a `lang`. There, send `lang` with every `save_draft` and `record_check`: the language of the text you are saving or checked. A call whose `id` belongs to another language is refused, and the message names the right `id`. The first two jobs work on the originals, in the default language. The third brings the translations after them.
 
 Ask the owner which level applies to merged changes. Use **User-facing changes** when they have not said. The level lives in your instructions. The help center has no setting for it.
 
@@ -49,3 +51,20 @@ Reasons and sources are private to the team. Titles, bodies and keywords become 
 MCP uploads no media. When a screenshot in an article no longer matches the screen, capture the new one in the test account with [the capture checklist](../support-guide/references/article.md#capture-checklist), keep it in the team's private storage, and name the image and its step in your output and in the `reason` of the draft, when you save one. If only an image is outdated and the text is right, record no check and save no draft. Report the image and its step. A person deploys the file.
 
 End with a report: articles checked, articles drafted, drafts already waiting for review, outdated images, and articles you could not verify and why.
+
+## Translate what changed
+
+For a site with several languages. A translation is behind when it was published from an older version of its original than the one readers see now.
+
+1. Call `list_behind`. An empty list ends the run. Say so in your output. Each entry is one language of one published original: `lang`, the live `original` with its `version` and `url`, and `translation`, which is null when that language is missing.
+2. Skip an entry whose `translation.updateWaiting` is true. A draft that follows the live original is already waiting for review. Report it.
+3. For a behind entry, find the translation in `list_drafts` by `translation.id`. Its text there is the latest private draft, and a person may have reworded it. `changed` lists the headings of the sections of the original that changed or were added, `removed` the headings that are gone and `fields` what else changed: `title`, `product`, `category`, `keywords` or `opening`, the text before the first heading. Translate again only those parts, from `original`. Match each to its section in the translation by position and meaning, because the headings are in another language. Leave every other sentence exactly as it is, including wording you would have chosen differently. When `changed` is null the earlier original was not kept. Compare the whole translation with `original` and change only what no longer says the same thing.
+4. Call `save_draft` with the translation's `id` and `version`, `lang`, `basis` set to `original.version`, every field, a `reason` and `original.url` as a source. If nothing needs to change because the original changed without changing its meaning, save nothing and report it. A reviewer settles that in Studio with **Matches the original**.
+5. For a missing entry, translate the whole `original`, including topic, product and search terms. Call `save_draft` without `id` and `version`, with `translates` set to `original.id`, `lang`, `basis` set to `original.version`, a `reason` that says it is a new translation and `original.url` as a source.
+6. If the result says **The original is now published at version**, the original changed while you worked. Call `list_behind` again and start that entry over. If it says the guide **already has a translation**, another run created it. Leave it and report its `id`.
+7. End with a report: each translation you updated with its `id` and new `version`, each one you created, each one already waiting, each one that needed no change, and each one you could not finish and why.
+
+Translate what the original says and add nothing to it. Keep product labels as the product shows them in that language, and say in your output when you could not confirm one. You never publish a translation and never mark one as matching.
+
+> reason: Translation job. The original raised the online change cutoff from 30 to 45 minutes. Only "Choose a new time" was translated again.
+> sources: ["https://example.org/help/a/cambiar-salida"]
