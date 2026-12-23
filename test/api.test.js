@@ -917,13 +917,18 @@ test('a name for a language the site does not have is refused, and one stored ea
   const {site:kept} = await json(manage({action:'branding', site:{...shared, accent:'#123456'}}))
   assert.deepEqual(kept.i18n, i18n)
   assert.deepEqual([(await open('de')).site.locale, (await open('de')).site.name, (await open('en')).site.description], ['es', 'Guides', 'Tickets and travel.'])
-  const {site:trimmed} = await json(manage({action:'branding', site:{...kept, i18n:{en:i18n.en}}}))
-  assert.deepEqual(trimmed.i18n, {en:i18n.en})
+  // Replacing or clearing the texts of the site's languages leaves the removed language's text stored, and it shows again when the language returns.
+  const {site:changed} = await json(manage({action:'branding', site:{...kept, i18n:{en:{description:'Tickets.'}}}}))
+  assert.deepEqual(changed.i18n, {de:i18n.de, en:{description:'Tickets.'}})
+  const {site:trimmed} = await json(manage({action:'branding', site:{...changed, i18n:{}}}))
+  assert.deepEqual(trimmed.i18n, {de:i18n.de})
+  env.LANGUAGES = 'es,en,de'
+  assert.equal((await open('de')).site.name, 'Hilfe')
   // A site with one language has no other language to name.
   delete env.LANGUAGES
   assert.equal((await manage({action:'branding', site:{...trimmed, i18n:{en:i18n.en}}})).status, 400)
   const {i18n:last, ...rest} = trimmed
-  assert.deepEqual((await json(manage({action:'branding', site:rest}))).site.i18n, {en:i18n.en})
+  assert.deepEqual((await json(manage({action:'branding', site:rest}))).site.i18n, {de:i18n.de})
 })
 
 test('another language counts the guides it has no translation of', async t => {
@@ -1259,6 +1264,8 @@ test('a text never lands on the row of another language', async t => {
     'This site has several languages. This id is the es original of its guide. With lang es it edits the original itself. A translation is saved with translates, lang and basis, or with the id of the translation: take the `save` arguments of its list_behind entry.')
   assert.equal(await refused('record_check', {id:translation.id, reason}), 'This site has several languages. This id is the en translation of its guide. Send lang en with it.')
   assert.equal(await refused('record_check', {id:'missing', reason}), 'This site has several languages. Send lang with id.')
+  assert.equal(await refused('record_check', {id:original.id, reason}),
+    'This site has several languages. This id is the es original of its guide. Send lang es with it to check the original.')
   assert.equal(await refused('record_check', {id:original.id, lang:'en', reason}),
     'This id is the es text of the guide. Its en text is '+translation.id+' at version 1.')
   // A new text in another language is a translation or nothing.

@@ -4,7 +4,7 @@ const index = new WeakMap()
 // German has its own. Shared, it would take "die", "hat" and "will" out of English questions.
 const shared = (list, german, words = new Set(list.split(' '))) => ({en:words, es:words, de:new Set(german.split(' '))})
 const noise = shared('a an and are can do does for from how i in is my of on the to what where with you your como cual cuando de del donde el en es la las los mi mis para puedo que se un una y',
-  'ab aber als am an auch auf aus bei bin bis da das dass dem den der des dich die dir du durch ein eine einem einen einer eines er es euch fuer fur habe haben hat ich ihm ihn ihnen ihr ihre ihrem ihren ihrer im in ist kann kein keine keinen koennen konnen man mein meine meinem meinen meiner mich mir mit muss nach nicht ob oder sich sie sind um und uns vom von wann was welche welcher welches wenn wer wie will wir wird wo zu zum zur')
+  'ab aber als am an auch auf aus bei bin bis da darf darfst das dass dem den der des dich die dir du duerfen durch durfen ein eine einem einen einer eines er es euch fuer fur habe haben hat ich ihm ihn ihnen ihr ihre ihrem ihren ihrer im in ist kann kannst kein keine keinen koennen konnen man mein meine meinem meinen meiner mich mir mit moechte moechten mochte mochten muss muessen mussen musst nach nicht ob oder sich sie sind soll sollen sollte sollten um und uns vom von wann was welche welcher welches wenn wer wie will willst wir wird wo wollen zu zum zur')
 const listed = (lists, lang) => lists[lang] ?? lists.en
 
 // German also reads ß as ss.

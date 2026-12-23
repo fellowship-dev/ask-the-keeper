@@ -117,7 +117,7 @@ const words = {
   note:['After you publish, these translations are behind until someone updates them: English.',
     'Al publicar, estas traducciones quedan atrasadas hasta que alguien las actualice: inglés.'],
   waiting:['Update waiting','Actualización pendiente'],
-  late:['Behind this original: English','Atrasadas respecto a este original: inglés'],
+  late:['Behind this original: English','Atrasados respecto a este original: inglés'],
   stays:['It will still be marked behind after publishing: the box that says it now follows the original is not ticked.',
     'Seguirá marcada como atrasada después de publicar: la casilla que indica que ya sigue al original no está marcada.'],
   changed:['Changed in the original: Elige un nuevo horario','Cambió en el original: Elige un nuevo horario'],

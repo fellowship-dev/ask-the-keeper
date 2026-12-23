@@ -91,8 +91,12 @@ export async function saveBranding(db,env,site) {
   const logo = image(site.logo,previous.logo,false)
   const favicon = image(site.favicon,previous.favicon,true)
   const revision = previous.revision + 1
-  // A request without i18n keeps the stored names and descriptions of the other languages.
-  const i18n = site.i18n === undefined ? previous.i18n : overrides(site.i18n,languages(env).slice(1))
+  // A request without i18n keeps the stored names and descriptions of the other languages. One that names them replaces
+  // those of the site's languages and keeps the texts of a language that is no longer configured.
+  const others = languages(env).slice(1)
+  const stored = Object.entries(previous.i18n ?? {})
+  const named = site.i18n === undefined ? stored : [...stored.filter(([code]) => !others.includes(code)),...Object.entries(overrides(site.i18n,others) ?? {})]
+  const i18n = named.length ? Object.fromEntries(named) : undefined
   const settings = {
     name:site.name.trim(), description:site.description.trim(), support:site.support,
     accent:site.accent, attribution:site.attribution, revision,

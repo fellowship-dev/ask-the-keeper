@@ -58,9 +58,10 @@ export async function rpc(db,msg,origin,by,days,languages) {
     // Without `lang` nothing says which language the text is in, and the id of an original would take its translation's text.
     if (languages.length>1 && args.id!==undefined && args.lang===undefined) {
       const own = await languageOf(db,args.id,first)
-      throw new Problem(400,'This site has several languages. '+(!own ? 'Send lang with id.' : own.original ?
-        'This id is the '+own.lang+' original of its guide. With lang '+own.lang+' it edits the original itself. A translation is saved with translates, lang and basis, or with the id of the translation: take the `save` arguments of its list_behind entry.' :
-        'This id is the '+own.lang+' translation of its guide. Send lang '+own.lang+' with it.'))
+      throw new Problem(400,'This site has several languages. '+(!own ? 'Send lang with id.' : !own.original ?
+        'This id is the '+own.lang+' translation of its guide. Send lang '+own.lang+' with it.' : spec.name==='record_check' ?
+        'This id is the '+own.lang+' original of its guide. Send lang '+own.lang+' with it to check the original.' :
+        'This id is the '+own.lang+' original of its guide. With lang '+own.lang+' it edits the original itself. A translation is saved with translates, lang and basis, or with the id of the translation: take the `save` arguments of its list_behind entry.'))
     }
     if (spec.name==='search') {
       if (typeof args.query!=='string' || !args.query.trim() || args.query.length>160) return fail(-32602,'Enter a query of 1–160 characters')
