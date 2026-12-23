@@ -1,13 +1,28 @@
 import {isWordmark} from '../public/header.js'
-import {Problem} from './store.js'
+import {languageBase} from '../public/format.js'
+import {shipped} from '../public/strings.js'
+import {Problem, pairs} from './store.js'
 
-export async function branding(db,env) {
+// LANGUAGES lists the site's languages, the default first. Without a usable entry the site has the one language LOCALE names.
+export function languages(env) {
+  const listed = [...new Set(String(env.LANGUAGES ?? '').toLowerCase().split(',').map(code => code.trim()))]
+    .filter(code => shipped.includes(code))
+  return listed.length ? listed : [env.LOCALE==='es'?'es':'en']
+}
+
+// A reader can choose the default language and every other one that has a live translation.
+export async function branding(db,env,lang) {
   const row = await db.prepare('SELECT settings FROM branding WHERE id=1').first()
   const settings = row ? JSON.parse(row.settings) : {
     name:env.SITE_NAME || 'Ask the Keeper', description:env.DESCRIPTION || '',
     accent:'#00685e', support:'', attribution:true, logo:'', favicon:'', revision:0
   }
-  return {...settings, locale:env.LOCALE==='es'?'es':'en'}
+  const configured = languages(env)
+  const [first] = configured
+  const live = new Set((await pairs(db,configured)).map(pair => pair.lang))
+  const open = configured.filter(code => code === first || live.has(code))
+  const locale = open.includes(lang) ? lang : first
+  return {...settings, locale, languages:open, default:first, base:languageBase(locale,first)}
 }
 
 function invalid() { throw new Problem(400,'Check the brand fields and HTTPS support link.') }
@@ -64,7 +79,8 @@ export async function saveBranding(db,env,site) {
     revision=excluded.revision WHERE branding.revision=? RETURNING revision`)
     .bind(JSON.stringify(settings),logo?.encoded ?? logo,favicon?.encoded ?? favicon,revision,previous.revision).first()
   if (!row) conflict()
-  return {...settings,locale:previous.locale}
+  const {locale,languages,default:first,base} = previous
+  return {...settings,locale,languages,default:first,base}
 }
 
 export async function brandImage(db,path) {

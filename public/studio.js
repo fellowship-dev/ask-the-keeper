@@ -1,5 +1,5 @@
 import {previewReader} from './preview.js'
-import { general, render } from './format.js'
+import { general, render, articlePath, languageBase } from './format.js'
 
 const $ = id => document.getElementById(id)
 const copy = {
@@ -112,7 +112,7 @@ async function request(path, body) {
   if (token && path.startsWith('/api/manage')) headers.Authorization = 'Bearer ' + token
   if (body) headers['Content-Type'] = 'application/json'
   const response = await fetch(path, {
-    method:body ? 'POST' : 'GET', headers, credentials:token || path==='/api/public'?'omit':'same-origin', cache:'no-store',
+    method:body ? 'POST' : 'GET', headers, credentials:token || path.startsWith('/api/public')?'omit':'same-origin', cache:'no-store',
     redirect:'error', signal:AbortSignal.timeout(15000), body:JSON.stringify(body)
   })
   const data = await response.json()
@@ -161,12 +161,14 @@ function list() {
   const query = $('filter').value.trim().toLowerCase()
   const nav = $('articles')
   nav.replaceChildren()
+  // A language tag appears once the site has a translation.
+  const several = articles.some(a => a.translates)
   for (const a of articles) {
     if (![a.title,a.product,a.category].join(' ').toLowerCase().includes(query)) continue
     const b = document.createElement('button')
     b.textContent = a.title
     const status = document.createElement('small')
-    status.textContent = [a.product,state(a)].filter(Boolean).join(' · ')
+    status.textContent = [several && (a.lang ?? brand.default).toUpperCase(),a.product,state(a)].filter(Boolean).join(' · ')
     if (a.due) status.append(' · ',element('strong',t('due')))
     b.append(status)
     if (current?.id === a.id) b.setAttribute('aria-current','page')
@@ -185,7 +187,7 @@ async function verify(article) {
   let ok = false
   try {
     const [data, page] = await Promise.all([
-      request('/api/public'),
+      request('/api/public'+(article.lang ? '?lang='+article.lang : '')),
       fetch($('live').href, {credentials:'omit', cache:'no-store', redirect:'error', signal:AbortSignal.timeout(15000)})
     ])
     ok = page.ok && page.headers.get('content-type')?.includes('text/html') &&
@@ -215,7 +217,7 @@ function openArticle(article) {
   $('changes').replaceChildren()
   $('lastChange').replaceChildren(...latest ? [describe(latest)] : [])
   if (hasLive(article)) {
-    $('live').href = '/a/' + encodeURIComponent(article.slug)
+    $('live').href = articlePath(article.slug, article.lang && languageBase(article.lang,brand.default))
     verify(article)
   }
   $('products').replaceChildren(...Array.from(products).filter(Boolean).map(x => new Option(x,x)))

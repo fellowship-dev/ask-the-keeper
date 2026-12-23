@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { rank } from '../public/search.js'
+import { rank, suggest } from '../public/search.js'
 
 const articles = [
   {id: 'tax', title: 'Facturación y pagos', category: 'Cuenta', keywords: 'facturas, cobro', body: 'Tu recibo incluye impuestos.', updated: 1},
@@ -76,4 +76,25 @@ test('hundreds of articles, incremental query benchmark', t => {
   }
   assert.equal(rank(corpus, 'article 378')[0].id, 378)
   t.diagnostic('400 articles / 8 queries: ' + (performance.now() - start).toFixed(2) + ' ms')
+})
+
+test('naming English or Spanish changes no result', () => {
+  const queries = ['FACTURACION Y PAGOS', 'facturac', '¿Cómo cambiar mi correo?', 'direccion', 'correo elec', 'recibo impuestos',
+    'How do I change my card?', 'debit', 'billing hist', 'invoice', 'bililng history', 'facturcion', 'facturaciion', 'facturazion',
+    'kraken', 'billing kraken', '!!!', 'carr', 'tax', '💸', '', '  ', 'billing', 'bill', 'de la', 'my',
+    'I still need help with my billing card please', 'quiero cambiar otra vez mi correo por favor', 'necesito ayuda con facturas y correo']
+  const votes = {card: {yes: 500}, account: {no: 500}, history: {no: 100}}
+  for (const query of queries) {
+    for (const signals of [undefined, votes]) {
+      const expected = rank(articles, query, signals)
+      const suggested = suggest({articles, signals}, query)
+      for (const lang of ['en', 'es']) {
+        assert.deepEqual(rank(articles, query, signals, lang), expected, query)
+        assert.deepEqual(suggest({articles, signals}, query, undefined, lang), suggested, query)
+      }
+    }
+  }
+  assert.equal(rank(articles, 'How do I change my card?', undefined, 'es')[0].id, 'card')
+  assert.equal(suggest({articles}, 'necesito ayuda con facturas y correo', undefined, 'en').length, 0)
+  assert.equal(suggest({articles}, 'quiero cambiar otra vez mi correo por favor', undefined, 'en')[0].id, 'email')
 })

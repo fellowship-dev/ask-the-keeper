@@ -1,4 +1,5 @@
 import {readerHeader, isWordmark} from './header.js'
+import {text} from './strings.js'
 
 // Render the reader's own header in an inert, style-isolated surface.
 export function previewReader(anchor, images, brand) {
@@ -38,5 +39,5 @@ export function previewReader(anchor, images, brand) {
     root.querySelector('.logo').replaceWith(image)
   }
   root.querySelector('search').hidden = false
-  root.querySelector('input').placeholder = site.locale==='es'?'Buscar en las guías':'Search the guides'
+  root.querySelector('input').placeholder = text(site.locale).searchGuides
 }

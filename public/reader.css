@@ -4,7 +4,11 @@ header {container-type:inline-size;background:color-mix(in srgb,var(--accent) 9%
 nav,.tools,.vote,label,.products,.topics,.crumbs,.product-title {display:flex;align-items:center;gap:var(--md)}
 nav {min-height:80px;padding-block:var(--md)}
 #label {padding-left:var(--md);border-left:1px solid var(--line);font-size:.91rem;color:var(--muted)}
-.contact {margin-left:auto;font:var(--label)}
+.contact,.languages {margin-left:auto;font:var(--label)}
+.languages {display:flex;gap:var(--md)}
+.languages+.contact {margin-left:0}
+.languages :is(a,span) {display:flex;align-items:center;min-height:44px}
+.languages [aria-current] {box-shadow:inset 0 -3px var(--accent)}
 .wordmark #name {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 .logo {width:auto;max-width:44px;max-height:44px;object-fit:contain}
 .wordmark .logo {max-width:min(185px,42vw)}
@@ -35,7 +39,8 @@ kbd {padding:1px 9px;border-radius:var(--small);background:var(--paper);border:1
   .intro:has(#hero:not([hidden])) {padding:0 0 var(--lg)}
   label {gap:var(--sm);padding-inline:var(--md)}
   input[type=search] {height:52px;font-size:1rem}
-  kbd,nav:has(.contact) #label {display:none}
+  kbd,nav:has(.contact,.languages) #label {display:none}
+  nav:has(.languages) {flex-wrap:wrap;row-gap:0}
   #label {font-size:.85rem;padding-left:var(--sm)}
 }
 main {flex:1;padding:var(--lg) 0 var(--xl)}
@@ -54,6 +59,7 @@ main {flex:1;padding:var(--lg) 0 var(--xl)}
 .product-title {margin-bottom:var(--md)}
 .product-title a {color:inherit;text-decoration:none}
 .grid + .product-title {margin-top:var(--xl)}
+.elsewhere {margin-top:var(--lg);color:var(--muted)}
 .grid,.columns {display:grid;gap:var(--lg);grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))}
 .group {background:var(--surface);border:1px solid var(--edge);border-radius:var(--radius);padding:var(--lg) var(--lg) var(--sm);scroll-margin-top:var(--md)}
 .group h2 {display:flex;align-items:center;gap:12px;font:var(--heading);letter-spacing:-.025em;margin-bottom:var(--md)}

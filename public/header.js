@@ -1,4 +1,5 @@
-import {escape as e} from './format.js'
+import {escape as e, languageLinks} from './format.js'
+import {text} from './strings.js'
 
 export const isWordmark = (width,height) => width > 1.7*height
 
@@ -27,21 +28,21 @@ const lighthouse = `<svg class="coast" viewBox="0 0 430 202" fill="none" aria-hi
           </g>
         </svg>`
 
-export function readerHeader(site, home = true) {
-  const es = site.locale === 'es'
+export function readerHeader(site, home = true, alternates) {
+  const t = text(site.locale)
   const mark = site.logo
     ? '<img class="logo" src="'+e(site.logo)+'" alt="">'
     : '<img class="keeper-mark" src="/mark.svg" alt="">'
   const contact = site.support
-    ? '<a class="contact" href="'+e(site.support)+'">'+(es?'Contactar a soporte':'Contact support')+' ↗</a>' : ''
+    ? '<a class="contact" href="'+e(site.support)+'">'+t.contact+' ↗</a>' : ''
   return `<header><div class="wrap">
     <nav>
-      <a href="/" id="brand" class="${site.wordmark?'wordmark':''}">${mark}<span id="name">${e(site.name)}</span></a>
-      <span id="label">${es?'Centro de ayuda':'Help center'}</span>${contact}
+      <a href="${site.base ?? ''}/" id="brand" class="${site.wordmark?'wordmark':''}">${mark}<span id="name">${e(site.name)}</span></a>
+      <span id="label">${t.helpCenter}</span>${languageLinks(site,alternates)}${contact}
     </nav>
     <div class="intro">
       <div id="hero" ${home?'':'hidden'}>
-        <h1 id="question">${es?'¿En qué te ayudamos?':'How can we help?'}</h1>
+        <h1 id="question">${t.question}</h1>
         <p id="description">${e(site.description || '')}</p>
         ${(site.coast ?? !site.logo) ? lighthouse : ''}
       </div>

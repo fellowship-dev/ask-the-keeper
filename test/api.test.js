@@ -5,6 +5,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { readFile } from 'node:fs/promises'
 import worker from '../src/app.js'
 import {agentExample} from '../scripts/demo.mjs'
+import {languages} from '../src/branding.js'
+import * as frozen from './frozen/store-bfec417.js'
 
 // Run the Worker against its real schema and statements. Only the D1 transport
 // and the static asset binding are replaced here.
@@ -626,4 +628,304 @@ test('a fractional REVIEW_DAYS makes an article due after that part of a day', a
   assert.equal(await due(), false)
   now += 1
   assert.equal(await due(), true)
+})
+
+const english = {title:'Change email', body:'Open your account.', keywords:'email', category:'Profile'}
+// A Spanish site that also offers English. A translation follows the published version of its original.
+function bilingual(t) {
+  const site = fixture(t)
+  site.env.LANGUAGES = 'es,en'
+  const translate = (original, fields = english, lang = 'en') => site.manage({action:'save',
+    article:{...fields, translates:original.id, lang, basis:original.publishedVersion}})
+  return {...site, translate}
+}
+const sitemapFor = (...guides) => '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+  '<url><loc>https://guides.example/</loc></url>' + guides.map(a => '<url><loc>https://guides.example/a/'+a.slug+'</loc><lastmod>' +
+  new Date(a.published).toISOString()+'</lastmod></url>').join('') + '</urlset>'
+
+test('LANGUAGES keeps the shipped languages in order, once each, and falls back to LOCALE', () => {
+  assert.deepEqual(languages({LANGUAGES:' es, EN ,de,es,xx,'}), ['es','en'])
+  assert.deepEqual(languages({LANGUAGES:'de,fr', LOCALE:'es'}), ['es'])
+  assert.deepEqual(languages({LANGUAGES:'en', LOCALE:'es'}), ['en'])
+  assert.deepEqual(languages({LANGUAGES:'', LOCALE:'es'}), ['es'])
+  assert.deepEqual(languages({}), ['en'])
+})
+
+test('a site without LANGUAGES keeps its addresses, canonical, sitemap and catalog keys', async t => {
+  const {call, json, manage, save, publish, catalog} = fixture(t)
+  const live = await publish(await save({...guide, slug:'cambiar-correo'}))
+  const open = await catalog()
+  assert.deepEqual(Object.keys(open), ['site','articles','signals'])
+  const {languages:offered, default:first, base, ...site} = open.site
+  assert.deepEqual([offered, first, base], [['es'], 'es', ''])
+  assert.deepEqual(Object.keys(site).sort(), ['accent','attribution','description','favicon','locale','logo','name','revision','support'])
+  const {lang, alternates, ...article} = open.articles[0]
+  assert.deepEqual([lang, alternates], ['es', {}])
+  assert.deepEqual(Object.keys(article).sort(), ['body','category','id','keywords','product','sectionIds','slug','title','updated'])
+  for (const asked of ['en','es','de']) assert.deepEqual(await json(call('/api/public?lang='+asked)), open)
+  const page = await (await call('/a/cambiar-correo')).text()
+  assert.ok(page.includes('<html lang="es">'))
+  assert.ok(page.includes('<link rel="canonical" href="https://guides.example/a/cambiar-correo">'))
+  assert.doesNotMatch(page, /hreflang|class="languages"|class="elsewhere"/)
+  assert.doesNotMatch(await (await call('/')).text(), /hreflang|class="languages"|class="elsewhere"/)
+  assert.equal(await (await call('/sitemap.xml')).text(), sitemapFor(live))
+  assert.doesNotMatch(await (await call('/llms.txt')).text(), /Otros idiomas/)
+  // No address gains a meaning: a language prefix stays unknown.
+  for (const path of ['/es','/es/','/en','/en/','/es/a/cambiar-correo','/en/a/cambiar-correo','/en/llms.txt']) {
+    assert.equal((await call(path)).status, 404, path)
+  }
+  const [draft] = (await json(manage())).articles
+  assert.deepEqual(['lang','translates','basis'].filter(key => key in draft), [])
+  const refused = await manage({action:'save', article:{...english, translates:live.id, lang:'en', basis:live.publishedVersion}})
+  assert.equal(refused.status, 400)
+  assert.equal((await json(manage())).articles.length, 1)
+})
+
+test('the previous release’s store lists, saves and publishes on a database this release created', async t => {
+  const {env, call, json, manage, save, publish, catalog} = fixture(t)
+  const live = await publish(await save(guide))
+  const now = await catalog()
+  const by = {person:'editor-key'}
+  const db = await frozen.database(env.DB)
+  const before = await frozen.published(db)
+  assert.deepEqual(before.articles, now.articles.map(({lang, alternates, ...a}) => a))
+  assert.deepEqual({...before.signals}, now.signals)
+  assert.deepEqual(await frozen.drafts(db, 90), (await json(manage())).articles)
+  const draft = await frozen.mutate(db, {action:'save', article:sailing}, by, 90)
+  const second = await frozen.mutate(db, {action:'publish', id:draft.id, version:draft.version}, by, 90)
+  assert.equal(second.publishedVersion, 2)
+  const revision = await frozen.mutate(db, {action:'save', article:{...guide, id:live.id, version:live.version, body:'Abre tu perfil.'}}, by, 90)
+  const revised = await frozen.mutate(db, {action:'publish', id:revision.id, version:revision.version}, by, 90)
+  assert.equal((await frozen.recordCheck(db, live.id, {...by, reason:'Compared'}, 90)).checked.reason, 'Compared')
+  assert.equal((await frozen.history(db, live.id)).length, 5)
+  const titles = list => list.map(a => a.title+': '+a.body).sort()
+  const both = [guide.title+': Abre tu perfil.', sailing.title+': '+sailing.body].sort()
+  assert.deepEqual(titles((await frozen.published(db)).articles), both)
+  // Back on this release nothing made by the older one is lost.
+  assert.deepEqual(titles((await catalog()).articles), both)
+  // Once a translation is published this release is the floor: the older store has no notion of languages.
+  env.LANGUAGES = 'es,en'
+  const {article:translation} = await json(manage({action:'save',
+    article:{...english, translates:live.id, lang:'en', basis:revised.publishedVersion}}))
+  await publish(translation)
+  assert.deepEqual(titles((await catalog()).articles), both)
+  assert.equal((await frozen.published(db)).articles.length, 3)
+  assert.equal((await call('/en/a/'+translation.slug)).status, 200)
+})
+
+test('a database from before languages gains translations with no manual step', async t => {
+  const {env, call, json, publish, catalog, translate} = bilingual(t)
+  const by = {person:'editor-key'}
+  const db = await frozen.database(env.DB)
+  const draft = await frozen.mutate(db, {action:'save', article:{...guide, slug:'cambiar-correo'}}, by, 90)
+  const original = await frozen.mutate(db, {action:'publish', id:draft.id, version:draft.version}, by, 90)
+  const table = () => env.DB.prepare("SELECT name FROM sqlite_master WHERE name='translations'").first()
+  assert.equal(await table(), null)
+  const open = await catalog()
+  assert.ok(await table())
+  assert.deepEqual(open.articles.map(a => [a.slug, a.lang, a.alternates]), [['cambiar-correo', 'es', {}]])
+  assert.deepEqual(open.site.languages, ['es'])
+  assert.equal(await (await call('/sitemap.xml')).text(), sitemapFor(original))
+  await publish((await json(translate(original, {...english, slug:'change-email'}))).article)
+  assert.equal((await call('/en/a/change-email')).status, 200)
+  assert.equal((await call('/a/cambiar-correo')).status, 200)
+  assert.deepEqual((await catalog()).articles.map(a => a.id), [original.id])
+})
+
+test('a second language has its own addresses, catalog, search, sitemap entries and Markdown', async t => {
+  const {env, call, json, save, publish, catalog, translate} = bilingual(t)
+  const original = await publish(await save({...guide, slug:'cambiar-correo'}))
+  const alone = await publish(await save({...guide, title:'Cerrar la cuenta', slug:'cerrar-cuenta'}))
+  const before = await catalog()
+  assert.deepEqual(before.site.languages, ['es'])
+  const {article:draft} = await json(translate(original, {...english, slug:'change-email'}))
+  assert.deepEqual([draft.lang, draft.translates, draft.basis, draft.version], ['en', original.id, original.publishedVersion, 1])
+  // A draft translation opens no language.
+  assert.equal((await call('/en/')).status, 404)
+  assert.deepEqual(await json(call('/api/public?lang=en')), before)
+  const live = await publish(draft)
+  assert.equal(live.basis, original.publishedVersion)
+
+  const spanish = await catalog()
+  assert.deepEqual([spanish.site.locale, spanish.site.languages, spanish.site.default, spanish.site.base], ['es', ['es','en'], 'es', ''])
+  assert.deepEqual(spanish.articles.map(a => a.id).sort(), [original.id, alone.id].sort())
+  assert.deepEqual(spanish.articles.find(a => a.id === original.id).alternates, {en:'/en/a/change-email'})
+  assert.deepEqual(spanish.articles.find(a => a.id === alone.id).alternates, {})
+  assert.deepEqual(Object.keys(spanish.signals).sort(), [original.id, alone.id].sort())
+  const other = await json(call('/api/public?lang=en'))
+  assert.deepEqual([other.site.locale, other.site.languages, other.site.default, other.site.base], ['en', ['es','en'], 'es', '/en'])
+  assert.deepEqual(other.articles.map(a => [a.id, a.lang, a.alternates, a.basis]),
+    [[live.id, 'en', {es:'/a/cambiar-correo'}, original.publishedVersion]])
+  assert.deepEqual(Object.keys(other.signals), [live.id])
+
+  const home = await (await call('/')).text()
+  assert.ok(home.includes('<html lang="es">'))
+  assert.match(home, /href="\/a\/cambiar-correo"/)
+  assert.doesNotMatch(home, /change-email|Change email|class="elsewhere"/)
+  assert.ok(home.includes('<span class="languages"><span lang="es" aria-current="true">Español</span>' +
+    '<a href="/en/" lang="en" hreflang="en">English</a></span>'))
+  const second = await (await call('/en/')).text()
+  assert.ok(second.includes('<html lang="en">'))
+  assert.match(second, /href="\/en\/a\/change-email"/)
+  assert.doesNotMatch(second, /cambiar-correo|cerrar-cuenta|Cerrar la cuenta/)
+  assert.ok(second.includes('Every guide is available in <a href="/" lang="es" hreflang="es">Español</a>.'))
+  const page = await (await call('/en/a/change-email')).text()
+  for (const part of ['<html lang="en">', '<link rel="canonical" href="https://guides.example/en/a/change-email">',
+    '<link rel="alternate" type="text/markdown" href="https://guides.example/en/a/change-email.md">',
+    '<link rel="alternate" hreflang="es" href="https://guides.example/a/cambiar-correo">',
+    '<link rel="alternate" hreflang="en" href="https://guides.example/en/a/change-email">',
+    '<link rel="alternate" hreflang="x-default" href="https://guides.example/a/cambiar-correo">',
+    '<a href="/a/cambiar-correo" lang="es" hreflang="es">Español</a>', '<a class="back" href="/en/">← All guides</a>',
+    'href="/en/#topic-Profile"', '<h1>Change email</h1>']) assert.ok(page.includes(part), part)
+  const untranslated = await (await call('/a/cerrar-cuenta')).text()
+  assert.ok(untranslated.includes('<a href="/en/" lang="en" hreflang="en">English</a>'))
+  assert.doesNotMatch(untranslated, /rel="alternate" hreflang/)
+
+  const copy = await call('/en/a/change-email.md')
+  assert.equal(copy.headers.get('content-language'), 'en')
+  assert.equal(copy.headers.get('link'), '<https://guides.example/en/a/change-email>; rel="canonical"')
+  assert.equal(await copy.text(), '# Change email\n\nOpen your account.\n')
+  assert.equal((await call('/a/cambiar-correo.md')).headers.get('content-language'), 'es')
+  const index = await (await call('/llms.txt')).text()
+  assert.doesNotMatch(index, /Change email/)
+  assert.ok(index.endsWith('\n## Otros idiomas\n\n- [English](https://guides.example/en/llms.txt)\n'))
+  const translated = await (await call('/en/llms.txt')).text()
+  assert.match(translated, /- \[Change email\]\(https:\/\/guides\.example\/en\/a\/change-email\.md\)/)
+  assert.doesNotMatch(translated, /Cambiar correo|Cerrar la cuenta/)
+  assert.ok(translated.endsWith('\n## Other languages\n\n- [Español](https://guides.example/llms.txt)\n'))
+
+  const sitemap = await (await call('/sitemap.xml')).text()
+  for (const part of ['xmlns:xhtml="http://www.w3.org/1999/xhtml"',
+    '<url><loc>https://guides.example/</loc><xhtml:link rel="alternate" hreflang="es" href="https://guides.example/"/>' +
+      '<xhtml:link rel="alternate" hreflang="en" href="https://guides.example/en/"/>' +
+      '<xhtml:link rel="alternate" hreflang="x-default" href="https://guides.example/"/></url>',
+    '<url><loc>https://guides.example/en/</loc>', '<url><loc>https://guides.example/en/a/change-email</loc>',
+    '<xhtml:link rel="alternate" hreflang="es" href="https://guides.example/a/cambiar-correo"/>',
+    '<url><loc>https://guides.example/a/cerrar-cuenta</loc><lastmod>'+new Date(alone.published).toISOString()+'</lastmod></url>'
+  ]) assert.ok(sitemap.includes(part), part)
+  assert.equal(sitemap.match(/<loc>/g).length, 5)
+
+  const found = JSON.parse((await json(call('/mcp', rpc('tools/call', {name:'search', arguments:{query:'email'}}), env.AGENT_TOKEN))).result.content[0].text)
+  assert.deepEqual(found.map(a => a.id).sort(), [original.id, alone.id].sort())
+  assert.ok(found.every(a => a.url.startsWith('https://guides.example/a/')))
+  const ask = async body => (await json(call('/api/suggest', body))).articles
+  assert.deepEqual(await ask({query:'Change email'}), [])
+  assert.deepEqual(await ask({query:'Change email', lang:'de'}), [])
+  assert.deepEqual(await ask({query:'Change email', lang:'en'}), [{title:'Change email', url:'https://guides.example/en/a/change-email'}])
+  assert.deepEqual((await ask({query:'email', lang:'es'})).map(a => a.url).sort(),
+    ['https://guides.example/a/cambiar-correo', 'https://guides.example/a/cerrar-cuenta'])
+  assert.deepEqual(await ask({query:'correo', lang:'en'}), [])
+  assert.equal((await call('/api/suggest', {query:'correo', lang:5})).status, 400)
+})
+
+test('every other address takes one redirect to its canonical form or is not found', async t => {
+  const {env, call, json, save, publish, translate} = bilingual(t)
+  const original = await publish(await save({...guide, slug:'cambiar-correo'}))
+  await publish((await json(translate(original, {...english, slug:'change-email'}))).article)
+  for (const path of ['/', '/a/cambiar-correo', '/en/', '/en/a/change-email', '/en/llms.txt', '/studio']) {
+    assert.equal((await call(path)).status, 200, path)
+  }
+  async function moved(path, to, status, host = 'https://guides.example') {
+    const response = await call(path)
+    assert.equal(response.status, 301, path)
+    assert.equal(response.headers.get('location'), host+to, path)
+    assert.equal((await worker.fetch(new Request(host+to), env)).status, status, to)
+  }
+  for (const [path, to, status] of [
+    ['/en', '/en/', 200], ['/en?from=mail', '/en/?from=mail', 200], ['/es', '/', 200], ['/es/', '/', 200],
+    ['/es/a/cambiar-correo', '/a/cambiar-correo', 200], ['/es/a/missing', '/a/missing', 404], ['/es/llms.txt', '/llms.txt', 200],
+    ['/a/change-email', '/en/a/change-email', 200], ['/a/change-email.md', '/en/a/change-email.md', 200],
+    ['/es/a/change-email', '/en/a/change-email', 200]
+  ]) await moved(path, to, status)
+  for (const path of ['/en/studio', '/de', '/de/', '/de/a/change-email', '/en/sitemap.xml', '/en/robots.txt', '/en/api/public',
+    '/en/a/cambiar-correo', '/en/a/missing', '/a/missing']) assert.equal((await call(path)).status, 404, path)
+  env.PUBLIC_ORIGIN = 'https://help.example'
+  env.LEGACY_HOST = 'guides.example'
+  for (const [path, to] of [['/en', '/en/'], ['/en/', '/en/'], ['/en/a/change-email', '/en/a/change-email'],
+    ['/es/a/cambiar-correo', '/a/cambiar-correo'], ['/a/change-email', '/en/a/change-email'], ['/es', '/']
+  ]) await moved(path, to, 200, env.PUBLIC_ORIGIN)
+  assert.equal((await call('/en/studio')).status, 404)
+})
+
+test('a translation is created once per language, from the live version of a published original', async t => {
+  const {env, json, manage, save, publish, translate} = bilingual(t)
+  const draft = await save({...guide, slug:'cambiar-correo'})
+  assert.equal((await translate({id:draft.id, publishedVersion:1})).status, 409)
+  const original = await publish(draft)
+  for (const wrong of [{lang:'de'}, {lang:'es'}, {lang:undefined}, {basis:'2'}, {basis:undefined}, {translates:7}]) {
+    const article = {...english, translates:original.id, lang:'en', basis:original.publishedVersion, ...wrong}
+    assert.equal((await manage({action:'save', article})).status, 400, JSON.stringify(wrong))
+  }
+  assert.equal((await translate({...original, publishedVersion:original.publishedVersion-1})).status, 409)
+  assert.equal((await translate({...original, id:'missing'})).status, 409)
+  // A translation's address is its own: one that is taken is refused and leaves nothing behind.
+  assert.equal((await translate(original, {...english, slug:'cambiar-correo'})).status, 409)
+  const {article:first} = await json(translate(original, {...english, slug:'change-email'}))
+  const again = await translate(original)
+  assert.equal(again.status, 409)
+  assert.equal((await again.json()).error, 'This guide already has a translation in en: '+first.id+' at version 1.')
+  const edited = await save({...first, body:'Open your profile.'})
+  assert.deepEqual([edited.basis, edited.lang, edited.translates], [original.publishedVersion, 'en', original.id])
+  const live = await publish(edited)
+  assert.equal(live.basis, original.publishedVersion)
+  // Only an original can be translated.
+  assert.equal((await translate(live, {...english, title:'Again'})).status, 409)
+  const other = await publish(await save({...guide, title:'Cerrar la cuenta'}))
+  const race = await Promise.all([translate(other), translate(other)])
+  assert.deepEqual(race.map(response => response.status).sort(), [200, 409])
+  const {articles} = await json(manage())
+  assert.equal(articles.filter(a => a.translates === other.id).length, 1)
+  assert.equal(articles.length, 4)
+  const {n} = await env.DB.prepare('SELECT COUNT(*) AS n FROM translations').first()
+  assert.equal(n, 2)
+})
+
+test('a translation waits for its original: no publish before it and no address while it is unpublished', async t => {
+  const {call, json, manage, save, publish, change, translate} = bilingual(t)
+  const original = await publish(await save({...guide, slug:'cambiar-correo'}))
+  const {article:draft} = await json(translate(original, {...english, slug:'change-email'}))
+  const withdrawn = await change({action:'unpublish', id:original.id, version:original.version})
+  const early = await manage({action:'publish', id:draft.id, version:draft.version})
+  assert.equal(early.status, 409)
+  assert.equal((await early.json()).error, 'Publish the original before its translation.')
+  const back = await publish(withdrawn)
+  const live = await publish(draft)
+  assert.equal((await call('/en/a/change-email')).status, 200)
+  const gone = await change({action:'unpublish', id:back.id, version:back.version})
+  for (const path of ['/en/a/change-email', '/en/a/change-email.md', '/en/', '/en/llms.txt', '/a/change-email', '/a/cambiar-correo']) {
+    assert.equal((await call(path)).status, 404, path)
+  }
+  const hidden = await json(call('/api/public?lang=en'))
+  assert.deepEqual([hidden.site.locale, hidden.site.languages, hidden.articles], ['es', ['es'], []])
+  assert.equal(await (await call('/sitemap.xml')).text(), sitemapFor())
+  assert.doesNotMatch(await (await call('/')).text(), /class="languages"|Change email/)
+  // It stays published in Studio and returns with its original.
+  assert.equal((await json(manage())).articles.find(a => a.id === live.id).publishedVersion, live.publishedVersion)
+  await publish(gone)
+  assert.equal((await call('/en/a/change-email')).status, 200)
+  assert.equal((await call('/a/change-email')).status, 301)
+})
+
+test('LANGUAGES with the wrong language first moves and loses nothing, and the right order restores the labels', async t => {
+  const {env, call, json, save, publish, catalog} = fixture(t)
+  const live = await publish(await save({...guide, slug:'cambiar-correo'}))
+  const before = await catalog()
+  // The guides are Spanish, but English is listed first.
+  env.LANGUAGES = 'en,es'
+  const wrong = await catalog()
+  const unlabelled = ({articles}) => articles.map(({lang, ...article}) => article)
+  assert.deepEqual(unlabelled(wrong), unlabelled(before))
+  assert.deepEqual([wrong.site.locale, wrong.site.default, wrong.site.languages, wrong.articles[0].lang], ['en', 'en', ['en'], 'en'])
+  const page = await call('/a/cambiar-correo')
+  assert.equal(page.status, 200)
+  const html = await page.text()
+  assert.ok(html.includes('<html lang="en">'))
+  assert.ok(html.includes('<link rel="canonical" href="https://guides.example/a/cambiar-correo">'))
+  assert.ok(html.includes('<h1>Cambiar correo</h1>'))
+  assert.equal(await (await call('/sitemap.xml')).text(), sitemapFor(live))
+  assert.equal((await call('/en/a/cambiar-correo')).headers.get('location'), 'https://guides.example/a/cambiar-correo')
+  assert.equal((await call('/es/a/cambiar-correo')).status, 404)
+  env.LANGUAGES = 'es,en'
+  assert.deepEqual(await catalog(), before)
+  assert.ok((await (await call('/a/cambiar-correo')).text()).includes('<html lang="es">'))
 })

@@ -1,3 +1,5 @@
+import {strings, text} from './strings.js'
+
 // Every dynamic value is escaped. Only this module emits guide markup.
 const escapes = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}
 export function escape(value) {
@@ -74,6 +76,20 @@ export function render(container, body, sectionIds) {
   container.innerHTML = markup(body, sectionIds)
 }
 
+// The default language keeps bare addresses. Every other language lives under its code.
+export const languageBase = (lang, first) => lang === first ? '' : '/' + lang
+export const articlePath = (slug, base = '') => base + '/a/' + encodeURIComponent(slug)
+
+// The other languages as plain links: the same guide where it is published, otherwise that language's home.
+export function languageLinks(site, alternates = {}) {
+  const {languages = [], locale} = site
+  if (languages.length < 2) return ''
+  return '<span class="languages">'+languages.map(code => code === locale
+    ? '<span lang="'+code+'" aria-current="true">'+strings[code].language+'</span>'
+    : '<a href="'+escape(alternates[code] ?? languageBase(code,site.default)+'/')+'" lang="'+code+'" hreflang="'+code+'">'+
+      strings[code].language+'</a>').join('')+'</span>'
+}
+
 export function productPath(name) {
   return '#product-' + encodeURIComponent(name)
 }
@@ -93,7 +109,9 @@ export function selectedProduct(articles, hash) {
   return match ? match.product || '' : null
 }
 
-export function directory(articles, es, hash = '') {
+export function directory(articles, site, hash = '') {
+  const t = text(site.locale)
+  const home = (site.base ?? '')+'/'
   const products = new Map()
   for (const article of articles) {
     const name = article.product || ''
@@ -102,23 +120,28 @@ export function directory(articles, es, hash = '') {
   }
   const current = selectedProduct(articles, hash)
   const names = [...products.keys()].sort((a,b)=>a.localeCompare(b))
-  const label = name => escape(name || (es?'Otras guías':'Other guides'))
+  const label = name => escape(name || t.otherGuides)
   const many = names.length > 1
   const legacyTopic = hash.startsWith('#topic-') && articles.some(a=>topicPath(a.category)===hash)
-  const switcher = many ? '<div class="products"><a href="/" '+(current===null?'aria-current="page"':'')+'>'+
-    (es?'Todos los productos':'All products')+'</a>'+names.map(name=>
-    '<a href="/'+escape(productPath(name))+'" '+(current===name?'aria-current="page"':'')+'>'+label(name)+'</a>').join('')+'</div>' : ''
+  const switcher = many ? '<div class="products"><a href="'+home+'"'+(current===null?' aria-current="page"':'')+'>'+
+    t.allProducts+'</a>'+names.map(name=>
+    '<a href="'+home+escape(productPath(name))+'"'+(current===name?' aria-current="page"':'')+'>'+label(name)+'</a>').join('')+'</div>' : ''
+  // A second language lists only its own guides. The default language has them all.
+  const elsewhere = site.default && site.locale !== site.default ? '<p class="elsewhere">'+t.everyGuide+
+    '<a href="/" lang="'+site.default+'" hreflang="'+site.default+'">'+strings[site.default].language+'</a>.</p>' : ''
   return switcher + names.map(name=>{
     if (current!==null && current!==name) return ''
     const items = products.get(name)
     if (legacyTopic && !items.some(a=>topicPath(a.category)===hash)) return ''
-    const title = name || many ? '<div class="product-title"><h2><a href="/'+escape(productPath(name))+'">'+
-      label(name)+'</a></h2><small>'+items.length+(es?(items.length===1?' guía':' guías'):(items.length===1?' guide':' guides'))+'</small></div>' : ''
-    return title + topicGrid(items, es, hash, name || many ? name : undefined, !many || current!==null)
-  }).join('')
+    const title = name || many ? '<div class="product-title"><h2><a href="'+home+escape(productPath(name))+'">'+
+      label(name)+'</a></h2><small>'+items.length+(items.length===1?t.guide:t.guides)+'</small></div>' : ''
+    return title + topicGrid(items, site, hash, name || many ? name : undefined, !many || current!==null)
+  }).join('') + elsewhere
 }
 
-function topicGrid(articles, es, hash, name, showFilters) {
+function topicGrid(articles, site, hash, name, showFilters) {
+  const t = text(site.locale)
+  const home = (site.base ?? '')+'/'
   const groups = new Map()
   for (const item of articles) {
     const category = item.category || general
@@ -127,12 +150,12 @@ function topicGrid(articles, es, hash, name, showFilters) {
   }
   const active = [...groups.keys()].find(c => topicPath(c,name)===hash || topicPath(c)===hash)
   const all = name !== undefined ? productPath(name) : ''
-  const filters = '<div class="topics"><a href="/'+escape(all)+'" '+(!active?'aria-current="page"':'')+'>'+
-    (es?'Todas las guías':'All guides')+'</a>'+[...groups.keys()].map(c =>
-    '<a href="/'+escape(topicPath(c,name))+'" '+(active===c?'aria-current="page"':'')+'>'+escape(c)+'</a>').join('')+'</div>'
+  const filters = '<div class="topics"><a href="'+home+escape(all)+'"'+(!active?' aria-current="page"':'')+'>'+
+    t.allTopics+'</a>'+[...groups.keys()].map(c =>
+    '<a href="'+home+escape(topicPath(c,name))+'"'+(active===c?' aria-current="page"':'')+'>'+escape(c)+'</a>').join('')+'</div>'
   return (showFilters && groups.size>1?filters:'')+'<div class="grid">'+[...groups].map(([c,items])=>{
     if (active && c!==active) return ''
     return '<section class="group" id="'+escape(topicPath(c,name).slice(1))+'"><h2>'+escape(c)+'<small>'+items.length+'</small></h2>'+
-      items.map(item=>'<a class="entry" href="/a/'+escape(item.slug)+'">'+escape(item.title)+'</a>').join('')+'</section>'
+      items.map(item=>'<a class="entry" href="'+escape(articlePath(item.slug,site.base))+'">'+escape(item.title)+'</a>').join('')+'</section>'
   }).join('')+'</div>'
 }
