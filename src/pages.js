@@ -33,7 +33,7 @@ export async function page(assets,url,site,articles,signals) {
     metadata:tags+(site.favicon?'<link rel="icon" href="'+e(site.favicon)+'">':''),
     header:readerHeader(site,home),
     content,
-    credit:site.attribution===false?'':'<a href="https://github.com/fellowship-dev/fellowship-help">'+(es?'Creado con ':'Powered by ')+'Ask the Keeper</a>'
+    credit:site.attribution===false?'':'<a href="https://github.com/fellowship-dev/ask-the-keeper">'+(es?'Creado con ':'Powered by ')+'Ask the Keeper</a>'
   }
   const html = (await template.text()).replace(/{{(\w+)}}/g, (_,key) => {
     if (!Object.hasOwn(slots,key)) throw new Error('Unknown page slot '+key)

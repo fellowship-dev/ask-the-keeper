@@ -1,6 +1,6 @@
 # Contributing to Ask the Keeper
 
-Start with the [Cove Ferry demo](docs/setup.md#try-cove-ferry-locally). Follow a reader’s question from search to publication. If something feels awkward, open an [issue](https://github.com/fellowship-dev/fellowship-help/issues) with the steps, what you expected and what happened. For a visual problem, include the browser and viewport.
+Start with the [Cove Ferry demo](docs/setup.md#try-cove-ferry-locally). Follow a reader’s question from search to publication. If something feels awkward, open an [issue](https://github.com/fellowship-dev/ask-the-keeper/issues) with the steps, what you expected and what happened. For a visual problem, include the browser and viewport.
 
 Use fictional examples in issues, pull requests, screenshots and test fixtures. Keep customer questions, private evidence and keys out of the repository.
 

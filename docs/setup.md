@@ -15,7 +15,7 @@ The demo binds to your computer’s loopback address and uses temporary local st
 
 ## Your first answer
 
-1. [Deploy to your own Cloudflare account](https://deploy.workers.cloudflare.com/?url=https://github.com/fellowship-dev/fellowship-help). Use one Worker and a new D1 database per site. Choose a unique Worker and database name if you already have a site. Keep the DB binding. Set SITE_NAME, DESCRIPTION and LOCALE (en or es) in wrangler.jsonc.
+1. [Deploy to your own Cloudflare account](https://deploy.workers.cloudflare.com/?url=https://github.com/fellowship-dev/ask-the-keeper). Use one Worker and a new D1 database per site. Choose a unique Worker and database name if you already have a site. Keep the DB binding. Set SITE_NAME, DESCRIPTION and LOCALE (en or es) in wrangler.jsonc.
 2. Generate two independent random keys in a password manager (at least 32 characters each). Set EDITOR_TOKEN and AGENT_TOKEN as Worker secrets in the deploy form or under Settings → Variables and Secrets. Leave AGENT_TOKEN unset to disable key-based agent access. Never put keys into source, article text or a URL.
 3. Open /studio with Google if configured, otherwise use the owner key. Write a question customers already ask. Put the short answer first, then steps and an example. Add terms customers use. Everything in a published guide, including search terms, is public.
 4. Save the draft and select **Review & publish**. After publishing, Studio verifies the public URL and published data without credentials. Copy the link and try it in a private window. For an automated signed-out check, see [Verify a link](agent-install.md#verify-a-link). Later edits stay private until you publish again. Unpublishing removes the public entry on the next load. Previously downloaded copies may remain.
@@ -65,7 +65,9 @@ npm run dev
 
 For CLI deployment, authenticate with Wrangler, check your selected account, run `npm run deploy` and follow D1 and KV provisioning prompts. Set separate production secrets using `npx wrangler secret put EDITOR_TOKEN` and optionally `npx wrangler secret put AGENT_TOKEN`. Local data and secrets stay local. Keep the resulting database ID in your deployment configuration. See [D1 setup](https://developers.cloudflare.com/d1/get-started/) and [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
 
-Before upgrading, export D1 to protected storage with `npx wrangler d1 export fellowship-help --remote --output=backup.sql` using your actual database name and a fresh filename. Verify the export in a separate database. Preserve the binding on redeploy. Keep the prior Worker version for rollback. Rolling back code does not roll back data.
+An installation made before December 23, 2026 has a Worker and a database named `fellowship-help`. Keep those names in your own configuration when you upgrade; deploying with the new defaults would create a second, empty Worker and database.
+
+Before upgrading, export D1 to protected storage with `npx wrangler d1 export ask-the-keeper --remote --output=backup.sql` using your actual database name and a fresh filename. Verify the export in a separate database. Preserve the binding on redeploy. Keep the prior Worker version for rollback. Rolling back code does not roll back data.
 
 ## How search works
 

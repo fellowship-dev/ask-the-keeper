@@ -34,7 +34,7 @@ Press Ctrl+C to stop. The next run starts with the original nine fictional guide
 
 ## Host your own help center
 
-[Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/fellowship-dev/fellowship-help) · [Set up by hand](docs/setup.md#your-first-answer) · [Install with a coding agent](docs/agent-install.md)
+[Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/fellowship-dev/ask-the-keeper) · [Set up by hand](docs/setup.md#your-first-answer) · [Install with a coding agent](docs/agent-install.md)
 
 Run a Worker and a D1 database in your Cloudflare account. Each installation starts empty. Choose English or Spanish, [add your logo and colors](docs/setup.md#brand-your-help-center), and decide whether to show the footer credit. Published guides and their search terms are public.
 
