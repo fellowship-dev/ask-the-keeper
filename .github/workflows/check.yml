@@ -43,6 +43,7 @@ jobs:
           cat demo-languages.log
           grep -q "in German at http://127.0.0.1:8787/de/" demo-languages.log
           node test/demo-languages.mjs
+          node scripts/verify-link.mjs http://127.0.0.1:8787/es/a/bicicletas
           kill $DEMO
           wait $DEMO || true
       - uses: actions/checkout@v4
