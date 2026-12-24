@@ -758,18 +758,21 @@ async function fitted(file) {
   }
 }
 async function addPicture(file) {
-  const area = $('body'), from = area.selectionStart, to = area.selectionEnd
+  // Under the line the cursor is in: a picture never cuts a step in two and replaces nothing.
+  const area = $('body'), end = area.value.indexOf('\n',area.selectionEnd), at = end < 0 ? area.value.length : end
   let ready
   await run(async () => { ready = await fitted(file); return '' })
-  const said = ready && prompt(t('pictureAlt'))?.replace(/[[\]\s]+/g,' ').trim()
+  const answer = ready && prompt(t('pictureAlt'))
+  const said = answer?.replace(/[[\]\s]+/g,' ').trim()
+  if (said === '') notice(t('pictureAlt'),true)
   if (said) await run(async () => {
     // The line is the description and an address of 44 characters, with its marks and the blank lines around it.
-    if (area.value.length-to+from+said.length+53 > fields.body) throw Error(t('answerFull'))
+    if (area.value.length+said.length+53 > fields.body) throw Error(t('answerFull'))
     const {path} = await request('/api/pictures',ready)
-    const before = area.value.slice(0,from), after = area.value.slice(to)
+    const before = area.value.slice(0,at), after = area.value.slice(at)
     // On a line of its own, with a blank line on each side.
     const gap = (text,edge) => !text || edge.test(text) ? '' : /^\n|\n$/.test(text) ? '\n' : '\n\n'
-    area.setRangeText(gap(before,/\n\n$/)+'!['+said+']('+path+')'+gap(after,/^\n\n/),from,to,'end')
+    area.setRangeText(gap(before,/\n\n$/)+'!['+said+']('+path+')'+gap(after,/^\n\n/),at,at,'end')
     changed()
     return t('pictureAdded')
   })

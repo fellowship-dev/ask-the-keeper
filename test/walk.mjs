@@ -143,7 +143,8 @@ async function studio(editor, visitor, device) {
     pen.fillText('Ticket · Cove Ferry · 14:00',120,460)
     return canvas.toDataURL().split(',')[1]
   })
-  await editor.locator('#body').press('ControlOrMeta+End')
+  // The cursor is inside the last step, which stays whole.
+  await editor.locator('#body').evaluate(area => { area.focus(); area.setSelectionRange(area.value.length-4,area.value.length-4) })
   editor.once('dialog',dialog => dialog.accept('A ticket for the 14:00 [ferry]'))
   if (device === 'mobile') {
     await editor.locator('#pictureFile').setInputFiles({name:'My ticket.png',mimeType:'image/png',buffer:Buffer.from(picture,'base64')})
@@ -156,6 +157,7 @@ async function studio(editor, visitor, device) {
   }
   await editor.locator('#message',{hasText:'Picture added.'}).waitFor()
   const written = await editor.locator('#body').inputValue()
+  assert.ok(written.startsWith(answer))
   assert.match(written.slice(answer.length),/^\n\n!\[A ticket for the 14:00 ferry\]\(\/media\/[0-9a-f]{32}\.webp\)$/)
   await editor.locator('#save').click()
   await editor.locator('#save:disabled').waitFor()
