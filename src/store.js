@@ -45,9 +45,11 @@ const unseen = `a.live IS NULL AND EXISTS (SELECT 1 FROM history WHERE article=a
   AND NOT EXISTS (SELECT 1 FROM history WHERE article=a.id AND action='publish')`
 // What a draft rests on counts only while that draft waits. An older version of Keeper can publish it without clearing the list.
 const waits = 'a.version IS NOT a.liveVersion'
+// A reviewer answered the draft at exactly this version with a reason. Any later change moves the version on and ends it.
+const answered = `(${waits} AND EXISTS (SELECT 1 FROM returned WHERE article=a.id AND version=a.version))`
 const current = `SELECT a.id,a.slug,a.draft,a.version,a.updated,a.liveVersion AS publishedVersion,a.published,
   ${unseen} AS unseen,t.lang,t.origin AS translates,json_extract(a.live,'$.basis') AS liveBasis,o.liveVersion AS originalVersion,
-  h.action,h.person,h.agent,h.reason,h.sources,h.time,
+  ${answered} AS answered,h.action,h.person,h.agent,h.reason,h.sources,h.time,
   (SELECT json_object('action',action,'person',person,'agent',agent,'reason',reason,'sources',sources,'time',time)
     FROM history WHERE article=a.id AND action='check' ORDER BY time DESC,rowid DESC LIMIT 1) AS checked,
   (SELECT json_group_array(json_object('source',r.source,'follows',r.follows,'drafted',CASE WHEN ${waits} THEN r.drafted END,'revision',v.revision,
@@ -66,14 +68,16 @@ function entry({sources,...row}) {
 const confirmed = article => Math.max(article.published,article.checked?.time ?? 0)
 // The one definition of behind: the live text of a translation follows an older published version than the one its original has live.
 // A check of the original changes no version. A saved draft that follows the live version is an update waiting for a reviewer.
+// One a reviewer sent back waits for a corrected text instead.
 function standing(article, liveBasis, originalVersion) {
   const behind = article.publishedVersion != null && originalVersion != null && (liveBasis ?? 0) < originalVersion
-  return {behind, updateWaiting:behind && article.basis === originalVersion && article.version !== article.publishedVersion}
+  return {behind, updateWaiting:behind && article.basis === originalVersion && article.version !== article.publishedVersion && !article.sentBack}
 }
-function described({action,person,agent,reason,sources,time,checked,relies,lang,translates,liveBasis,originalVersion,unseen,...row}, days, [first,...others] = []) {
+function described({action,person,agent,reason,sources,time,checked,relies,lang,translates,liveBasis,originalVersion,unseen,answered,...row}, days, [first,...others] = []) {
   const article = {...unpack(row),...(translates ? {lang,translates} : others.length ? {lang:first} : {}),
     change:action ? entry({action,person,agent,reason,sources,time}) : null,
     checked:checked ? entry(JSON.parse(checked)) : null}
+  if (answered) article.sentBack = {person,reason,time}
   if (translates) Object.assign(article,standing(article,liveBasis,originalVersion))
   if (unseen) article.neverPublished = true
   article.due = !!days && article.published != null && confirmed(article) < Date.now()-days*86400000
@@ -83,19 +87,20 @@ function described({action,person,agent,reason,sources,time,checked,relies,lang,
   if (rests.length) article.relies = rests.map(({source,follows,drafted}) => ({source,revision:follows,...(drafted && {drafted})}))
   const moved = article.published == null ? [] : rests.filter(({follows,revision}) => follows != null && follows !== revision)
   if (moved.length) {
-    article.sourceChanges = moved.map(({drafted,...change}) => ({...change,draftWaiting:drafted === change.revision}))
+    article.sourceChanges = moved.map(({drafted,...change}) => ({...change,draftWaiting:drafted === change.revision && !answered}))
     article.due = true
   }
   return article
 }
 // One entry per guide: where each language of the site stands. Studio and the agent tools read this one summary.
-// `draftWaiting` says a published text has a newer draft, for an original and a translation alike.
+// `draftWaiting` says a published text has a newer draft for a reviewer, for an original and a translation alike.
+// `sentBack` says a reviewer answered the draft and it waits for a corrected one.
 function summarized(articles, [first,...others]) {
   if (!others.length) return articles
   const translated = new Map()
   for (const a of articles) if (a.translates) translated.set(a.translates+' '+a.lang,a)
   const stand = a => !a ? {status:'missing'} : {id:a.id, version:a.version, updateWaiting:!!a.updateWaiting, due:a.due,
-    draftWaiting:a.publishedVersion != null && a.version !== a.publishedVersion,
+    draftWaiting:a.publishedVersion != null && a.version !== a.publishedVersion && !a.sentBack,...(a.sentBack && {sentBack:a.sentBack}),
     status:a.publishedVersion == null ? 'draft' : a.behind ? 'behind' : 'published'}
   return articles.map(a => a.translates ? a : {...a,languages:Object.fromEntries(
     [[first,stand(a)],...others.map(code => [code,stand(translated.get(a.id+' '+code))])])})
@@ -136,6 +141,9 @@ export async function database(db) {
       db.prepare(`CREATE TABLE IF NOT EXISTS relies (
         article TEXT NOT NULL, source TEXT NOT NULL, follows TEXT, drafted TEXT, PRIMARY KEY(article,source)) WITHOUT ROWID`),
       db.prepare('CREATE INDEX IF NOT EXISTS relies_source ON relies(source)'),
+      // The version a reviewer sent back, with the reason in its history entry. It counts only while the draft is still at that
+      // version. An action of its own in history would stop the Studio of an older version from opening the guide.
+      db.prepare('CREATE TABLE IF NOT EXISTS returned (article TEXT PRIMARY KEY, version INTEGER NOT NULL)'),
       db.prepare(`CREATE TABLE IF NOT EXISTS pictures (
         name TEXT NOT NULL, part INTEGER NOT NULL, data TEXT NOT NULL,
         person TEXT NOT NULL, time INTEGER NOT NULL, agent TEXT, PRIMARY KEY(name,part))`),
@@ -184,9 +192,9 @@ export async function behindTranslations(db, days, languages, lang) {
   const tasks = []
   for (const guide of await drafts(db,days,languages)) {
     if (!guide.languages || guide.publishedVersion == null) continue
-    for (const [code,{id,version,status,updateWaiting}] of Object.entries(guide.languages).slice(1)) {
+    for (const [code,{id,version,status,updateWaiting,sentBack}] of Object.entries(guide.languages).slice(1)) {
       if ((lang !== undefined && code !== lang) || (status !== 'missing' && status !== 'behind')) continue
-      tasks.push({guide,code,id,version,updateWaiting})
+      tasks.push({guide,code,id,version,updateWaiting,sentBack})
     }
   }
   if (!tasks.length) return []
@@ -199,7 +207,7 @@ export async function behindTranslations(db, days, languages, lang) {
   ])
   const lives = new Map(originals.map(row => [row.id,JSON.parse(row.live)]))
   const bases = new Map(followed.map(row => [row.id,row]))
-  return tasks.map(({guide,code,id,version,updateWaiting}) => {
+  return tasks.map(({guide,code,id,version,updateWaiting,sentBack}) => {
     const live = lives.get(guide.id)
     const {sectionIds,lastSectionId,...fields} = live
     const basis = guide.publishedVersion
@@ -207,7 +215,7 @@ export async function behindTranslations(db, days, languages, lang) {
       save:id ? {id,version,lang:code,basis} : {translates:guide.id,lang:code,basis}}
     if (id) {
       const {basis:followedVersion,snapshot} = bases.get(id)
-      item.translation = {id,version,basis:followedVersion,updateWaiting}
+      item.translation = {id,version,basis:followedVersion,updateWaiting,...(sentBack && {sentBack})}
       if (snapshot) Object.assign(item,changedSections(JSON.parse(snapshot),live))
     }
     return item
@@ -235,10 +243,11 @@ export async function publishedText(db, article, version) {
 }
 const same = (a, b) => [...Object.keys(limits),'basis'].every(key => (a[key] ?? '') === (b[key] ?? ''))
 
-// Whether a draft just saved is the first that waits since its article was created, published, withdrawn or put back.
+// Whether a draft just saved is the first that waits since its article was created, published, withdrawn, put back or sent back.
 export async function firstDraft(db, {id,version,publishedVersion}) {
   if (version === publishedVersion) return false
-  const before = await db.prepare(`SELECT action,snapshot IS NOT NULL AS settled FROM history WHERE article=? AND version<? AND action<>'check'
+  const before = await db.prepare(`SELECT action,snapshot IS NOT NULL
+    OR EXISTS (SELECT 1 FROM returned WHERE article=history.article AND version=history.version) AS settled FROM history WHERE article=? AND version<? AND action<>'check'
     ORDER BY version DESC LIMIT 1`).bind(id,version).first()
   return before?.action !== 'save' || !!before.settled
 }
@@ -583,12 +592,32 @@ export async function mutate(db, data, by, days, languages = []) {
   throw new Problem(409,'The article changed or its URL is taken. Refresh before retrying.')
 }
 
-// A proposal a reviewer turns down goes with its history. What readers have seen can only be unpublished.
+// A reviewer answers a waiting draft with a reason. The text, its sources and what readers see stay as they are.
+// One draft gets one answer, so a second one needs a changed draft.
+export async function sendBack(db, {id,version,lang}, by, days, languages) {
+  if (!Number.isSafeInteger(version) || typeof id !== 'string') throw new Problem(400,'ID and version required.')
+  await guard(db,id,lang,null,languages)
+  const open = `a.id=? AND a.version=? AND ${waits} AND NOT ${answered}`
+  // One transaction, and the marker is written while the draft is still at the version the reviewer saw. Like the history entry
+  // it can never land on a version somebody else wrote.
+  const [marked,,,{results:[row]}] = await db.batch([
+    db.prepare(`INSERT INTO returned(article,version) SELECT a.id,a.version+1 FROM answers a WHERE ${open}
+      ON CONFLICT(article) DO UPDATE SET version=excluded.version RETURNING article`).bind(id,version),
+    db.prepare('UPDATE answers SET version=version+1 WHERE id=? AND version=? AND EXISTS (SELECT 1 FROM returned WHERE article=? AND version=?)')
+      .bind(id,version,id,version+1),
+    log(db,'save',by,null,'version','version=? AND EXISTS (SELECT 1 FROM returned WHERE article=? AND version=?)',id,version+1,id,version+1),
+    db.prepare(current+' WHERE a.id=?').bind(id)
+  ])
+  if (!marked.results.length) throw new Problem(409,'Only a draft that waits for a reviewer can be sent back, at its latest version. Refresh before retrying.')
+  return described(row,days,languages)
+}
+
+// A proposal a reviewer turns down for good goes with its history. What readers have seen can only be unpublished.
 export async function discard(db, {id,version}) {
   if (!Number.isSafeInteger(version) || typeof id !== 'string') throw new Problem(400,'ID and version required.')
   const [{results}] = await db.batch([
     db.prepare(`DELETE FROM answers AS a WHERE id=? AND version=? AND ${unseen} RETURNING id`).bind(id,version),
-    ...['relies','translations','history'].map(table => db.prepare(`DELETE FROM ${table} WHERE ${table === 'translations' ? 'id' : 'article'}=?
+    ...['relies','translations','history','returned'].map(table => db.prepare(`DELETE FROM ${table} WHERE ${table === 'translations' ? 'id' : 'article'}=?
       AND NOT EXISTS (SELECT 1 FROM answers WHERE id=?)`).bind(id,id))
   ])
   if (!results.length) throw new Problem(409,'Only a guide that was never published can be deleted, at its latest version. Refresh before retrying.')
