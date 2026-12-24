@@ -88,6 +88,10 @@ export function render(container, body, sectionIds) {
   container.innerHTML = markup(body, sectionIds)
 }
 
+// The sources of a live text at their latest revisions: what a check of it states.
+export const compared = (relies, changes) => relies.filter(item => item.revision).map(({source,revision}) =>
+  ({source,revision:changes.find(change => change.source === source)?.revision ?? revision}))
+
 // The default language keeps bare addresses. Every other language lives under its code.
 export const languageBase = (lang, first) => lang === first ? '' : '/' + lang
 export const articlePath = (slug, base = '') => base + '/a/' + encodeURIComponent(slug)

@@ -57,9 +57,9 @@ function local(base) {
 }
 
 // An agent revises a published guide through the MCP tools, as the printed example call does.
-export async function seedAgentDraft(base, key) {
+export function agent(base, key) {
   local(base)
-  async function tool(name, args = {}) {
+  return async function tool(name, args = {}) {
     const response = await fetch(new URL('/mcp',base), {
       headers:{Authorization:'Bearer '+key,...agentHeaders}, method:'POST', body:toolCall(name,args), redirect:'error'
     })
@@ -68,6 +68,10 @@ export async function seedAgentDraft(base, key) {
     assert(result && !result.isError, 'Agent tool failed ('+name+')')
     return JSON.parse(result.content[0].text)
   }
+}
+
+export async function seedAgentDraft(base, key) {
+  const tool = agent(base, key)
   const {from,to,reason,sources} = agentDraft
   const {id,version,title,body,category,keywords,lang} = (await tool('list_drafts')).find(item => item.slug === agentDraft.slug)
   assert(body.includes(from))
@@ -169,7 +173,7 @@ Studio      ${base}studio
 Editor key  ${keys.editor}
 Agent key   ${keys.agent}
 
-Studio opens on a draft an agent saved for review, with its reason and sources.
+${several ? 'In Studio, “Can I bring a bicycle?” is' : 'Studio opens on'} a draft an agent saved for review, with its reason and sources.
 ${several ? `Some guides are also in Spanish at ${base}es/ and in German at ${base}de/. In Studio, “Can my dog travel with me?” has a Spanish translation that is behind and no German one.
 ` : ''}This demo sets REVIEW_DAYS to one minute instead of 90 days. A guide shows “Check due” a minute after its last publish or check.
 Call the agent endpoint (MCP) with the agent key from another terminal:

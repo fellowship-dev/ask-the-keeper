@@ -23,7 +23,7 @@ test('the consent page says who, which app, what it can and cannot do and how it
     'Read usage reports',
     'Read and save drafts',
     'List articles due for a check',
-    'Record checks of published articles',
+    'Record checks of published articles and changed sources',
     'It cannot publish, change branding or manage the team. It gets no access to your Google account, mail or files: this help center only uses your email address.',
     'The connection ends after 30 days. To end it sooner, disconnect it in the app or ask the owner of this help center. The app answers on this device, so allow it only if it is the one you just opened.',
     'Cancel',
