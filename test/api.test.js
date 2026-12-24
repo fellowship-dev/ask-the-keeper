@@ -1563,6 +1563,11 @@ test('a reviewer deletes a draft no reader ever saw, and nothing else', async t 
   const original = await publish(await save(guide))
   const {article:first} = await json(translate(original,{...english,slug:'change-email'}))
   const {article:edited} = await json(manage({action:'save',article:{...first,body:'Open your account.'}}))
+  // What a proposed guide rests on goes with it.
+  const named = await save({...guide,title:'Con fuente'})
+  await env.DB.prepare('INSERT INTO relies(article,source,drafted) VALUES(?,?,?)').bind(named.id,'src/fares.js','a1').run()
+  await json(remove(named))
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM relies').first()).n, 0)
   assert.deepEqual((await drafts()).map(a => [a.id,!!a.neverPublished]).sort(), [[original.id,false],[first.id,true]].sort())
   assert.equal((await remove(edited,{mcp:false,role:'writer',person:'writer@example.org'})).status, 403)
   assert.equal((await remove(first)).status, 409, 'someone changed it meanwhile')

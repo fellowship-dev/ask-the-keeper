@@ -227,6 +227,7 @@ async function studio(editor, visitor, device) {
   editor.once('dialog', dialog => dialog.accept())
   await editor.locator('#delete').click()
   await editor.locator('#message',{hasText:'Draft deleted'}).waitFor()
+  await editor.locator('#title:focus').waitFor()
   assert.equal(await editor.locator('#title').inputValue(),'')
   assert.equal(await editor.locator('#articles button').filter({hasText:'Do you sell ice cream?'}).count(),0)
   const other = guides[1].title
@@ -259,6 +260,7 @@ async function studio(editor, visitor, device) {
   await editor.locator('#support').fill('https://example.org/support')
   await editor.locator('#attribution').uncheck()
   // The last topic goes to the top of the home page.
+  await editor.locator('#topics').waitFor()
   const topics = (await editor.locator('#topics').inputValue()).split('\n')
   assert.ok(topics.length > 2)
   const first = topics.pop()
@@ -280,11 +282,16 @@ async function studio(editor, visitor, device) {
   assert.equal(await visitor.locator('.contact').getAttribute('href'),'https://example.org/support')
   await editor.locator('#options').click()
   await editor.locator('#appearance').click()
+  await editor.locator('#topics').waitFor()
+  assert.equal((await editor.locator('#topics').inputValue()).split('\n')[0],first)
   await editor.locator('#clearlogo').click()
   await editor.locator('#accent').fill('#00685e')
   await editor.locator('#support').fill('')
   await editor.locator('#attribution').check()
+  // An order nobody touched is not sent, so another change cannot move the home page.
+  const sent = editor.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/api/manage'))
   await editor.locator('#applyBrand').click()
+  assert.equal('topics' in (await sent).postDataJSON().site,false)
   await editor.locator('#branding').waitFor({state:'hidden'})
   await editor.locator('#options').click()
   await editor.locator('#out').click()

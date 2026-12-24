@@ -112,11 +112,15 @@ test('a single product keeps topics visible and old topic links useful',async()=
 })
 
 test('topics follow the order the owner set, and the others come after as they are',async()=>{
-  const {directory}=await import('../public/format.js')
+  const {directory,topicList}=await import('../public/format.js')
   const items=['Pay','Trips','Start','Pets'].map(category=>({title:category,slug:category.toLowerCase(),category}))
   const order=site=>[...directory(items,{locale:'en',...site}).matchAll(/<section class="group" id="topic-(\w+)"/g)].map(match=>match[1])
   assert.deepEqual(order({}),['Pay','Trips','Start','Pets'])
   assert.deepEqual(order({topics:['Start','Gone','Trips']}),['Start','Trips','Pay','Pets'])
+  // The list to edit keeps stored names no guide uses at the moment and adds the rest in the order of the page.
+  assert.deepEqual(topicList(items,{locale:'en',topics:['Start','Gone']}),['Start','Gone','Pay','Trips','Pets'])
+  assert.deepEqual(topicList([...items,{title:'x'}],{locale:'en'}),['Pay','Trips','Start','Pets','General'])
+  assert.equal(topicList(Array.from({length:120},(_,i)=>({category:'T'+i})),{locale:'en'}).length,100)
   assert.match(directory(items,{locale:'en',topics:['Start']}),/All guides<\/a><a href="\/#topic-Start"/)
 })
 

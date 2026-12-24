@@ -167,6 +167,11 @@ export function directory(articles, site, hash = '') {
   }).join('') + elsewhere
 }
 
+// The owner's list for editing: the stored names as they are, in use or not, then the other topics as the home page has them.
+export function topicList(articles, site) {
+  return [...new Set([...site.topics ?? [],...articles.map(a => a.category || text(site.locale).general)])].slice(0,100)
+}
+
 function topicGrid(articles, site, hash, name, showFilters) {
   const t = text(site.locale)
   const home = (site.base ?? '')+'/'
