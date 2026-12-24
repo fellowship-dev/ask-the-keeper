@@ -110,8 +110,10 @@ function outOfSight({tag, attrs}) {
   const box = !tag || tag === 'legend' || blocks.has(tag) && tag !== 'table' || placed || /^(left|right)/.test(set.float) || /^(block|inline-block|flex|inline-flex|grid|flow-root)/.test(set.display)
   const padded = Object.keys(set).some(name => name.startsWith('padding') && /[1-9]/.test(set[name]))
   // Wide padding brings the text back, as in a band as wide as the window.
-  if (moves && sides.some(side => isFar(set[side])) || !padded && isFar(set['margin-left']) || /^translate(x|y|3d)?\(\s*-(999px|\d{4,})/.test(set.transform)) {
-    return inner => /^fixed/.test(inner.position) || [...sides,'margin-left'].some(side => parseFloat(inner[side]) >= 500) || /translate[^(]*\(\s*\d{3,}/.test(inner.transform)
+  const edge = !padded && isFar(set['margin-left'])
+  if (moves && sides.some(side => isFar(set[side])) || edge || /^translate(x|y|3d)?\(\s*-(999px|\d{4,})/.test(set.transform)) {
+    // The margin of an inline part does not move a block inside it.
+    return (inner, node) => edge && !box && blocks.has(node.tag) || /^fixed/.test(inner.position) || [...sides,'margin-left'].some(side => parseFloat(inner[side]) >= 500) || /translate[^(]*\(\s*\d{3,}/.test(inner.transform)
   }
   // Only the first line moves out.
   if (box && isFar(set['text-indent'])) return (inner, node) => node.tag === 'br' || blocks.has(node.tag) || 'text-indent' in inner

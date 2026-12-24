@@ -395,7 +395,7 @@ test('a style that only resembles a hiding one keeps the text', () => {
   assert.equal(from('<p><span style="height:0;overflow:hidden">Boats</span> leave.</p>').body, 'Boats leave.')
   assert.deepEqual(kinds(from('<div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden"><iframe style="position:absolute" src="https://v.example/a"></iframe></div>')), ['embed'])
   // Something inside shows again: the text stays, and the warning asks for a look.
-  for (const html of ['<div style="position:relative;left:-9999px">Staff<p style="position:relative;left:9999px">Boats</p></div>','<p style="text-indent:-9999px">Staff<br>Boats</p>',
+  for (const html of ['<div style="position:relative;left:-9999px">Staff<p style="position:relative;left:9999px">Boats</p></div>','<p style="text-indent:-9999px">Staff<br>Boats</p>','<span style="margin-left:-9999px">Staff<p>Boats</p></span>',
     '<div style="height:0;overflow:hidden">Staff<p style="position:absolute">Boats</p></div>','<p style="color:transparent">Staff <a href="https://ferry.example/">Boats</a></p>']) {
     const result = from(html)
     assert.match(result.body, /Staff[^]*Boats/, html)
