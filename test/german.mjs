@@ -72,7 +72,7 @@ async function walk(page, plain, device) {
   assert.equal(await input.getAttribute('placeholder'), 'Anleitungen durchsuchen')
   await input.fill('salida')
   await page.locator('#results button').waitFor()
-  assert.equal(await page.locator('#status').innerText(), 'Keine Treffer. Versuchen Sie es mit weniger Wörtern.')
+  assert.equal(await page.locator('#status').innerText(), 'Keine Treffer. Versuchen Sie es mit weniger Wörtern oder stöbern Sie in den Anleitungen.')
   assert.equal(await page.locator('#results button').innerText(), 'Suche löschen')
   const search = counted(page,'search')
   for (const query of ['Fahrplanaenderung','Änderung']) {
