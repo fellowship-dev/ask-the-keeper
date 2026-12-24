@@ -42,9 +42,11 @@ These are the English labels. In Spanish, Studio shows **Borrador · versión an
 
 The agent replaces the waiting draft of a guide instead of adding a second one. If a person edited the draft first, the agent builds on that text. Read the proposed text before you publish, and publish when the change is live for your users. The agent treats merged code as the truth, and leaves out what the change does not confirm. When a draft it would save is already waiting, it saves nothing and reports that.
 
+When a draft is wrong, choose **Send back** next to **Publish** and say why. The guide then reads **Sent back** and leaves the drafts that wait for you. On its next run the agent reads the reason and answers it with a corrected draft, or leaves the draft alone and reports it. It cannot save the same text again. See [Send a draft back](../../docs/setup.md#send-a-draft-back). In Spanish the button reads **Devolver** and the status **Devuelto**, in German **Zurückgeben** and **Zurückgegeben**.
+
 ## Limits
 
-- The agent cannot publish, unpublish or change branding by either connection.
+- The agent cannot publish, unpublish, send a draft back or change branding by either connection.
 - With AGENT_TOKEN or a key that has all agent tools and pictures, the agent can replace an outdated screenshot: it adds the new picture and saves a draft that shows it. The picture's address is public at once, though nobody can guess it. An agent connected through Google names the outdated picture instead, and a person adds the new one in Studio. The agent takes the screenshot with its own tools, in your test account.
 - Reasons and sources are private to the team, and to the channel you name in NOTICE_URL. Keep customer names, secrets and customer or account identifiers out of them anyway. Keep screenshots and recordings in the tenant's private storage, as [the evidence decision](../decisions/evidence.md) describes.
 - A reviewer hears of a new draft only if you [set NOTICE_URL](../../docs/setup.md#tell-reviewers-when-something-waits). Otherwise read the agent's own report, or look for **Draft** in **Articles**.
