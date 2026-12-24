@@ -258,7 +258,7 @@ try {
       await studio.locator('#connected section').nth(1).waitFor()
       await capture(studio,'test-results/'+device+'-connections.jpg')
     }
-    // KV still has the approval and its tokens, as it can for a minute or after a renewal under way. The connection is over all the same.
+    // KV still has the approval and its tokens, as it can for a minute, after a renewal under way or when it fails. The connection is over all the same.
     await studio.setExtraHTTPHeaders({...guest,'x-test-kv-keeps':'yes'})
     await studio.locator('#connected section',{hasText:'Timetable'}).locator('.remove').click()
     await studio.locator('#connectedNote',{hasText:copy.connectionEnded[0]}).waitFor()
@@ -267,8 +267,23 @@ try {
     const renewed = await bearer({client_id:approved[1].client_id,grant_type:'refresh_token',refresh_token:approved[1].refresh_token,resource})
     assert.equal(await works(renewed),403)
     assert.deepEqual((await connections(guest)).map(c=>c.id),[one.id])
-    // With KV up to date the token itself is gone.
-    assert.equal(await end(user,{id:one.id,person:guest['x-test-user']}),200)
+    // The owner ends a member's, closes the dialog before the answer and opens it again. With KV up to date the token itself is gone.
+    await studio.setExtraHTTPHeaders(user)
+    await studio.goto('/studio')
+    await studio.locator('#workspace').waitFor()
+    const open = async ()=>{ await studio.click('#options'); await studio.click('#agent') }
+    await open()
+    const ferry = studio.locator('#connected section',{hasText:'Ferry'})
+    let answer
+    const held = new Promise(resolve=>{ answer = resolve })
+    await studio.route('**/api/connections',async route=>{ if (route.request().method()==='POST') await held; await route.continue() })
+    await ferry.locator('.remove').click()
+    await studio.locator('#agents [data-close]').click()
+    await open()
+    await ferry.waitFor()
+    answer()
+    await ferry.waitFor({state:'detached'})
+    await studio.locator('#connectedNote',{hasText:copy.noConnections[0]}).waitFor()
     assert.equal(await works(approved[0]),401)
     assert.deepEqual(await connections(guest),[])
     await team(user,{action:'remove',id:invited.id,active:true})

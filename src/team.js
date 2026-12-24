@@ -57,7 +57,8 @@ export async function connections(req,env,email,oauth) {
     // KV answers from a cache, and a token renewed at this moment writes its approval back. This row is what ends the connection.
     await db.batch([db.prepare('INSERT OR IGNORE INTO ended(person,connection,time) VALUES(?,?,?)').bind(person,id,Date.now()),
       db.prepare('DELETE FROM ended WHERE time<?').bind(Date.now()-connected)])
-    await oauth.revokeGrant(id,person)
+    // Only the clean-up of what no longer works. What stays there ends by itself.
+    await oauth.revokeGrant(id,person).catch(error=>console.warn('An ended connection was not removed from OAUTH_KV: '+error.name))
     return reply({ended:true})
   }
   const {results} = await db.prepare('SELECT person,connection FROM ended').all()

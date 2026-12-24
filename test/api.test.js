@@ -1593,6 +1593,27 @@ test('a reviewer deletes a draft no reader ever saw, and nothing else', async t 
   assert.equal((await remove(old)).status, 409)
 })
 
+test('the guides to show first are stored with the branding, and each language shows its own translations first', async t => {
+  const {json, call, save, publish, manage, translate, catalog} = bilingual(t)
+  const install = await publish(await save({...guide,title:'Instalar'}))
+  const upgrade = await publish(await save({...guide,title:'Actualizar'}))
+  await publish((await json(translate(install,{...english,title:'Install'}))).article)
+  const {site} = await catalog()
+  const set = guides => manage({action:'branding',site:{...site,guides}})
+  for (const guides of ['x',[5],['x'.repeat(201)],Array(101).fill('x')]) assert.equal((await set(guides)).status, 400)
+  const {site:saved} = await json(set([upgrade.slug,' '+install.slug,'',upgrade.slug,'gone']))
+  assert.deepEqual(saved.guides, [upgrade.slug,install.slug,'gone'])
+  assert.deepEqual((await catalog()).site.guides, saved.guides)
+  // A guide without a translation has no place on that language's pages.
+  const {articles, site:other} = await json(call('/api/public?lang=en'))
+  assert.deepEqual(other.guides, articles.map(a => a.slug))
+  // A request that does not know the field keeps the list. An empty list gives it up.
+  const {guides, ...older} = saved
+  const {site:kept} = await json(manage({action:'branding',site:older}))
+  assert.deepEqual(kept.guides, guides)
+  assert.equal('guides' in (await json(manage({action:'branding',site:{...kept,guides:[]}}))).site, false)
+})
+
 test('the order of the topics is stored with the branding, and each language follows it with its own names', async t => {
   const {json, call, save, publish, manage, translate, catalog} = bilingual(t)
   const pay = await publish(await save({...guide,title:'Pagar',category:'Pagos'}))

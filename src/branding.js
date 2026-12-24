@@ -36,6 +36,7 @@ export async function branding(db,env,lang) {
         ORDER BY topic`).bind(locale).all()
       site.topics = site.topics.flatMap(name => results.filter(row => row.original === name).map(row => row.topic))
     }
+    if (site.guides) site.guides = site.guides.flatMap(slug => links.filter(pair => pair.lang === locale && pair.original === slug).map(pair => pair.slug))
   }
   return site
 }
@@ -59,10 +60,11 @@ function overrides(value,others) {
   return Object.keys(kept).length ? kept : undefined
 }
 
-// Topics in the order the home page shows them, named as in the guides. A name no guide uses does nothing.
-function ordered(topics) {
-  if (!Array.isArray(topics) || topics.length > 100 || topics.some(name => typeof name !== 'string' || name.length > 64)) invalid()
-  return [...new Set(topics.map(name => name.trim()).filter(Boolean))]
+// What the home page shows first, in this order: topics named as in the guides, or the addresses of originals.
+// A name no guide uses does nothing.
+function ordered(names, longest) {
+  if (!Array.isArray(names) || names.length > 100 || names.some(name => typeof name !== 'string' || name.length > longest)) invalid()
+  return [...new Set(names.map(name => name.trim()).filter(Boolean))]
 }
 
 function invalid() { throw new Problem(400,'Check the brand fields and HTTPS support link.') }
@@ -104,7 +106,8 @@ export async function saveBranding(db,env,site) {
   }
   const conflict = () => {throw new Problem(409,'Settings changed. Reload before publishing.')}
   if (site.revision !== previous.revision) conflict()
-  const topics = site.topics === undefined ? previous.topics : ordered(site.topics)
+  const topics = site.topics === undefined ? previous.topics : ordered(site.topics,64)
+  const guides = site.guides === undefined ? previous.guides : ordered(site.guides,200)
   const logo = image(site.logo,previous.logo,false)
   const favicon = image(site.favicon,previous.favicon,true)
   const revision = previous.revision + 1
@@ -121,7 +124,7 @@ export async function saveBranding(db,env,site) {
     wordmark:logo===null ? !!previous.wordmark : !!logo.wide,
     logo:site.logo?'/brand/logo.png?v='+revision:'',
     favicon:site.favicon?'/brand/favicon.png?v='+revision:'',
-    ...(i18n && {i18n}), ...(topics?.length && {topics})
+    ...(i18n && {i18n}), ...(topics?.length && {topics}), ...(guides?.length && {guides})
   }
   const row = await db.prepare(`INSERT INTO branding (id,settings,logo,favicon,revision)
     VALUES (1,?,?,?,?) ON CONFLICT(id) DO UPDATE SET settings=excluded.settings,

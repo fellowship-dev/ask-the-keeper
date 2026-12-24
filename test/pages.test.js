@@ -124,6 +124,24 @@ test('topics follow the order the owner set, and the others come after as they a
   assert.match(directory(items,{locale:'en',topics:['Start']}),/All guides<\/a><a href="\/#topic-Start"/)
 })
 
+test('the guides the owner lists come first in their topic, and the others follow as they are',async()=>{
+  const {directory}=await import('../public/format.js')
+  const items=['upgrade','fares','install','demo'].map(slug=>({title:slug,slug,category:slug==='fares' ? 'Pay' : 'Start'}))
+  const order=site=>[...directory(items,{locale:'en',...site}).matchAll(/class="entry" href="\/a\/(\w+)"/g)].map(match=>match[1])
+  assert.deepEqual(order({}),['upgrade','install','demo','fares'])
+  assert.deepEqual(order({guides:['install','gone','demo']}),['install','demo','upgrade','fares'])
+})
+
+test('a pasted address names one published original, or nothing',async()=>{
+  const {slugAt}=await import('../public/format.js')
+  const items=[{slug:'install',alternates:{es:'/es/a/instalar'}},{slug:'fares'}]
+  for (const line of ['install',' https://help.example.org/a/install ','https://old.example.org/a/install/','https://help.example.org/a/install.md',
+    'https://help.example.org/a/install?x=1#step-2','/a/install','https://help.example.org/es/a/instalar']) assert.equal(slugAt(line,items),'install',line)
+  for (const line of ['','https://help.example.org/','https://help.example.org/a/','https://example.org/blog/install','/a/install /a/fares',
+    '/a/install, /a/fares','/a/install,/a/fares','gone']) assert.equal(slugAt(line,items),null,line)
+  assert.equal(slugAt('https://help.example.org/a/gone#x',items,['gone']),'gone')
+})
+
 test('legacy topic links exclude unrelated products and unassigned topics keep their own scope',async()=>{
   const {directory}=await import('../public/format.js')
   const items=[
