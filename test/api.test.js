@@ -1115,7 +1115,7 @@ test('a site without LANGUAGES gets the same Studio list and the same answers fr
     revision:0, locale:'es', languages:['es'], default:'es', base:''}, articles:before})
   assert.deepEqual(await json(call('/api/manage?behind='+live.id, undefined, env.EDITOR_TOKEN)), {behind:null})
   assert.deepEqual(Object.keys(listed.articles[0]).sort(), ['body','category','change','checked','due','id','keywords','product',
-    'neverPublished','published','publishedVersion','sectionIds','slug','title','updated','version'].sort())
+    'published','publishedVersion','sectionIds','slug','title','updated','version'])
   assert.deepEqual(await read('list_drafts'), before)
   assert.deepEqual(await read('list_due'), [{id:live.id, slug:live.slug, title:guide.title,
     url:'https://guides.example/a/cambiar-correo', published:live.published, checked:null}])
