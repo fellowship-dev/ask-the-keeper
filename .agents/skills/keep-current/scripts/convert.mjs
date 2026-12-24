@@ -460,11 +460,12 @@ export function convert(article) {
 
   const root = parse(clean(html), warn)
   // Before anything reads the tree, so that no part of it can show what the old page did not.
-  const prune = node => {
+  const prune = (node, named = false) => {
     node.kids = node.kids.filter(kid => {
       if (typeof kid === 'string') return true
       const again = !isGone(kid) && outOfSight(kid), shows = again && kid.kids.some(part => holds(part, inner => again(declared(inner.attrs.style), inner)))
-      if (shows) warn('style', 'A style moves or cuts off this part, but something inside may show again. It stands in this text: '+contents(kid))
+      // The outermost one names all the words inside.
+      if (shows && !named) warn('style', 'A style moves or cuts off this part, but something inside may show again. It stands in this text: '+contents(kid))
       const kind = !shows && isHidden(kid) ? 'hidden' : isStruck(kid) ? 'struck' : ''
       if (kind) {
         const held = contents(kid)
@@ -476,7 +477,7 @@ export function convert(article) {
       else if (kid.tag === 'style') { if (kid.content.split(/[{}]/).some(style => isHidden({attrs:{style}}) || isStruck({attrs:{style}}))) warn('style', 'A style block hides or strikes out parts of the old page, which stand in this text if it has any: '+kid.content.trim().slice(0,200)) }
       else {
         if (isHeading(kid.tag)) section = plain(kid)
-        prune(kid)
+        prune(kid, named || shows)
         return true
       }
       return false

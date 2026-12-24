@@ -403,6 +403,12 @@ test('a style that only resembles a hiding one keeps the text', () => {
   }
 })
 
+test('parts out of sight inside each other are named once', () => {
+  const off = '<div style="position:relative;left:-9999px">'
+  const result = from(off.repeat(150)+'Staff<p style="position:relative;left:9999px">Boats</p>'+'</div>'.repeat(150))
+  assert.deepEqual([result.body, kinds(result)], ['Staff\n\nBoats', ['style']])
+})
+
 test('the markup of real exports keeps its lines, headings, links and pictures', async t => {
   for (const [name, html, body, warned, more] of [
     ['an anchor without an end','<a name="x"/><h2>Fares</h2><p>Adults 14.</p><p>Children 7.</p>','## Fares\n\nAdults 14.\n\nChildren 7.',[]],

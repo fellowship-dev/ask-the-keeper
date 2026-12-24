@@ -10,8 +10,8 @@ export function escape(value) {
 const local = String.raw`\/(?![\/\\])[^\s)\\]*`
 // Bold and code come first, as in `pattern`: a link written inside them is text.
 const address = new RegExp(String.raw`\*\*[^*\n]+\*\*|\`[^\`\n]+\`|\]\((https?:\/\/[^\s)]+|${local})\)`, 'gi')
-// A label holds no bracket, so in `[see [prices](…)]` only the inner one is a link.
-const pattern = new RegExp(String.raw`\*\*([^*\n]+)\*\*|\`([^\`\n]+)\`|(!?)\[([^\[\]\n]+)\]\((https?:\/\/[^\s)]+|${local})\)`, 'gi')
+// The label of a link holds no bracket, so in `[see [prices](…)]` only the inner one is a link. The words of a picture may.
+const pattern = new RegExp(String.raw`\*\*([^*\n]+)\*\*|\`([^\`\n]+)\`|(!?)\[((?<=!\[)[^\]\n]+|[^\[\]\n]+)\]\((https?:\/\/[^\s)]+|${local})\)`, 'gi')
 
 function inline(line, textOnly = false) {
   let offset = 0, html = ''

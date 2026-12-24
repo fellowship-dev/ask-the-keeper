@@ -77,6 +77,7 @@ test('a link in a translation opens the guide in the same language where it is p
 })
 
 test('a bracket before a link is text', () => {
+  assert.equal(markup('![Step [1](/media/x.png)'),'<p><img loading="lazy" src="/media/x.png" alt="Step [1"></p>')
   assert.equal(markup('[See [prices](https://example.org/p)]'),'<p>[See <a href="https://example.org/p" rel="noreferrer">prices</a>]</p>')
   assert.equal(markup('Press [ to open the [menu](/a/menu).'),'<p>Press [ to open the <a href="/a/menu" rel="noreferrer">menu</a>.</p>')
 })
