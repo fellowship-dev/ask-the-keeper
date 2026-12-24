@@ -50,8 +50,11 @@ test('a refused save tells nobody, and neither does a reviewer', async t => {
   assert.deepEqual(texts(),[],'an agent that edits the draft of a reviewer')
   assert.equal((await use('save_draft',{...pets,id:own.id,version:1,reason})).result.isError,true)
   assert.deepEqual(texts(),[])
-  await json(call('/api/manage',{action:'save',article:pets},undefined,undefined,{mcp:false,person:'ana@example.org',role:'writer'}))
+  const ana = async article => (await json(call('/api/manage',{action:'save',article},undefined,undefined,{mcp:false,person:'ana@example.org',role:'writer'}))).article
+  const made = await ana(pets)
   assert.deepEqual(texts(),['Draft: Can I bring a dog?\n'+studio])
+  await ana({...pets,body:'Yes!',id:made.id,version:made.version})
+  assert.deepEqual(texts(),[],'a later edit of a writer')
 })
 
 test('a message speaks the language of the site and names that of a translation', async t => {
@@ -84,14 +87,31 @@ test('a changed source tells which guides start to be due, and no guide twice', 
   assert.deepEqual(texts(),[],'a revert settles every guide')
 })
 
+test('a changed source is told for a guide that was due only for its age', async t => {
+  const {read, publish, texts} = site(t)
+  await publish(await read('save_draft',{...pets,relies:[{source:'ferry:pets.md',revision:'r1'}],reason}))
+  texts()
+  const later = Date.now()+100*86400000
+  t.mock.method(Date,'now',() => later)
+  assert.equal((await read('list_due')).length,1)
+  await read('record_source',{source:'ferry:pets.md',revision:'r2',reason})
+  assert.deepEqual(texts(),['Check due: '+pets.title+'\nChanged source: ferry:pets.md ('+reason+')\n'+studio])
+})
+
 test('what an agent writes cannot call a channel, start a line or hide an address', async t => {
-  const {read, texts} = site(t)
+  const {read, publish, texts} = site(t)
   await read('save_draft',{...pets,title:'Dogs\nDraft: forged <!channel> & @here',reason:'@channel see [Studio](https://evil.example) ![x](https://evil.example/x.png)'})
   const [text] = texts(), lines = text.split('\n')
   assert.equal(lines.length,3)
   assert.equal(lines[0],'Draft: Dogs Draft: forged &lt;!channel&gt; &amp; @\u200bhere')
   assert.doesNotMatch(text,/@\w|\]\(|<|>/)
   assert.equal(lines[2],studio)
+  const hostile = word => word+'\nforged <!here> @channel [x](https://evil.example)'
+  await publish(await read('save_draft',{...pets,title:hostile('Title'),relies:[{source:hostile('Source'),revision:'r1'}],reason}))
+  texts()
+  await read('record_source',{source:hostile('Source'),revision:'r2',reason:hostile('Reason')})
+  const [due] = texts(), harmless = 'forged &lt;!here&gt; @\u200bchannel [x]\u200b(https://evil.example)'
+  assert.equal(due,'Check due: Title '+harmless+'\nChanged source: Source '+harmless+' (Reason '+harmless+')\n'+studio)
 })
 
 test('an agent has its answer while the message is still on its way', async t => {
@@ -99,11 +119,23 @@ test('an agent has its answer while the message is still on its way', async t =>
   answers(() => new Promise(() => {}))
   const waited = []
   const ctx = {waitUntil:promise => { waited.push(promise) }}
+  const sending = async count => { while (sent.length<count) await new Promise(resolve => setImmediate(resolve)) }
   const save = () => json(call('/mcp',rpc('tools/call',{name:'save_draft',arguments:{...pets,reason}}),env.AGENT_TOKEN,undefined,undefined,ctx))
   assert.equal((await save()).result.isError,false)
-  assert.deepEqual([waited.length,sent.length],[1,1])
+  assert.equal(waited.length,1)
+  await sending(1)
   await json(call('/api/manage',{action:'save',article:pets},undefined,undefined,{mcp:false,person:'ana@example.org',role:'writer'},ctx))
-  assert.deepEqual([waited.length,sent.length],[2,2])
+  assert.equal(waited.length,2)
+  await sending(2)
+})
+
+test('a lookup that fails after a save never reports the saved draft as failed', async t => {
+  const {env, draft, texts} = site(t)
+  const logged = [], {prepare} = env.DB
+  t.mock.method(console,'warn',line => logged.push(line))
+  env.DB.prepare = sql => { if (sql.startsWith('SELECT action FROM history')) throw new Error('D1 is busy'); return prepare(sql) }
+  assert.equal((await draft({})).version,1)
+  assert.deepEqual([texts(),logged],[[],['The message to NOTICE_URL was not sent: Error']])
 })
 
 test('a message that fails or an unusable address never stops a save and never shows the address', async t => {

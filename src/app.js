@@ -116,8 +116,8 @@ async function route(req,env,access,ctx) {
   }
   const data = await payload(req)
   // Without NOTICE_URL there is no `tell`, and nothing is looked up for it. The answer does not wait for the message.
-  const tell = env.NOTICE_URL && (change => {
-    const sent = notice(env,publicOrigin+'/studio',langs[0],change)
+  const tell = env.NOTICE_URL && (find => {
+    const sent = notice(env,publicOrigin+'/studio',langs[0],find)
     return ctx ? ctx.waitUntil(sent) : sent
   })
   if (agent) return rpc(db,data,publicOrigin,by,days,langs,tell)
@@ -129,7 +129,7 @@ async function route(req,env,access,ctx) {
       await matchOriginal(db,data,actor,days,langs)})
   }
   const article = await mutate(db,data,by,days,langs)
-  if (tell && data.action==='save' && by.role!=='reviewer' && await firstDraft(db,article)) await tell({draft:article})
+  if (tell && data.action==='save' && by.role!=='reviewer') await tell(async ()=>await firstDraft(db,article) && {draft:article})
   return Response.json({article})
 }
 

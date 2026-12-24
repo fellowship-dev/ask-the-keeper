@@ -94,7 +94,7 @@ In Studio a due article carries **Check due** in **Articles** and beside its sta
 Set NOTICE_URL to the address of an incoming webhook, in Slack for example, and the help center posts one message when something starts to wait for a person:
 
 - An agent or a writer saves the first draft of an article since it was created, published or unpublished. The message has the title, the agent's reason and a link to Studio. Later edits of that draft send nothing, whoever saves them, and neither do a reviewer's own drafts in Studio.
-- [A changed source](../openwiki/guides/sources.md) makes articles due that were not due before. The message has their titles, the source and what changed. Several changed sources send a message each.
+- [A changed source](../openwiki/guides/sources.md) makes articles due that no changed source had made due before, also when their interval had already passed. The message has their titles, the source and what changed. Several changed sources send a message each.
 
 The address lets anyone post to your channel, so store it as a secret: `npx wrangler secret put NOTICE_URL`. It must start with `https://` and accept the JSON body of a Slack incoming webhook, `{"text":"…"}`. Everyone in that channel, and the service that runs it, can read the titles of unpublished drafts, reasons and the names of changed sources. If a message fails, the draft is saved all the same, nothing is sent again and the Worker's log has the answer's status or the kind of error. Without NOTICE_URL nothing is sent.
 

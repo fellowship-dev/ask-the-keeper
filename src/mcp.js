@@ -90,18 +90,18 @@ export async function rpc(db,msg,origin,by,days,languages,tell) {
       let actor
       try { actor = {...by,...evidence(reason,sources)} } catch (error) { return fail(-32602,error.message) }
       if (spec.name==='record_source') {
-        // A guide that was due already is not announced again.
-        const before = tell && new Set((await dueArticles(db,days,languages)).map(a=>a.id))
+        // A guide with a changed source was announced then. One that was due only for its age never was.
+        const before = tell && new Set((await dueArticles(db,days,languages)).filter(a=>a.sourceChanges).map(a=>a.id))
         value = await recordSource(db,article,actor,days,languages)
         const guides = tell && value.recorded ? value.guides.filter(a=>!before.has(a.id)) : []
-        if (guides.length) await tell({source:value.source,guides,reason:actor.reason})
+        if (guides.length) await tell(()=>({source:value.source,guides,reason:actor.reason}))
         value.guides = value.guides.map(listed)
       } else if (article.id!==undefined && article.slug!==undefined) {
         throw new Problem(400,'The address of a guide never changes. Leave out slug.')
       } else if (spec.name==='record_check') value = await recordCheck(db,article.id,actor,days,languages,article.lang,relies)
       else {
         value = await mutate(db,{action:'save',article,relies},actor,days,languages)
-        if (tell && await firstDraft(db,value)) await tell({draft:value,reason:actor.reason})
+        if (tell) await tell(async ()=>await firstDraft(db,value) && {draft:value,reason:actor.reason})
       }
     }
     return content(JSON.stringify(value))
