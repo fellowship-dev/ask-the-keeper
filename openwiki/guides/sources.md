@@ -31,7 +31,7 @@ It reads AGENT_TOKEN from the environment. It compares every source that starts 
 [This workflow](../../.agents/skills/keep-current/assets/help-sources.yml) runs the check for you. On a pull request it records nothing and puts a notice on each file that a guide rests on and the pull request changes, with the titles of those guides. So you know before you merge. When the change reaches `main` it records it, and those guides come due.
 
 1. Copy `.agents/skills/keep-current` into your product's repository, and `assets/help-sources.yml` from it into `.github/workflows/`.
-2. In that file change `ferry` to the name your sources start with. If your users get releases and not `main`, name the branch or event they get.
+2. In that file change `ferry` to the name your sources start with. If your users get releases and not `main`, name the branch they get, or the event: `release` with `types: [published]`, so that editing old release notes records nothing.
 3. In the repository's settings, under **Secrets and variables → Actions**, add a variable KEEPER_URL with the address of your help center and a secret AGENT_TOKEN with [the agent key](../../docs/setup.md#bring-your-own-agent).
 
 Anyone who can push a branch to that repository can use the key: it reads and replaces drafts and records checks and changed sources, which can settle a guide that is due. It never publishes. The notices and the log name published guides, their sources and commits. In a public repository everyone can read them. GitHub shows ten notices for each run, and the log lists every guide. The run fails when the help center does not answer, so do not make it a required check. Pull requests from forks and Dependabot are skipped, because GitHub gives them no secret.

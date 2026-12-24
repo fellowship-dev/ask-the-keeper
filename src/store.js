@@ -301,10 +301,11 @@ function rest(db, article, relies, column, by, state, ...args) {
   ]
 }
 
-// Every source a guide names, at its latest revision, with the guides that name it.
+// Every source a guide names, at its latest revision, with the guides that name it. A withdrawn guide has no live text to follow it.
 export async function sourceList(db) {
   const {results} = await db.prepare(`SELECT r.source,v.revision,v.person,v.agent,v.reason,v.time,
-    json_group_array(json_object('id',a.id,'slug',a.slug,'title',json_extract(COALESCE(a.live,a.draft),'$.title'),'revision',r.follows,'drafted',r.drafted)) AS guides
+    json_group_array(json_object('id',a.id,'slug',a.slug,'title',json_extract(COALESCE(a.live,a.draft),'$.title'),
+      'revision',CASE WHEN a.live IS NULL THEN NULL ELSE r.follows END,'drafted',r.drafted)) AS guides
     FROM relies r JOIN answers a ON a.id=r.article JOIN revisions v ON v.seq=(SELECT MAX(seq) FROM revisions WHERE source=r.source)
     GROUP BY r.source ORDER BY r.source`).all()
   return results.map(({guides,...row}) => ({...row,guides:JSON.parse(guides).sort((a,b) => a.slug < b.slug ? -1 : 1)}))
