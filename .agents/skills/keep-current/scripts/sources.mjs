@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 // Compares every source the guides name with this checkout and records the ones that changed.
 //
-//   KEEPER_URL=https://YOUR-WORKER AGENT_TOKEN=... node sources.mjs NAME [--dry-run]
+//   KEEPER_URL=https://YOUR-WORKER AGENT_TOKEN=... node sources.mjs NAME [--dry-run | --since COMMIT]
+//
+// --dry-run records nothing. --since records nothing either, and looks only at what changed between that commit and
+// HEAD: on a pull request, what the pull request itself makes stale.
 //
 // With paths it asks the help center nothing. It prints them as `relies`, each at its revision:
 //
@@ -136,8 +139,9 @@ function connect(address, token) {
 
 async function main() {
   const [name, ...rest] = process.argv.slice(2)
-  const dry = rest.includes('--dry-run')
-  if (!name || name.startsWith('-') || name.includes(':') || rest.some(arg => arg.startsWith('-') && arg !== '--dry-run') || dry && rest.length > 1) throw new Error('Usage: node sources.mjs NAME [--dry-run | PATH...]')
+  const since = rest[0] === '--since' && rest.length === 2 && !rest[1].startsWith('-') ? rest[1] : null
+  const dry = rest.includes('--dry-run') || since !== null
+  if (!name || name.startsWith('-') || name.includes(':') || !since && (rest.some(arg => arg.startsWith('-') && arg !== '--dry-run') || dry && rest.length > 1)) throw new Error('Usage: node sources.mjs NAME [--dry-run | --since COMMIT | PATH...]')
   if (rest.length && !dry) {
     const found = rest.map(path => ({source:name+':'+path, ...read(path)}))
     const missing = found.filter(item => item.revision === 'removed')
@@ -149,9 +153,10 @@ async function main() {
     return console.log(JSON.stringify(found.map(({source, revision}) => ({source, revision}))))
   }
   const {KEEPER_URL, AGENT_TOKEN} = process.env
-  if (!KEEPER_URL || !AGENT_TOKEN) throw new Error('Set KEEPER_URL and AGENT_TOKEN.')
+  if (!KEEPER_URL || !AGENT_TOKEN) throw new Error('Set KEEPER_URL and AGENT_TOKEN.'+(process.env.GITHUB_ACTIONS ? ' On GitHub: Settings, Secrets and variables, Actions. The first is a variable, the second a secret.' : ''))
   if (/\s/.test(AGENT_TOKEN)) throw new Error('AGENT_TOKEN has a space or a line break in it.')
   const head = git('rev-parse', '--short', '--verify', 'HEAD')
+  if (since) git('rev-parse', '--verify', since+'^{commit}')
   // A shallow clone knows the right revisions but not which commit changed a file.
   const shallow = git('rev-parse', '--is-shallow-repository') === 'true'
   const call = connect(KEEPER_URL, AGENT_TOKEN)
@@ -164,7 +169,7 @@ async function main() {
     const path = item.source.slice(name.length+1)
     try {
       const {revision:now, covers} = read(path)
-      return {...item, path, now, line:covers?.[0][0]}
+      return {...item, revision:since ? revisionOf(path, since) : item.revision, path, now, line:covers?.[0][0]}
     } catch (error) { failed.push({source:item.source, error:message(error)}); return null }
   }).filter(Boolean)
   // Another product's checkout has none of them. Recording that every source was removed would be wrong for every guide.
@@ -175,11 +180,14 @@ async function main() {
       const reason = ('Source check: '+(shallow ? 'changed at or before '+head : lastChange(path) || 'the path changed')).slice(0,300).toWellFormed()
       const due = dry ? guides.filter(guide => guide.revision && guide.revision !== revision)
         : (await call('record_source', {source, revision, reason})).guides
-      if (process.env.GITHUB_ACTIONS && due.length) notice({path, line, guides:due})
-      changed.push({source, before, revision, reason, guides:due.map(({id, slug, title}) => ({id, slug, title}))})
+      // The title readers see. A waiting draft may have another one, and a job's log can be public.
+      const named = due.map(({id, slug, title}) => ({id, slug, title:guides.find(guide => guide.id === id)?.title ?? title}))
+      if (process.env.GITHUB_ACTIONS && named.length) notice({path, line, guides:named})
+      changed.push({source, before, revision, reason, guides:named})
     } catch (error) { failed.push({source, error:message(error)}) }
   }
-  console.log(JSON.stringify({compared:mine.length, otherSources:all.length-mine.length, recorded:!dry, changed, ...(failed.length && {failed})}, null, 2))
+  // GitHub also obeys ##[command] in the middle of a line, and a reason holds a commit's subject.
+  console.log(JSON.stringify({compared:mine.length, otherSources:all.length-mine.length, recorded:!dry, changed, ...(failed.length && {failed})}, null, 2).replaceAll('##[', '#\\u0023['))
   if (failed.length) process.exitCode = 1
 }
 

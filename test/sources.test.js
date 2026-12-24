@@ -360,27 +360,41 @@ test('the source check compares a checkout with the recorded revisions and names
 })
 
 test('on GitHub a changed source puts a notice on its file, and the workflow to copy records only a push', async t => {
-  const {env, call, written, due} = site(t)
+  const {env, call, written, edit, due} = site(t)
   const {run, repo, git, commit, script, connected} = await checkout(t,{call,env})
   const read = async path => JSON.parse((await run(process.execPath,[script,'ferry',path],{cwd:repo})).stdout)
   await writeFile(join(repo,'src/fares.js'),'// Fares\nexport const days = 7\nexport const bags = 2\n')
   await commit('Bags')
   await written({...refund,title:'Refunds: 100% back'},await read('src/fares.js#days'))
   await written(luggage,await read('src/fares.js#bags'))
-  await written(pets,await read('desk.md'))
+  const dog = await written(pets,await read('desk.md'))
+  // A new title that waits for a reviewer stays out of the log.
+  await edit(dog,{title:'Unpublished title'})
   await writeFile(join(repo,'src/fares.js'),'// Fares\nexport const days = 14\nexport const bags = 2\n')
   await rm(join(repo,'desk.md'))
   await commit('Refund within 14 days')
 
   const workflow = await readFile(new URL('../.agents/skills/keep-current/assets/help-sources.yml',import.meta.url),'utf8')
-  const [, command, option] = workflow.match(/- run: node \S+(\/scripts\/sources\.mjs ferry) \$\{\{ github\.event_name == 'pull_request' && '(--dry-run)' \|\| '' \}\}\n/)
+  const [, command, option] = workflow.match(/- run: node \S+(\/scripts\/sources\.mjs ferry) \$\{\{ github\.event_name == 'pull_request' && '(--since HEAD\^1)' \|\| '' \}\}\n/)
   assert.ok(command)
   const job = (...args) => run(process.execPath,[script,'ferry',...args],{cwd:repo,env:{...connected,GITHUB_ACTIONS:'true'}})
   const notices = [
     '::notice file=desk.md,line=1,title=Help center::Compare this guide with the change: Can I bring my dog?',
     '::notice file=src/fares.js,line=2,title=Help center::Compare this guide with the change: Refunds: 100%25 back'
   ]
-  const planned = await job(option)
+  // Drift nobody recorded yet is not this pull request's: only its own change gets a notice.
+  await git('checkout','-qb','change')
+  await writeFile(join(repo,'src/fares.js'),'// Fares\nexport const days = 14\nexport const bags = 3\n')
+  await commit('Three bags ##[error]now')
+  const own = await job(...option.split(' '))
+  assert.equal(own.stderr.trim(),'::notice file=src/fares.js,line=3,title=Help center::Compare this guide with the change: '+luggage.title)
+  assert.ok(!own.stdout.includes('##['))
+  assert.match(JSON.parse(own.stdout).changed[0].reason,/Three bags ##\[error\]now$/)
+  assert.deepEqual(await due(),[])
+  await assert.rejects(job('--since','nowhere'),/nowhere/)
+  await assert.rejects(job('--since'),/Usage/)
+  await git('checkout','-q','-')
+  const planned = await job('--dry-run')
   assert.deepEqual(planned.stderr.trim().split('\n').sort(),notices)
   assert.equal(JSON.parse(planned.stdout).changed.length,2)
   assert.deepEqual(await due(),[])
@@ -389,6 +403,7 @@ test('on GitHub a changed source puts a notice on its file, and the workflow to 
   assert.equal((await job()).stderr,'','a second run has nothing to say')
   const elsewhere = await run(process.execPath,[script,'ferry','--dry-run'],{cwd:repo,env:{...connected,GITHUB_ACTIONS:''}})
   assert.equal(elsewhere.stderr,'')
+  await assert.rejects(run(process.execPath,[script,'ferry'],{cwd:repo,env:{...connected,GITHUB_ACTIONS:'true',AGENT_TOKEN:''}}),/Secrets and variables/)
 })
 
 test('a source can be one part of a file, and a change elsewhere in the file leaves its guide alone', async t => {
