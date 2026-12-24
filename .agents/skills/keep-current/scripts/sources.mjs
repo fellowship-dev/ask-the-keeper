@@ -154,7 +154,7 @@ async function main() {
   if (since) git('rev-parse', '--verify', since+'^{commit}')
   // A shallow clone knows the right revisions but not which commit changed a file.
   const shallow = git('rev-parse', '--is-shallow-repository') === 'true'
-  const [all, texts] = await Promise.all([call('list_sources'), call('list_drafts')])
+  const [all, texts] = await Promise.all([call('list_sources'), call.published()])
   const mine = all.filter(({source}) => source.startsWith(name+':'))
   // A misspelled name would otherwise report that nothing changed.
   if (all.length && !mine.length) throw new Error('No guide names a source that starts with '+name+':')
@@ -182,7 +182,7 @@ async function main() {
   }
   // Nothing can notice a change for these: they name no source, or only ones that are gone. Their addresses are public, a waiting title is not.
   const watched = new Set(all.flatMap(({guides}) => guides.filter(({revision}) => revision && revision !== 'removed').map(({id}) => id)))
-  const withoutSources = texts.filter(({id, publishedVersion, translates}) => publishedVersion != null && !translates && !watched.has(id)).map(({slug}) => slug).sort()
+  const withoutSources = texts.filter(({id}) => !watched.has(id)).map(({slug}) => slug).sort()
   // GitHub also obeys ##[command] in the middle of a line, and a reason holds a commit's subject.
   console.log(JSON.stringify({compared:mine.length, otherSources:all.length-mine.length, recorded:!dry, changed, withoutSources, ...(failed.length && {failed})}, null, 2).replaceAll('##[', '#\\u0023['))
   if (failed.length) process.exitCode = 1

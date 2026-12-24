@@ -6,6 +6,7 @@ import {record, report} from './analytics.js'
 import {Problem, database, behindTranslations, discard, drafts, evidence, firstDraft, history, publishedText, published, pairs, mutate, matchOriginal, recordCheck, checkDays} from './store.js'
 import {rpc} from './mcp.js'
 import {notice} from './notice.js'
+import {createKey, endKey, keys, namedKey} from './keys.js'
 import {largest, picture, pictures, removePicture, savePicture} from './pictures.js'
 
 function check(ok,status,message) {
@@ -92,10 +93,11 @@ async function route(req,env,access,ctx) {
     return {site,...await published(db,langs,site.locale)}
   }
   if (read && path==='/api/public') return Response.json(await catalog(await database(env.DB),url.searchParams.get('lang')))
-  // The agent key also adds pictures, which a job sends as files. A tool call would put them through the model as text.
-  const agent = path==='/mcp' || path==='/api/pictures' && !!env.AGENT_TOKEN && req.headers.get('authorization')==='Bearer '+env.AGENT_TOKEN
-  check(agent || path==='/api/suggest' || path==='/api/manage' || path==='/api/pictures' || path==='/api/events',404,'Page unavailable.')
-  check(req.method==='POST' || (read && (path==='/api/manage' || path==='/api/pictures')),405,'Method not allowed.')
+  const named = !access && (path==='/mcp' || path==='/api/pictures') ? await namedKey(env,req.headers.get('authorization')) : null
+  // An agent key also adds pictures, which a job sends as files. A tool call would put them through the model as text.
+  const agent = path==='/mcp' || path==='/api/pictures' && (!!named || !!env.AGENT_TOKEN && req.headers.get('authorization')==='Bearer '+env.AGENT_TOKEN)
+  check(agent || path==='/api/suggest' || path==='/api/manage' || path==='/api/pictures' || path==='/api/keys' || path==='/api/events',404,'Page unavailable.')
+  check(req.method==='POST' || (read && (path==='/api/manage' || path==='/api/pictures' || path==='/api/keys')),405,'Method not allowed.')
   const origin = req.headers.get('origin')
   check(!origin || origin===url.origin,403,'Unexpected origin.')
   if (path==='/api/events') return Response.json(await record(await database(env.DB),await payload(req),langs))
@@ -109,15 +111,24 @@ async function route(req,env,access,ctx) {
     return Response.json({articles:matches.map(({title,slug})=>({title,url:publicOrigin+articlePath(slug,site.base)}))})
   }
   const key = agent ? env.AGENT_TOKEN : env.EDITOR_TOKEN
-  const by = access?.mcp===agent ? access : {person:agent ? 'agent-key' : 'editor-key',role:'reviewer'}
-  check(by===access || key?.trim().length>=32 && env.AGENT_TOKEN!==env.EDITOR_TOKEN &&
+  const by = named ?? (access?.mcp===agent ? access : {person:agent ? 'agent-key' : 'editor-key',role:'reviewer',owner:!agent})
+  check(by===named || by===access || key?.trim().length>=32 && env.AGENT_TOKEN!==env.EDITOR_TOKEN &&
     req.headers.get('authorization')==='Bearer '+key,401,'Check your access key.')
   const db = await database(env.DB)
+  if (path==='/api/keys') {
+    check(by.owner,403,'Only the owner can see, create and end keys.')
+    const {action,id,...asked} = read ? {} : await payload(req)
+    check(read || action==='create' || action==='end',400,'Unknown action.')
+    const made = action==='create' ? await createKey(db,asked,by.person) : null
+    if (action==='end') await endKey(db,id)
+    return Response.json({...made,keys:await keys(db)})
+  }
   if (path==='/api/pictures') {
+    check((by.power ?? 'all')==='all',403,'This key can only report changed sources.')
     check(!agent || !read && !json(req),403,'The agent key can only add pictures.')
     if (read) return Response.json({pictures:await pictures(db)})
     // A picture arrives as it is. JSON names one to remove, which changes public pages.
-    if (!json(req)) return Response.json({path:await savePicture(db,await received(req,largest),by.person)})
+    if (!json(req)) return Response.json({path:await savePicture(db,await received(req,largest),by)})
     check(by.role==='reviewer',403,'Only a reviewer can remove a picture.')
     await removePicture(db,(await payload(req)).remove)
     return Response.json({pictures:await pictures(db)})
@@ -160,7 +171,7 @@ async function route(req,env,access,ctx) {
 }
 
 export default {
-  // access comes from the Google and OAuth entry: {mcp,person,role,agent}. Without it the keys decide.
+  // access comes from the Google and OAuth entry: {mcp,person,role,agent,owner,power}. Without it the keys decide.
   async fetch(req,env,access,ctx) {
     let res
     try { res = await route(req,env,access,ctx) }

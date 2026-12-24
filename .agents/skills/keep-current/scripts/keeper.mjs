@@ -25,6 +25,12 @@ export function connect({KEEPER_URL, AGENT_TOKEN, GITHUB_ACTIONS} = process.env)
   }
   const call = async (name, args = {}) => JSON.parse((await ask(name, 'tools/call', {name, arguments:args})).content[0].text)
   call.tools = async () => (await ask('tools/list', 'tools/list', {})).tools.map(({name, description}) => ({name, description}))
+  // What readers see in the site's default language, which is every published original. It needs no key.
+  call.published = async () => {
+    const response = await fetch(new URL('/api/public', KEEPER_URL), {redirect:'error', signal:AbortSignal.timeout(30000)})
+    if (!response.ok) throw new Error('The published guides answered HTTP '+response.status+'.')
+    return (await response.json()).articles
+  }
   call.picture = async bytes => {
     const response = await send(new URL('/api/pictures', KEEPER_URL), 'application/octet-stream', bytes)
     if (response.ok) return response.json()
