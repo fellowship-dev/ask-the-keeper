@@ -160,8 +160,8 @@ try {
     const [draft] = await drafts()
     assert.equal(draft.change.person,member)
     // A writer's draft reaches the team's channel in the language of the site, after the writer has the answer.
-    // The mobile pass ends with a revision of its published guide, which is a message of its own.
-    const heard = device==='mobile'?['Borrador']:['Borrador','Borrador · versión anterior publicada','Draft']
+    // The mobile pass ends with a revision of its published guide and, once that is withdrawn, another. Each is a message of its own.
+    const heard = device==='mobile'?['Borrador']:['Borrador','Borrador · versión anterior publicada','Borrador','Draft']
     assert.equal(early.length,heard.length-1)
     for (const until = Date.now()+8000; (await said()).length<heard.length && Date.now()<until;) await new Promise(resolve=>setTimeout(resolve,200))
     assert.deepEqual(await said(),heard.map(word=>word+': When does boarding close?\n'+baseURL+'/studio'))
@@ -259,9 +259,33 @@ try {
     await p.goto('/studio')
     await p.locator('#workspace').waitFor()
     assert.equal((await update('editor@example.org',{action:'role',id,role:'writer'})).status(),200)
+    // Studio still shows a reviewer's controls. After the refusal it shows a writer's, without a reload and with the text in place.
+    const typed = 'Boarding closes 20 minutes before departure.'
+    await p.fill('#body',typed)
+    const hidden = ()=>p.evaluate(()=>['appearance','publish','writerNote'].map(id=>document.getElementById(id).hidden))
+    assert.deepEqual(await hidden(),[false,false,true])
     await p.click('#preview')
     await p.click('#publish')
     await p.locator('#message',{hasText:/A reviewer has to do this|Esto lo debe hacer un revisor/}).waitFor()
+    assert.deepEqual(await hidden(),[true,true,false])
+    assert.equal(await p.inputValue('#body'),typed)
+    await shot('role-changed')
+    // The same with the list of pictures open: Remove goes.
+    assert.equal((await update('editor@example.org',{action:'role',id,role:'reviewer'})).status(),200)
+    const pictures = (as,type,data)=>ctx.request.post('/api/pictures',{headers:{origin:baseURL,...as,'content-type':type},data})
+    const {path} = await (await pictures(who(member),'image/png',Buffer.from('\x89PNG\r\n\x1a\n','latin1'))).json()
+    await p.reload()
+    await p.locator('#workspace').waitFor()
+    await p.click('#options')
+    await p.click('#pictures')
+    await p.locator('#shown button').waitFor()
+    assert.equal((await update('editor@example.org',{action:'role',id,role:'writer'})).status(),200)
+    p.once('dialog',d=>d.accept())
+    await p.click('#shown button')
+    await p.locator('#galleryNote',{hasText:/A reviewer has to do this|Esto lo debe hacer un revisor/}).waitFor()
+    assert(await p.locator('#shown button').isHidden())
+    // The next walk shares this database and expects no picture.
+    assert.equal((await pictures(owner,'application/json',{remove:path})).status(),200)
     await p.setExtraHTTPHeaders(owner)
     await p.goto('/studio')
     await p.click('#team')

@@ -88,10 +88,10 @@ try {
   const sizes = [['desktop',1280,800],['mobile',390,844]]
   // The page asks in the site's language, in the order a person decides in, and fits a phone with Details closed.
   const tall = []
-  const fit = async (name,held=true)=>{
+  const fit = async name=>{
     const bottom = await page.evaluate(()=>document.documentElement.scrollHeight)
     console.log(name,bottom)
-    if (held && bottom>844) tall.push(name+' '+bottom)
+    if (bottom>844) tall.push(name+' '+bottom)
   }
   for (const [n,lang] of ['en','es','de'].entries()) for (const [device,width,height] of sizes) {
     await page.setViewportSize({width,height})
@@ -121,7 +121,7 @@ try {
     for (const text of [redirect_uri,consent.loopback[n],consent.audit[n]]) assert(await page.getByText(text).isVisible())
     await capture(page,'test-results/'+device+'-consent-details-'+lang+'.jpg',true)
   }
-  // An app that returns to another site: the page names the host before the choices. With several languages the list is longer and only measured.
+  // An app that returns to another site: the page names the host before the choices. With several languages the list is longer and still fits.
   const elsewhere = 'https://agents.example.org/callback'
   const other = await api.post('/oauth/register',{data:{client_name:'Ferry',redirect_uris:[elsewhere],
     grant_types:['authorization_code','refresh_token'],response_types:['code'],token_endpoint_auth_method:'none'}})
@@ -141,7 +141,7 @@ try {
       await page.setExtraHTTPHeaders({...guest,'x-test-languages':lang+','+(lang==='en'?'es':'en')})
       await page.goto(address)
       assert.deepEqual((await page.locator('form li').allInnerTexts()).slice(2,4),[consent.draftsLanguages[n],consent.dueLanguages[n]])
-      await fit(lang+' several '+kind,false)
+      await fit(lang+' several '+kind)
     }
     await capture(page,'test-results/mobile-consent-several-'+lang+'.jpg')
   }
@@ -185,6 +185,7 @@ try {
   await page.route('**/api/auth/sign-in/social',route=>route.fulfill({status:403,json:{error:'Access unavailable. Restart sign-in.'}}))
   await page.click('#google')
   await page.locator('#message.error',{hasText:longest}).waitFor()
+  assert(await page.locator('#message').evaluate(el=>el.scrollHeight<=el.clientHeight),'The message is cut')
   assert(await page.evaluate(()=>document.getElementById('message').getBoundingClientRect().bottom<=document.getElementById('login').getBoundingClientRect().top+.5))
   await capture(page,'test-results/small-signin-message-de.jpg')
   await page.unroute('**/api/auth/sign-in/social')

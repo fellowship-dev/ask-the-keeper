@@ -8,15 +8,15 @@ export class Problem extends Error {
 export const limits = {title:160, body:24000, product:64, category:64, keywords:300}
 function field(value, max, required = false) {
   if (typeof value !== 'string' || value.length > max || (required && !value.trim())) {
-    throw new Problem(400, 'Check the article fields and length limits.')
+    throw new Problem(400, 'Check the article fields and length limits.','badArticle')
   }
   return value.trim()
 }
 
 export function evidence(reason, sources = []) {
-  if (typeof reason !== 'string' || !reason.trim() || reason.length > 300) throw new Problem(400,'Give a reason of 1–300 characters.')
+  if (typeof reason !== 'string' || !reason.trim() || reason.length > 300) throw new Problem(400,'Give a reason of 1–300 characters.','badReason')
   if (!Array.isArray(sources) || sources.length > 10 || sources.some(s => typeof s !== 'string' || !s.trim() || s.length > 300)) {
-    throw new Problem(400,'Give up to 10 sources of 1–300 characters each.')
+    throw new Problem(400,'Give up to 10 sources of 1–300 characters each.','badSources')
   }
   return {reason:reason.trim(), sources}
 }
@@ -223,7 +223,7 @@ export async function history(db, article) {
 export async function publishedText(db, article, version) {
   const row = await db.prepare(`SELECT h.snapshot FROM history h JOIN answers a ON a.id=h.article
     WHERE h.article=? AND h.version=? AND ${kept}`).bind(article,version).first()
-  if (!row) throw new Problem(404,'That text is not available. Reload to see the current history.')
+  if (!row) throw new Problem(404,'That text is not available. Reload to see the current history.','textGone')
   const text = JSON.parse(row.snapshot)
   return Object.fromEntries(Object.keys(limits).map(key => [key,text[key] ?? '']))
 }

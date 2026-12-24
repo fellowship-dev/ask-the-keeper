@@ -1,4 +1,4 @@
-import {headingText} from './format.js'
+import {boldPieces, headingText} from './format.js'
 
 // Runs of items both lists have, and between them what one has and the other does not: {same,was,now}.
 function align(was, now) {
@@ -29,30 +29,48 @@ function align(was, now) {
   return runs
 }
 
+// A word in bold is not the same word without it. It carries this sign until the parts are put together.
+const bold = '\0'
 // One text as parts to show: kept, gone or new. A space or a comma alone between two changes joins them, so a
 // rewritten sentence reads as one sentence and not as a row of single words.
-function words(was, now) {
+function words(was, now, cut) {
   // A picture is one piece: its address means nothing to a person, and half of one shows nothing.
-  const split = text => text.match(/!\[[^\]\n]*\]\(\/media\/[\w.-]+\)|[\p{L}\p{M}\p{N}]+|\s+|[^\p{L}\p{M}\p{N}\s]/gu) ?? []
-  const runs = align(split(was),split(now)).map(run => ({same:run.same,was:run.was.join(''),now:run.now.join('')}))
-  const joined = []
+  const split = text => cut(text).flatMap((piece,i) =>
+    (piece.match(/!\[[^\]\n]*\]\(\/media\/[\w.-]+\)|[\p{L}\p{M}\p{N}]+|\s+|[^\p{L}\p{M}\p{N}\s]/gu) ?? []).map(token => i % 2 ? bold+token : token))
+  const runs = align(split(was),split(now)), joined = []
   runs.forEach((run,i) => {
     const last = joined.at(-1)
-    const bridge = run.same && i && i < runs.length-1 && !/[\p{L}\p{N}]/u.test(run.now)
-    if (last && !last.same && (!run.same || bridge)) { last.was += run.was; last.now += run.now }
+    const bridge = run.same && i && i < runs.length-1 && !/[\p{L}\p{N}]/u.test(run.now.join(''))
+    if (last && !last.same && (!run.same || bridge)) { last.was = last.was.concat(run.was); last.now = last.now.concat(run.now) }
     else joined.push({...run})
   })
-  return joined.flatMap(({same,was,now}) => same ? [{kind:'same',text:now}] :
-    // A changed space or line end alone would be an empty mark.
-    [{kind:'del',text:was},{kind:'ins',text:now}].filter(part => part.text)
-      .map(({kind,text}) => ({kind,text:text.trim() ? text : text.includes('\n') ? '¶' : '␣'})).flatMap(illustrated))
+  return joined.flatMap(({same,was,now}) => same ? [part('same',now)] : [...side('del',was),...side('ins',now)])
 }
-// A changed picture as a part of its own, with its address under `picture` and what it shows as the text.
-function illustrated({kind,text}) {
-  return text.split(/(!\[[^\]\n]+\]\(\/media\/[\w.-]+\.(?:png|jpe?g|webp|avif|gif)\))/i).map(piece => {
-    const [,shows,picture] = piece.match(/^!\[([^\]\n]+)\]\((\/media\/[\w.-]+\.(?:png|jpe?g|webp|avif|gif))\)$/i) ?? []
-    return picture ? {kind,text:shows,picture} : {kind,text:piece}
-  }).filter((part,_,all) => part.picture || (all.length > 1 ? part.text.trim() : part.text))
+// The text without the marks of its bold. Where some of it is bold, `pieces` has it cut there: every second one is bold.
+function part(kind, tokens) {
+  const pieces = ['']
+  for (const token of tokens) {
+    const strong = token.startsWith(bold)
+    if (strong === (pieces.length % 2 === 1)) pieces.push('')
+    pieces[pieces.length-1] += strong ? token.slice(1) : token
+  }
+  return {kind,text:pieces.join(''),...(pieces.length > 1 && {pieces})}
+}
+// One side of a change. A picture is a part of its own, with its address under `picture` and what it shows as the text.
+function side(kind, tokens) {
+  const parts = [[]]
+  for (const token of tokens) {
+    const [,text,picture] = token.match(/^!\[([^\]\n]+)\]\((\/media\/[\w.-]+\.(?:png|jpe?g|webp|avif|gif))\)$/i) ?? []
+    if (picture) parts.push({kind,text,picture},[])
+    else parts.at(-1).push(token)
+  }
+  return parts.flatMap(item => {
+    if (item.picture) return [item]
+    const said = part(kind,item)
+    if (said.text.trim()) return [said]
+    // A changed space or line end alone would be an empty mark.
+    return parts.length > 1 || !said.text ? [] : [{kind,text:said.text.includes('\n') ? '¶' : '␣'}]
+  })
 }
 
 const lines = body => body.trim().split(/\r?\n/).map(line => line.trimEnd()).filter((line,i,all) => line || all[i-1])
@@ -63,14 +81,14 @@ const lines = body => body.trim().split(/\r?\n/).map(line => line.trimEnd()).fil
 export function difference(before, after) {
   const field = name => {
     const was = before[name] ?? '', now = after[name] ?? ''
-    return was === now ? [] : [{field:name,parts:words(was,now)}]
+    return was === now ? [] : [{field:name,parts:words(was,now,text => [text])}]
   }
   const body = []
   let section = ''
   for (const {same,was,now} of align(lines(before.body),lines(after.body))) {
     if (!same) {
       // A paragraph that was split or joined changes no word. The mark says where.
-      const parts = [...was,...now].some(Boolean) ? words(was.join('\n'),now.join('\n')) : [{kind:now.length ? 'ins' : 'del',text:'¶'}]
+      const parts = [...was,...now].some(Boolean) ? words(was.join('\n'),now.join('\n'),boldPieces) : [{kind:now.length ? 'ins' : 'del',text:'¶'}]
       // A run that starts with a heading of its own is not part of the section before it.
       const own = headingText((now.find(Boolean) ?? was.find(Boolean) ?? '').trim()) !== null
       body.push({field:'body',section:own ? '' : section,parts})
