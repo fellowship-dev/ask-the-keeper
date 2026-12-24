@@ -131,6 +131,34 @@ async function studio(editor, visitor, device) {
   await editor.locator('#body').fill(answer)
   await editor.locator('#product').fill('Shuttle')
   await editor.locator('#category').fill('Tickets & changes')
+  // A wide screenshot, chosen as a file on a phone and pasted on a computer. It lands under the answer.
+  const picture = await editor.evaluate(() => {
+    const canvas = document.createElement('canvas'), pen = canvas.getContext('2d')
+    canvas.width = 2000
+    canvas.height = 900
+    pen.fillStyle = '#e6f0f5'
+    pen.fillRect(0,0,2000,900)
+    pen.fillStyle = '#155984'
+    pen.font = '96px sans-serif'
+    pen.fillText('Ticket · Cove Ferry · 14:00',120,460)
+    return canvas.toDataURL().split(',')[1]
+  })
+  // The cursor is inside the last step, which stays whole.
+  await editor.locator('#body').evaluate(area => { area.focus(); area.setSelectionRange(area.value.length-4,area.value.length-4) })
+  editor.once('dialog',dialog => dialog.accept('A ticket for the 14:00 [ferry]'))
+  if (device === 'mobile') {
+    await editor.locator('#pictureFile').setInputFiles({name:'My ticket.png',mimeType:'image/png',buffer:Buffer.from(picture,'base64')})
+  } else {
+    await editor.locator('#body').evaluate((area,data) => {
+      const bytes = Uint8Array.from(atob(data),c => c.charCodeAt(0)), clipboardData = new DataTransfer()
+      clipboardData.items.add(new File([bytes],'My ticket.png',{type:'image/png'}))
+      area.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}))
+    },picture)
+  }
+  await editor.locator('#message',{hasText:'Picture added.'}).waitFor()
+  const written = await editor.locator('#body').inputValue()
+  assert.ok(written.startsWith(answer))
+  assert.match(written.slice(answer.length),/^\n\n!\[A ticket for the 14:00 ferry\]\(\/media\/[0-9a-f]{32}\.webp\)$/)
   await editor.locator('#save').click()
   await editor.locator('#save:disabled').waitFor()
   await visitor.goto('/')
@@ -149,6 +177,10 @@ async function studio(editor, visitor, device) {
   await visitor.locator('article h1').waitFor()
   assert.equal(await visitor.locator('article h1').innerText(),title)
   await visitor.locator('.crumbs a[href="/#product-Shuttle"]').waitFor()
+  const shown = visitor.locator('article img[alt="A ticket for the 14:00 ferry"]')
+  await shown.scrollIntoViewIfNeeded()
+  assert.deepEqual(await shown.evaluate(async img => { await img.decode(); return [img.naturalWidth,img.naturalHeight] }),[1600,720])
+  await capture(visitor,device+'-picture')
   assert.equal(await visitor.locator('.related .entry').count(),0)
   await visitor.locator('.crumbs a[href="/#product-Shuttle"]').click()
   await visitor.locator('.products a[href="/#product-Shuttle"][aria-current]').waitFor()
@@ -159,6 +191,17 @@ async function studio(editor, visitor, device) {
   await visitor.locator('.products a[href="/"]').click()
   await visitor.locator('.group a[href="/a/bikes"]').waitFor()
   await visitor.goto(url)
+  await editor.locator('#options').click()
+  await editor.locator('#pictures').click()
+  await editor.locator('#shown section',{hasText:title}).waitFor()
+  await editor.locator('#shown img').first().evaluate(img => img.decode())
+  await capture(editor,device+'-pictures')
+  editor.once('dialog', dialog => dialog.accept())
+  await editor.locator('#shown section',{hasText:title}).getByRole('button').click()
+  await editor.locator('#galleryNote',{hasText:'Picture removed'}).waitFor()
+  assert.equal(await editor.locator('#shown section').count(),0)
+  assert.ok(await editor.locator('#gallery [data-close]').evaluate(button => button === document.activeElement),'focus stays in the dialog')
+  await editor.locator('#gallery [data-close]').click()
   editor.once('dialog', dialog => dialog.accept())
   await editor.locator('#withdraw').click()
   await editor.locator('#sharing').waitFor({state:'hidden'})

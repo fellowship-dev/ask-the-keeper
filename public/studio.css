@@ -123,6 +123,10 @@ article pre{white-space:pre-wrap}
 #members section,.changes>li{padding:var(--md) 0;border-top:1px solid var(--edge)}
 #members section div,#feedback,#agents p,#agents input,#copyAgent,#correctForm button{margin-top:var(--md)}
 #members a{padding-block:var(--sm)}
+#shown section{display:flex;gap:var(--md);padding:var(--md) 0;border-top:1px solid var(--edge)}
+#shown img{width:96px;height:72px;object-fit:contain;background:var(--mist);flex:none}
+#shown section>div{min-width:0;overflow-wrap:anywhere}
+#shown :is(small,button){display:block;margin-top:var(--sm)}
 #feedback:not(:empty){color:var(--muted);margin-bottom:var(--md)}
 
 @media(max-height:550px){

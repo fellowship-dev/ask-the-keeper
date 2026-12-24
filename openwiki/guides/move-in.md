@@ -38,7 +38,7 @@ The help center has no importer of its own. It reads no other service and stores
 ## After the reviewer publishes
 
 - Publish drafts that link to each other together. Until then such a link opens a page that says the guide is unavailable.
-- Add the pictures and check the guides that needed them.
+- Add the pictures in Studio, with **Picture** above the answer, and check the guides that needed them.
 - Redirect each old address to the new one, from the table. The old help center or your domain does that. Ask the Keeper only redirects [its own previous hostname](../../docs/setup.md#move-a-help-center).
 - Move translations last. A translation is saved against a published original, so publish the originals first. Then follow [Translate with an agent](../../docs/setup.md#translate-with-an-agent) with the old translation as the text, once it says everything the original says.
 - Name [the sources](sources.md) each guide rests on, so that the next change finds it.
