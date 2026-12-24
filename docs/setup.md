@@ -154,9 +154,41 @@ Nothing updates by itself. [The list of merged changes](https://github.com/fello
 
    This works for a clone and for the repository Cloudflare created for you, which shares no history with this one. It replaces every other file, so if you changed the code yourself, stop before `git checkout` and merge the new version by hand. The last command shows how your configuration differs from the current one. A binding or a compatibility flag only the current one has is a line to add: without the flag, the new version does not start. Your own name, IDs and variables stay.
 4. Run `npm install` and `git commit -am "New version"`, which includes a line you added to wrangler.jsonc. Deploy with `npm run deploy`. An installation made in the browser deploys when you push.
-5. Open a guide, search, and sign in to Studio. If something is wrong, `git revert --no-edit HEAD` and `npm install` bring the previous files back. Deploy again.
+5. Open a guide, search, and sign in to Studio. If something is wrong, [go back](#go-back-to-the-version-before).
 
-Before upgrading, export D1 to protected storage with `npx wrangler d1 export ask-the-keeper --remote --output=../backup.sql` using your actual database name and a fresh filename. The file holds private drafts and your team’s addresses, so keep it outside the Git folder. Verify the export in a separate database. If loading it stops with `Statement too long`, the usual cause is a logo saved before Keeper limited its size: upload a smaller one under **Settings → Branding**, publish and export again. A guide near the 24,000-character limit in a script such as Japanese can cause it too. Preserve the binding on redeploy. Keep the prior Worker version for rollback. Rolling back code does not roll back data. A Worker version from before roles ignores them: after such a rollback every member, including a writer, can publish until you restore the newer version, and changes made meanwhile get no history entry. Once a translation is published, see [Rolling back](#rolling-back) first.
+Before upgrading, export D1 to protected storage with `npx wrangler d1 export ask-the-keeper --remote --output=../backup.sql` using your actual database name and a fresh filename. The file holds private drafts and your team’s addresses, so keep it outside the Git folder. Check it by [loading it into a new, empty database](#load-a-backup). Preserve the binding on redeploy.
+
+### Go back to the version before
+
+While the upgrade is the last commit, `git revert --no-edit HEAD` brings the previous files back. If you committed something since, find the upgrade with `git log --oneline` and run `git revert --no-edit COMMIT` with the ID it shows. Then run `npm install` and `npm run deploy`. An installation made in the browser deploys when you push.
+
+Going back changes the code and not the data. What the older version does not know stops working until you upgrade again:
+
+- A job with [a key of its own](#a-key-for-each-job) gets the answer 401 on a version from before those keys.
+- Pictures added in Studio are missing from the guides on a version from before them. Their addresses answer 404.
+
+Do not publish **Branding** there if you can wait: an older version drops the settings it does not know, such as the order of topics and the guides to show first. Set them again after the next upgrade.
+
+A Worker version from before roles ignores them: after such a rollback every member, including a writer, can publish until you restore the newer version, and changes made meanwhile get no history entry. Once a translation is published, see [Rolling back](#rolling-back) first.
+
+### Load a backup
+
+1. Create an empty database with `npx wrangler d1 create NEW_NAME`. If it offers to change wrangler.jsonc, say no. Then load the file with `npx wrangler d1 execute NEW_NAME --remote --file=../backup.sql`.
+2. This check fills the new database. Use that one for the restore, or create another empty one. Loading the file a second time stops with `table team already exists`.
+3. To restore, put the name and ID of the new database under the binding `DB` in wrangler.jsonc and deploy.
+
+A backup also brings back what you ended after you made it. End it again right after you deploy, before you share the address:
+
+- Keys of jobs that you ended work again. End them under **Settings → Connect an agent**.
+- Team members you removed are back, and so are the roles of that day. Remove them under **Settings → Team**. An agent such a member approved through Google works again too, until 30 days after its approval, and stops when you remove the member.
+- An agent connection you ended yourself normally stays ended, because its approval is not in the backup. Look at **Connected agents** to be sure.
+
+If loading stops with `Statement too long` or `SQLITE_TOOBIG`, one row of the database is too long: D1 takes 100 KB per statement. There are two usual causes:
+
+- A large logo saved before Keeper limited its size. Upload a smaller one under **Settings → Branding** and publish.
+- A very long guide in a script such as Chinese, where a character takes 3 bytes. A published guide is stored twice in its row, as the draft and as the text readers see, so the limit is at about 16,000 such characters. Split that guide in two or shorten it, and publish.
+
+Then export again.
 
 ## How search works
 
