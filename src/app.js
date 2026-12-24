@@ -6,7 +6,7 @@ import {record, report} from './analytics.js'
 import {Problem, database, behindTranslations, discard, drafts, evidence, firstDraft, history, publishedText, published, pairs, mutate, matchOriginal, recordCheck, checkDays} from './store.js'
 import {rpc} from './mcp.js'
 import {notice} from './notice.js'
-import {createKey, endKey, keys, namedKey} from './keys.js'
+import {agentToken, createKey, endKey, keys, namedKey} from './keys.js'
 import {largest, picture, pictures, removePicture, savePicture} from './pictures.js'
 
 function check(ok,status,message) {
@@ -93,9 +93,10 @@ async function route(req,env,access,ctx) {
     return {site,...await published(db,langs,site.locale)}
   }
   if (read && path==='/api/public') return Response.json(await catalog(await database(env.DB),url.searchParams.get('lang')))
-  const named = !access && (path==='/mcp' || path==='/api/pictures') ? await namedKey(env,req.headers.get('authorization')) : null
+  const authorization = req.headers.get('authorization')
+  const named = !access && (path==='/mcp' || path==='/api/pictures') ? await namedKey(env,authorization) : null
   // An agent key also adds pictures, which a job sends as files. A tool call would put them through the model as text.
-  const agent = path==='/mcp' || path==='/api/pictures' && (!!named || !!env.AGENT_TOKEN && req.headers.get('authorization')==='Bearer '+env.AGENT_TOKEN)
+  const agent = path==='/mcp' || path==='/api/pictures' && (!!named || agentToken(env,authorization))
   check(agent || path==='/api/suggest' || path==='/api/manage' || path==='/api/pictures' || path==='/api/keys' || path==='/api/events',404,'Page unavailable.')
   check(req.method==='POST' || (read && (path==='/api/manage' || path==='/api/pictures' || path==='/api/keys')),405,'Method not allowed.')
   const origin = req.headers.get('origin')
@@ -113,10 +114,10 @@ async function route(req,env,access,ctx) {
   const key = agent ? env.AGENT_TOKEN : env.EDITOR_TOKEN
   const by = named ?? (access?.mcp===agent ? access : {person:agent ? 'agent-key' : 'editor-key',role:'reviewer',owner:!agent})
   check(by===named || by===access || key?.trim().length>=32 && env.AGENT_TOKEN!==env.EDITOR_TOKEN &&
-    req.headers.get('authorization')==='Bearer '+key,401,'Check your access key.')
+    (agent ? agentToken(env,authorization) : authorization==='Bearer '+key),401,'Check your access key.')
   const db = await database(env.DB)
   if (path==='/api/keys') {
-    check(by.owner,403,'Only the owner can see, create and end keys.')
+    if (!by.owner) throw new Problem(403,'Only the owner can see, create and end keys.','ownerOnly')
     const {action,id,...asked} = read ? {} : await payload(req)
     check(read || action==='create' || action==='end',400,'Unknown action.')
     const made = action==='create' ? await createKey(db,asked,by.person) : null

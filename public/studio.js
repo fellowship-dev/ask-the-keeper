@@ -7,7 +7,7 @@ import {difference} from './difference.js'
 
 const $ = id => document.getElementById(id)
 // The messages the Worker names by code, so a translation problem never reads as a conflicting edit.
-const coded = ['originalFirst','originalMoved','translationExists','wrongLanguage','sourceMoved','keyName']
+const coded = ['originalFirst','originalMoved','translationExists','wrongLanguage','sourceMoved','keyName','badKeyName','ownerOnly']
 let language = 0, token = '', articles = [], current = null, initial = '', busy = false
 // The site's languages when it has several, and the translation being started: {guide,lang}.
 let langs = [], pending = null

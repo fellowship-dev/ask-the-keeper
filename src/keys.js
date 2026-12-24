@@ -6,6 +6,10 @@ const powers = ['sources','all']
 const hour = 3600000
 const digest = async key => Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))).toString('hex')
 
+// The one key set on the Worker. A named key put there by mistake would get every power, so it is not accepted as this one.
+export const agentToken = (env,authorization) => !!env.AGENT_TOKEN && !env.AGENT_TOKEN.trimStart().startsWith('keeper_') &&
+  authorization==='Bearer '+env.AGENT_TOKEN
+
 // The holder of a named key, or null. Its changes are recorded as the agent key's, with the name of the key where an
 // approved app has its own. So the name stays after the key has ended, and one limit of pictures counts them all.
 export async function namedKey(env,authorization) {
@@ -27,7 +31,7 @@ export async function keys(db) {
 // The answer is the only place the key ever appears. What is stored cannot be turned back into it.
 export async function createKey(db,{name,power},person) {
   const called = typeof name === 'string' ? name.trim().normalize() : ''
-  if (!called || called.length > 80 || /\p{Cc}/u.test(called)) throw new Problem(400,'Give the key a name of 1–80 characters.')
+  if (!called || called.length > 80 || /[\p{Cc}\p{Cf}]/u.test(called)) throw new Problem(400,'Give the key a name of 1–80 characters, none of them invisible.','badKeyName')
   if (!powers.includes(power)) throw new Problem(400,'Choose what the key can do: '+powers.join(' or ')+'.')
   const id = crypto.randomUUID()
   const key = 'keeper_'+Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex')

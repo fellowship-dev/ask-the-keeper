@@ -57,7 +57,8 @@ test('only the owner and the holder of the editor key see, create and end keys',
     for (const access of [{...owner,owner:false},{mcp:false,person:'ana@example.org',role:'reviewer'},{mcp:false,person:'ben@example.org',role:'writer'}]) {
       const refused = await call('/api/keys',body,undefined,undefined,access)
       assert.equal(refused.status,403)
-      assert.ok(!(await refused.text()).includes('Weekly'))
+      const said = await refused.json()
+      assert.deepEqual([Object.keys(said),said.code],[['error','code'],'ownerOnly'])
     }
     for (const token of [undefined,env.AGENT_TOKEN,key]) assert.equal((await call('/api/keys',body,token)).status,401)
     assert.equal((await call('/api/keys',body,undefined,undefined,{...owner,mcp:true})).status,401,'an app the owner approved')
@@ -73,9 +74,10 @@ test('a key needs a name of its own and one of the two powers', async t => {
   await create('Revisión')
   const taken = await ask({action:'create',name:' Revisio\u0301n ',power:'all'})
   assert.deepEqual([taken.status,(await taken.json()).code],[409,'keyName'])
-  for (const wrong of [{name:''},{name:'  '},{name:'a'.repeat(81)},{name:'Two\nlines'},{name:7},{},{name:'x',power:'publish'},{name:'x',power:undefined}]) {
+  for (const wrong of [{name:''},{name:'  '},{name:'a'.repeat(81)},{name:'Two\nlines'},{name:'Weekly\u200bcheck'},{name:'\u202eWeekly'},{name:7},{},{name:'x',power:'publish'},{name:'x',power:undefined}]) {
     assert.equal((await ask({action:'create',power:'all',...wrong})).status,400,JSON.stringify(wrong))
   }
+  assert.equal((await (await ask({action:'create',name:'  ',power:'all'})).json()).code,'badKeyName')
   for (const wrong of [{},{action:'list'},{action:'end'}]) assert.equal((await ask(wrong)).status,400)
   assert.equal((await (await ask()).json()).keys.length,1)
 })
@@ -87,8 +89,16 @@ test('a key for sources reports a changed source and can do nothing else', async
   const {key} = await create('GitHub source check','sources')
   assert.deepEqual((await json(as(key,'tools/list'))).result.tools.map(tool => tool.name),['list_sources','record_source'])
   assert.equal(JSON.parse((await use(key,'list_sources')).content[0].text)[0].source,'ferry:src/fares.js')
-  const recorded = JSON.parse((await use(key,'record_source',{source:'ferry:src/fares.js',revision:'a2',reason})).content[0].text)
-  assert.deepEqual([recorded.recorded,recorded.guides.length],[true,1])
+  // It learns nothing about people, their reasons or what is not published.
+  const [live] = await read('list_drafts')
+  await read('save_draft',{...refund,title:'Secret title',id:live.id,version:live.version,reason})
+  await read('save_draft',{...refund,title:'Secret guide',reason,relies:[{source:'ferry:src/fares.js',revision:'a1'}]})
+  const guide = {id:live.id,slug:live.slug,title:refund.title}
+  const plain = async (name,args) => JSON.parse((await use(key,name,args)).content[0].text)
+  assert.deepEqual(await plain('list_sources'),[{source:'ferry:src/fares.js',revision:'a1',guides:[{...guide,revision:'a1'}]}])
+  const change = {source:'ferry:src/fares.js',revision:'a2',reason}
+  assert.deepEqual(await plain('record_source',change),{source:change.source,revision:'a2',recorded:true,guides:[guide]})
+  assert.deepEqual(await plain('record_source',change),{source:change.source,revision:'a2',recorded:false,guides:[guide]})
   const [{sourceChanges:[{person,agent}]}] = await read('list_due')
   assert.deepEqual([person,agent],['agent-key','GitHub source check'])
   const {result:{tools}} = await json(as(env.AGENT_TOKEN,'tools/list'))
@@ -97,7 +107,7 @@ test('a key for sources reports a changed source and can do nothing else', async
     const {isError,content} = await use(key,name,name === 'save_draft' ? {...refund,reason} : {})
     assert.deepEqual([isError,content[0].text],[true,'This key can only report changed sources, with list_sources and record_source.'],name)
   }
-  assert.equal((await read('list_drafts')).length,1)
+  assert.equal((await read('list_drafts')).length,2)
   assert.equal((await upload(picture(1),key)).status,403)
   assert.equal((await call('/api/pictures',undefined,key)).status,403)
   assert.equal((await env.DB.prepare('SELECT COUNT(*) AS kept FROM pictures').first()).kept,0)
@@ -142,6 +152,22 @@ test('a key works without AGENT_TOKEN, and its last use is written at most once 
   now += 1
   assert.equal((await as(key,'ping')).status,200)
   assert.equal(await used(),now)
+})
+
+test('a named key set as AGENT_TOKEN keeps its own power and gets no other', async t => {
+  const {env, json, create, end, as, upload} = site(t)
+  const {id,key} = await create('GitHub source check','sources')
+  for (const token of [key,' '+key]) {
+    env.AGENT_TOKEN = token
+    assert.equal((await json(as(key,'tools/list'))).result.tools.length,2)
+    assert.equal((await upload(picture(1),key)).status,403)
+  }
+  env.AGENT_TOKEN = key
+  await end(id)
+  assert.equal((await as(key,'tools/list')).status,401)
+  assert.equal((await upload(picture(1),key)).status,401)
+  env.AGENT_TOKEN = 'keeper_'+'a'.repeat(32)
+  assert.equal((await as(env.AGENT_TOKEN,'tools/list')).status,401)
 })
 
 test('a database from before named keys gets its new column and keeps its pictures', async t => {

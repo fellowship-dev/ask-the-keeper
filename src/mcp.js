@@ -37,6 +37,10 @@ const tools = [
 // What a key that only reports changed sources can call.
 const sourceTools = tools.filter(({name}) => name==='list_sources' || name==='record_source')
 
+// What the source check needs, and all such a key gets: no person, no reason and no title that readers cannot see.
+const bare = ({source,revision,guides}) => ({source,revision,
+  guides:guides.filter(guide => guide.revision).map(({id,slug,title,revision}) => ({id,slug,title,revision}))})
+
 export async function rpc(db,msg,origin,by,days,languages,tell) {
   const {id,method,params={}} = msg
   const reply = data => Response.json({jsonrpc:'2.0',id:id??null,...data})
@@ -48,7 +52,8 @@ export async function rpc(db,msg,origin,by,days,languages,tell) {
     capabilities:{tools:{}},serverInfo:{name:'ask-the-keeper',version:'1.0.0'}
   }})
   if (method==='ping') return reply({result:{}})
-  const own = (by.power ?? 'all')==='all' ? tools : sourceTools
+  const full = (by.power ?? 'all')==='all'
+  const own = full ? tools : sourceTools
   if (method==='tools/list') return reply({result:{tools:own}})
   if (method!=='tools/call') return fail(-32601,'Unknown method')
   const spec = tools.find(t=>t.name===params?.name)
@@ -87,26 +92,33 @@ export async function rpc(db,msg,origin,by,days,languages,tell) {
     } else if (spec.name==='usefulness_report') value = await report(db,args.days)
     else if (spec.name==='list_drafts') value = spoken(await drafts(db,days,languages))
     else if (spec.name==='list_due') value = spoken(await dueArticles(db,days,languages)).map(listed)
-    else if (spec.name==='list_sources') value = await sourceList(db)
+    else if (spec.name==='list_sources') value = full ? await sourceList(db) : (await sourceList(db)).map(bare)
     else if (spec.name==='list_behind') value = (await behindTranslations(db,days,languages,args.lang)).map(({original:{slug,...original},...item})=>
       ({...item,original:{...original,url:url(slug)}}))
     else {
       const {reason,sources,relies,...article} = args
       let actor
       try { actor = {...by,...evidence(reason,sources)} } catch (error) { return fail(-32602,error.message) }
+      // An app a person approved has its name there too, but only a key is said to be one.
+      const keyName = by.person==='agent-key' ? by.agent : undefined
       if (spec.name==='record_source') {
         // A guide with a changed source was announced then. One that was due only for its age never was.
         const before = tell && new Set((await dueArticles(db,days,languages)).filter(a=>a.sourceChanges).map(a=>a.id))
         value = await recordSource(db,article,actor,days,languages)
         const guides = tell && value.recorded ? value.guides.filter(a=>!before.has(a.id)) : []
-        if (guides.length) await tell(()=>({source:value.source,guides,reason:actor.reason}))
-        value.guides = value.guides.map(listed)
+        if (guides.length) await tell(()=>({source:value.source,guides,reason:actor.reason,key:keyName}))
+        if (full) value.guides = value.guides.map(listed)
+        else {
+          const due = new Set(value.guides.map(a=>a.id))
+          const named = (await sourceList(db)).filter(item=>item.source===value.source).flatMap(item=>bare(item).guides)
+          value.guides = named.filter(guide=>due.has(guide.id)).map(({id,slug,title})=>({id,slug,title}))
+        }
       } else if (article.id!==undefined && article.slug!==undefined) {
         throw new Problem(400,'The address of a guide never changes. Leave out slug.')
       } else if (spec.name==='record_check') value = await recordCheck(db,article.id,actor,days,languages,article.lang,relies)
       else {
         value = await mutate(db,{action:'save',article,relies},actor,days,languages)
-        if (tell) await tell(async ()=>await firstDraft(db,value) && {draft:value,reason:actor.reason})
+        if (tell) await tell(async ()=>await firstDraft(db,value) && {draft:value,reason:actor.reason,key:keyName})
       }
     }
     return content(JSON.stringify(value))
