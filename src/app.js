@@ -3,8 +3,9 @@ import {page, discovery, agentText} from './pages.js'
 import {suggest} from '../public/search.js'
 import {articlePath, languageBase} from '../public/format.js'
 import {record} from './analytics.js'
-import {Problem, database, behindTranslations, drafts, evidence, history, published, pairs, mutate, matchOriginal, recordCheck, checkDays} from './store.js'
+import {Problem, database, behindTranslations, drafts, evidence, firstDraft, history, published, pairs, mutate, matchOriginal, recordCheck, checkDays} from './store.js'
 import {rpc} from './mcp.js'
+import {notice} from './notice.js'
 
 function check(ok,status,message) {
   if (!ok) throw new Problem(status,message)
@@ -45,7 +46,7 @@ async function locate(env,path,langs) {
   return {lang,inner,to}
 }
 
-async function route(req,env,access) {
+async function route(req,env,access,ctx) {
   const url = new URL(req.url)
   const path = url.pathname
   const read = req.method==='GET'
@@ -114,7 +115,12 @@ async function route(req,env,access) {
       {site:await branding(db,env),articles:await drafts(db,days,langs),...(langs.length>1 ? {languages:langs} : {})})
   }
   const data = await payload(req)
-  if (agent) return rpc(db,data,publicOrigin,by,days,langs)
+  // Without NOTICE_URL there is no `tell`, and nothing is looked up for it. The answer does not wait for the message.
+  const tell = env.NOTICE_URL && (find => {
+    const sent = notice(env,publicOrigin+'/studio',langs[0],find)
+    return ctx ? ctx.waitUntil(sent) : sent
+  })
+  if (agent) return rpc(db,data,publicOrigin,by,days,langs,tell)
   check(by.role==='reviewer' || data.action==='save' || data.action==='check',403,'Only a reviewer can publish, unpublish or change branding.')
   if (data.action==='branding') return Response.json({site:await saveBranding(db,env,data.site)})
   if (data.action==='check' || data.action==='match') {
@@ -122,14 +128,16 @@ async function route(req,env,access) {
     return Response.json({article:data.action==='check' ? await recordCheck(db,data.id,actor,days,langs,data.lang,data.relies) :
       await matchOriginal(db,data,actor,days,langs)})
   }
-  return Response.json({article:await mutate(db,data,by,days,langs)})
+  const article = await mutate(db,data,by,days,langs)
+  if (tell && data.action==='save' && by.role!=='reviewer') await tell(async ()=>await firstDraft(db,article) && {draft:article})
+  return Response.json({article})
 }
 
 export default {
   // access comes from the Google and OAuth entry: {mcp,person,role,agent}. Without it the keys decide.
-  async fetch(req,env,access) {
+  async fetch(req,env,access,ctx) {
     let res
-    try { res = await route(req,env,access) }
+    try { res = await route(req,env,access,ctx) }
     catch (e) {
       res = e instanceof Problem ? Response.json({error:e.message,...(e.code && {code:e.code})},{status:e.status}) :
         Response.json({error:'Service temporarily unavailable.'},{status:500})

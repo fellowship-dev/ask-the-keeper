@@ -192,6 +192,11 @@ try {
     const sources = ['Ticket office decision 7','https://example.org/fares']
     const saved = await api.post('/mcp',{headers,data:{jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'save_draft',
       arguments:{...agentDraft,reason,sources}}}})
+    // The team's channel answers after 1.5 seconds. The agent has its answer before the message arrives, and the message does arrive.
+    const said = async () => (await (await api.get('/test/said')).json()).filter(text=>text.includes(reason))
+    assert.deepEqual(await said(),[])
+    for (const until = Date.now()+8000; !(await said()).length && Date.now()<until;) await new Promise(resolve=>setTimeout(resolve,200))
+    assert.deepEqual(await said(),['Draft: '+agentDraft.title+'\nReason: '+reason+'\n'+base+'/studio'])
     const {time,...change} = JSON.parse((await saved.json()).result.content[0].text).change
     assert.deepEqual(change,{action:'save',person:guest['x-test-user'],agent:'Ferry',reason,sources})
     const check = ()=>api.post('/mcp',{headers,data:{jsonrpc:'2.0',id:2,method:'tools/list'}})

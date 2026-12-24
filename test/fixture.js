@@ -35,14 +35,14 @@ export function fixture(t) {
     SITE_NAME: 'Guides', LOCALE: 'es', DESCRIPTION: 'Ayuda'
   }
   const origin = 'https://guides.example'
-  function call(path, body, token, cookie, access) {
+  function call(path, body, token, cookie, access, ctx) {
     const headers = {origin, accept: 'application/json, text/event-stream'}
     if (body) headers['content-type'] = 'application/json'
     if (token) headers.authorization = 'Bearer ' + token
     if (cookie) headers.cookie = cookie
     return worker.fetch(new Request(origin + path, {
       headers, method: body ? 'POST' : 'GET', body: JSON.stringify(body)
-    }), env, access)
+    }), env, access, ctx)
   }
   async function json(response) {
     const result = await response

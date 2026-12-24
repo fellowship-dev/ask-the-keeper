@@ -90,7 +90,7 @@ function provider(origin,identify) {
     apiHandler:{async fetch(req,env,ctx) {
       const member = await membership(env,ctx.props?.email)
       if (!member || member.id!==(ctx.props.member ?? 'configured') || !(ctx.props.until>Date.now())) return error(403)
-      return app.fetch(req,env,{mcp:true,person:ctx.props.email,role:member.role,agent:ctx.props.agent})
+      return app.fetch(req,env,{mcp:true,person:ctx.props.email,role:member.role,agent:ctx.props.agent},ctx)
     }},
     defaultHandler:{async fetch(req,env) {
       if (new URL(req.url).pathname!=='/authorize') return error(404)
@@ -118,7 +118,7 @@ export function worker(identify) {
         return Response.json({site,pending,google:enabled,member:!!member,role:member?.role || null,owner:!!email && owner(env,email),email:email||null,denied:!!email && !member},
           {headers:{'Cache-Control':'no-store'}})
       }
-      if (!enabled) return app.fetch(req,env)
+      if (!enabled) return app.fetch(req,env,undefined,ctx)
       if (path.startsWith('/api/auth/')) return await login(req,env,path)
       if (path==='/api/team') return await team(req,env,await identify(req,env))
       const authorization = req.headers.get('authorization')
@@ -127,13 +127,13 @@ export function worker(identify) {
         const email = await identify(req,env)
         const member = await membership(env,email)
         if (!member) return error(401)
-        return app.fetch(req,env,{mcp:false,person:email,role:member.role})
+        return app.fetch(req,env,{mcp:false,person:email,role:member.role},ctx)
       }
-      if (path==='/mcp' && env.AGENT_TOKEN && authorization==='Bearer '+env.AGENT_TOKEN) return app.fetch(req,env)
+      if (path==='/mcp' && env.AGENT_TOKEN && authorization==='Bearer '+env.AGENT_TOKEN) return app.fetch(req,env,undefined,ctx)
       if (path==='/mcp' || path==='/authorize' || path.startsWith('/oauth/') || path.startsWith('/.well-known/')) {
         return await provider(origin,identify).fetch(req,env,ctx)
       }
-      return app.fetch(req,env)
+      return app.fetch(req,env,undefined,ctx)
     } catch { return error(400) }
   }}
 }
