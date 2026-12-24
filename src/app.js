@@ -3,7 +3,7 @@ import {page, discovery, agentText} from './pages.js'
 import {suggest} from '../public/search.js'
 import {articlePath, languageBase} from '../public/format.js'
 import {record} from './analytics.js'
-import {Problem, database, behindTranslations, drafts, evidence, history, published, pairs, mutate, matchOriginal, recordCheck, checkDays} from './store.js'
+import {Problem, database, behindTranslations, drafts, evidence, firstDraft, history, published, pairs, mutate, matchOriginal, recordCheck, checkDays} from './store.js'
 import {rpc} from './mcp.js'
 import {notice} from './notice.js'
 
@@ -115,11 +115,11 @@ async function route(req,env,access,ctx) {
       {site:await branding(db,env),articles:await drafts(db,days,langs),...(langs.length>1 ? {languages:langs} : {})})
   }
   const data = await payload(req)
-  const tell = env.NOTICE_URL ? (...change) => {
-    const sent = notice(env,publicOrigin+'/studio',langs[0],...change)
-    // The answer does not wait for the message.
+  // Without NOTICE_URL there is no `tell`, and nothing is looked up for it. The answer does not wait for the message.
+  const tell = env.NOTICE_URL && (change => {
+    const sent = notice(env,publicOrigin+'/studio',langs[0],change)
     return ctx ? ctx.waitUntil(sent) : sent
-  } : () => {}
+  })
   if (agent) return rpc(db,data,publicOrigin,by,days,langs,tell)
   check(by.role==='reviewer' || data.action==='save' || data.action==='check',403,'Only a reviewer can publish, unpublish or change branding.')
   if (data.action==='branding') return Response.json({site:await saveBranding(db,env,data.site)})
@@ -129,7 +129,7 @@ async function route(req,env,access,ctx) {
       await matchOriginal(db,data,actor,days,langs)})
   }
   const article = await mutate(db,data,by,days,langs)
-  if (data.action==='save' && by.role!=='reviewer') await tell({draft:article})
+  if (tell && data.action==='save' && by.role!=='reviewer' && await firstDraft(db,article)) await tell({draft:article})
   return Response.json({article})
 }
 

@@ -39,7 +39,7 @@ If the source goes back to the revision the guide follows, the guide is no longe
 
 ## What is kept
 
-Every recorded revision stays, with who recorded it, when and why. The history of a guide shows the sources and revisions each draft and check rested on. Sources are private to the team. They never appear on the public page, in search or in the public catalog.
+Every recorded revision stays, with who recorded it, when and why. The history of a guide shows the sources and revisions each draft and check rested on. Sources are private to the team, and to the channel you name in NOTICE_URL. They never appear on the public page, in search or in the public catalog.
 
 ## Limits
 

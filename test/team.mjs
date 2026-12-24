@@ -113,6 +113,11 @@ try {
     const manage = (data,as=who(member))=>ctx.request.post('/api/manage',{headers:{origin:baseURL,...as},data})
     const [draft] = await drafts()
     assert.equal(draft.change.person,member)
+    // A writer's draft reaches the team's channel in the language of the site.
+    const said = async ()=>(await (await ctx.request.get('/test/said')).json()).filter(text=>text.includes('When does boarding close?'))
+    const heard = device==='mobile'?['Borrador']:['Borrador','Draft']
+    for (const until = Date.now()+8000; (await said()).length<heard.length && Date.now()<until;) await new Promise(resolve=>setTimeout(resolve,200))
+    assert.deepEqual(await said(),heard.map(word=>word+': When does boarding close?\n'+baseURL+'/studio'))
     const release = {action:'publish',id:draft.id,version:draft.version}
     assert.equal((await manage(release)).status(),403)
     assert.equal((await manage({action:'branding',site:{}})).status(),403)

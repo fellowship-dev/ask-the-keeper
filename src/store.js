@@ -199,6 +199,13 @@ export async function history(db, article) {
   return results.map(entry)
 }
 
+// Whether a draft just saved is the first since its article was created, published or withdrawn.
+export async function firstDraft(db, {id,version}) {
+  const before = await db.prepare(`SELECT action FROM history WHERE article=? AND version<? AND action<>'check'
+    ORDER BY version DESC LIMIT 1`).bind(id,version).first()
+  return before?.action !== 'save'
+}
+
 // Live pairs of an original and a translation in a configured language. A translation counts only while its original is live.
 export async function pairs(db, [,...others]) {
   if (!others.length) return []

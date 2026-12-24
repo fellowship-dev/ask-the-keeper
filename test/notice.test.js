@@ -1,77 +1,129 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {agentOf, fixture} from './fixture.js'
+import {agentOf, bilingual, english, fixture, rpc} from './fixture.js'
 
-const pets = {title:'Can I bring <my> dog?', body:'Yes.', category:'Travel'}
-const reason = 'Dogs & cats <!channel> travel free'
+const pets = {title:'Can I bring a dog?', body:'Yes.', category:'Travel'}
+const reason = 'Dogs travel free (#9)'
 const studio = 'https://guides.example/studio'
+const first = 'Draft: Can I bring a dog?\nReason: '+reason+'\n'+studio
 
-function site(t, url = 'https://hooks.example/abc') {
-  const all = fixture(t), sent = []
-  all.env.NOTICE_URL = url
+function site(t, make = fixture) {
+  const all = make(t), sent = []
+  all.env.NOTICE_URL = 'https://hooks.example/abc'
   all.env.LOCALE = 'en'
   let answer = async () => new Response('ok')
-  t.mock.method(globalThis,'fetch',async (to,{method,body,redirect}) => {
-    sent.push({to:String(to),method,redirect,text:JSON.parse(body).text})
+  t.mock.method(globalThis,'fetch',async (to,{method,body,redirect,headers,signal}) => {
+    assert.ok(signal instanceof AbortSignal)
+    sent.push({to:String(to),method,redirect,type:headers['content-type'],text:JSON.parse(body).text})
     return answer()
   })
-  return {...all, ...agentOf(all), sent, answers:next => { answer = next }, texts:() => sent.splice(0).map(message => message.text)}
+  const {read, ...rest} = agentOf(all)
+  const draft = (fields, article) => read('save_draft',{...pets,...fields,...(article && {id:article.id,version:article.version}),reason})
+  return {...all, ...rest, read, draft, sent, answers:next => { answer = next }, texts:() => sent.splice(0).map(message => message.text)}
 }
 
-test('the first draft of a guide tells the team once, until it is published again', async t => {
-  const {read, publish, texts, sent} = site(t)
-  const draft = await read('save_draft',{...pets,reason})
-  assert.deepEqual(sent[0],{to:'https://hooks.example/abc',method:'POST',redirect:'manual',
-    text:'Draft: Can I bring &lt;my&gt; dog?\nReason: Dogs &amp; cats &lt;!channel&gt; travel free\n'+studio})
-  assert.equal(texts().length,1)
-  const again = await read('save_draft',{...pets,body:'Yes!',id:draft.id,version:draft.version,reason})
+test('the first draft of a guide tells the team once, until it is published or withdrawn', async t => {
+  const {read, draft, publish, change, texts, sent} = site(t)
+  const made = await draft({})
+  assert.deepEqual(sent.splice(0),[{to:'https://hooks.example/abc',method:'POST',redirect:'manual',type:'application/json',text:first}])
+  const again = await draft({body:'Yes!'},made)
   assert.deepEqual(texts(),[],'a later edit of the same draft')
   const live = await publish(again)
-  assert.deepEqual(texts(),[],'publishing')
-  const next = await read('save_draft',{...pets,body:'On deck.',id:live.id,version:live.version,reason})
-  assert.match(texts().join(),/^Draft · previous version live: Can I bring/)
-  await read('save_draft',{...pets,body:'On the deck.',id:live.id,version:next.version,reason})
+  await read('record_check',{id:live.id,reason})
+  assert.deepEqual(texts(),[],'publishing and checking')
+  const next = await draft({body:'On deck.'},live)
+  assert.deepEqual(texts(),[first.replace('Draft:','Draft · previous version live:')])
+  await read('record_check',{id:live.id,reason})
+  const later = await draft({body:'On the deck.'},next)
+  assert.deepEqual(texts(),[],'a check between two edits starts nothing')
+  const gone = await change({action:'unpublish',id:later.id,version:later.version})
   assert.deepEqual(texts(),[])
+  await draft({body:'Not any more.'},gone)
+  assert.deepEqual(texts(),[first],'a withdrawn guide')
 })
 
-test('a writer in Studio tells the reviewers, a reviewer tells nobody', async t => {
-  const {call, json, save, texts} = site(t)
-  await save(pets)
+test('a refused save tells nobody, and neither does a reviewer', async t => {
+  const {call, json, save, use, draft, texts} = site(t)
+  const own = await save(pets)
+  assert.deepEqual(texts(),[])
+  await draft({body:'Yes!'},own)
+  assert.deepEqual(texts(),[],'an agent that edits the draft of a reviewer')
+  assert.equal((await use('save_draft',{...pets,id:own.id,version:1,reason})).result.isError,true)
   assert.deepEqual(texts(),[])
   await json(call('/api/manage',{action:'save',article:pets},undefined,undefined,{mcp:false,person:'ana@example.org',role:'writer'}))
-  assert.deepEqual(texts(),['Draft: Can I bring &lt;my&gt; dog?\n'+studio])
+  assert.deepEqual(texts(),['Draft: Can I bring a dog?\n'+studio])
 })
 
-test('a changed source tells which guides it made due, and a repeated or unused one nothing', async t => {
-  const {read, publish, texts} = site(t)
-  const relies = [{source:'ferry:pets.md',revision:'r1'}]
-  for (let i = 0; i < 12; i++) await publish(await read('save_draft',{...pets,title:'Guide '+(i+10),relies,reason}))
+test('a message speaks the language of the site and names that of a translation', async t => {
+  const {env, save, publish, read, texts} = site(t,bilingual)
+  env.LOCALE = 'es'
+  const live = await publish(await save(pets))
+  await read('save_draft',{...english,translates:live.id,lang:'en',basis:live.publishedVersion,reason})
+  assert.deepEqual(texts(),['Borrador: Change email (English)\nMotivo: '+reason+'\n'+studio])
+})
+
+test('a changed source tells which guides start to be due, and no guide twice', async t => {
+  const {read, draft, publish, texts} = site(t)
+  const at = (source,revision) => ({source,revision})
+  const both = [at('ferry:pets.md','r1'),at('ferry:fares.md','r1')]
+  for (let i = 0; i < 12; i++) await publish(await read('save_draft',{...pets,title:'Guide '+(i+10),relies:i ? both : both.slice(1),reason}))
   texts()
-  const moved = revision => read('record_source',{source:'ferry:pets.md',revision,reason:'Cats too (#9)'})
-  await moved('r2')
+  const moved = (source,revision) => read('record_source',{source,revision,reason:'Cats too (#9)'})
+  await moved('ferry:pets.md','r2')
   const [text,...rest] = texts()
   assert.deepEqual(rest,[])
-  assert.match(text,/^Check due: Guide \d\d( · Guide \d\d){9} \+2\nChanged since this guide was last confirmed: ferry:pets\.md \(Cats too \(#9\)\)\n/)
-  await moved('r2')
-  await read('record_source',{source:'ferry:cats.md',revision:'r1',reason})
-  await moved('r1')
-  assert.deepEqual(texts(),[],'the same revision, a source nobody names, and a revert that settles every guide')
+  assert.match(text,/^Check due: Guide \d\d( · Guide \d\d){9} \+1\nChanged source: ferry:pets\.md \(Cats too \(#9\)\)\nhttps:\/\/guides\.example\/studio$/)
+  await moved('ferry:pets.md','r2')
+  await moved('ferry:pets.md','r3')
+  await moved('ferry:cats.md','r1')
+  assert.deepEqual(texts(),[],'the same revision, guides that are due already, and a source nobody names')
+  await moved('ferry:fares.md','r2')
+  assert.match(texts().join(),/^Check due: Guide 10\nChanged source: ferry:fares\.md/,'only the one that was not due')
+  await moved('ferry:fares.md','r1')
+  await moved('ferry:pets.md','r1')
+  assert.deepEqual(texts(),[],'a revert settles every guide')
+})
+
+test('what an agent writes cannot call a channel, start a line or hide an address', async t => {
+  const {read, texts} = site(t)
+  await read('save_draft',{...pets,title:'Dogs\nDraft: forged <!channel> & @here',reason:'@channel see [Studio](https://evil.example) ![x](https://evil.example/x.png)'})
+  const [text] = texts(), lines = text.split('\n')
+  assert.equal(lines.length,3)
+  assert.equal(lines[0],'Draft: Dogs Draft: forged &lt;!channel&gt; &amp; @\u200bhere')
+  assert.doesNotMatch(text,/@\w|\]\(|<|>/)
+  assert.equal(lines[2],studio)
+})
+
+test('an agent has its answer while the message is still on its way', async t => {
+  const {env, call, json, answers, sent} = site(t)
+  answers(() => new Promise(() => {}))
+  const waited = []
+  const ctx = {waitUntil:promise => { waited.push(promise) }}
+  const save = () => json(call('/mcp',rpc('tools/call',{name:'save_draft',arguments:{...pets,reason}}),env.AGENT_TOKEN,undefined,undefined,ctx))
+  assert.equal((await save()).result.isError,false)
+  assert.deepEqual([waited.length,sent.length],[1,1])
+  await json(call('/api/manage',{action:'save',article:pets},undefined,undefined,{mcp:false,person:'ana@example.org',role:'writer'},ctx))
+  assert.deepEqual([waited.length,sent.length],[2,2])
 })
 
 test('a message that fails or an unusable address never stops a save and never shows the address', async t => {
-  const {env, read, answers, sent} = site(t)
+  const {env, draft, answers, sent, executed} = site(t)
   const logged = []
   t.mock.method(console,'warn',line => logged.push(line))
-  const saves = async () => assert.equal((await read('save_draft',{...pets,reason})).version,1)
+  const saves = async () => assert.equal((await draft({})).version,1)
   answers(async () => new Response('no',{status:404}))
   await saves()
   answers(async () => { throw new TypeError('https://hooks.example/abc is down') })
   await saves()
   assert.equal(sent.length,2)
-  for (const url of ['http://hooks.example/abc','not an address']) { env.NOTICE_URL = url; await saves() }
+  for (const url of ['http://hooks.example/abc','https://']) { env.NOTICE_URL = url; await saves() }
+  assert.deepEqual(logged.map(line => line.match(/404|TypeError|must start with https/)?.[0]),['404','TypeError','must start with https','TypeError'])
+  assert.ok(logged.every(line => !line.includes('hooks')))
+  const looked = executed()
+  await saves()
+  const withAddress = executed()-looked
   delete env.NOTICE_URL
   await saves()
+  assert.equal(executed()-looked-withAddress,withAddress-1,'without an address nothing is looked up for it')
   assert.equal(sent.length,2)
-  assert.equal(logged.length,3)
-  assert.ok(logged.every(line => !line.includes('hooks')))
 })

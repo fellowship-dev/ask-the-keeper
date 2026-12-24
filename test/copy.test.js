@@ -36,6 +36,7 @@ test('every Studio and consent string exists in each shipped language and every 
     unpublishBy:['Unpublished by','Retirado por','Zurückgezogen durch'],
     checkBy:['Checked by','Comprobado por','Geprüft durch'],
     through:['through','mediante','über'],
+    sourceMovedOn:['Changed source: ','Fuente que cambió: ','Geänderte Quelle: '],
     sourceChanged:['Changed since this guide was last confirmed: ','Cambió desde la última comprobación de esta guía: ','Seit der letzten Prüfung dieser Anleitung geändert: '],
     due:['Check due','Comprobación pendiente','Prüfung fällig'],
     stillCorrect:['Still correct','Sigue correcto','Stimmt noch'],
