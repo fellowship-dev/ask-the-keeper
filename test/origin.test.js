@@ -18,7 +18,8 @@ test('PUBLIC_ORIGIN is read as an origin, and one that is no web address is refu
     ['https://Help.example/start?a=1','https://help.example'], ['http://localhost:8787/','http://localhost:8787']
   ]) assert.equal(siteOrigin({PUBLIC_ORIGIN:value}),origin,String(value))
   for (const value of ['help.example','help.example:443','localhost:8787','//help.example','mailto:crew@ferry.example','https://']) {
-    assert.throws(() => siteOrigin({PUBLIC_ORIGIN:value}),error => error.status === 500 && !error.message.includes(value))
+    assert.throws(() => siteOrigin({PUBLIC_ORIGIN:value}),{status:500,
+      message:'PUBLIC_ORIGIN is not a web address. Set it to one with its scheme, such as https://help.example.com.'},value)
   }
 })
 
