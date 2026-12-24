@@ -101,6 +101,9 @@ export async function database(db) {
       db.prepare(`CREATE TABLE IF NOT EXISTS team (
         id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, invitedBy TEXT NOT NULL,
         expires INTEGER NOT NULL, accepted INTEGER, role TEXT NOT NULL DEFAULT 'reviewer')`),
+      // Agent connections someone ended before their 30 days were over.
+      db.prepare(`CREATE TABLE IF NOT EXISTS ended (
+        person TEXT NOT NULL, connection TEXT NOT NULL, time INTEGER NOT NULL, PRIMARY KEY(person,connection)) WITHOUT ROWID`),
       db.prepare(`CREATE TABLE IF NOT EXISTS branding (
         id INTEGER PRIMARY KEY, settings TEXT NOT NULL, logo TEXT, favicon TEXT,
         revision INTEGER NOT NULL)`),

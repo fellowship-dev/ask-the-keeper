@@ -1,6 +1,6 @@
 import {branding} from './branding.js'
 import {database} from './store.js'
-import {connected,connections,membership,owner,pendingInvite,team} from './team.js'
+import {connected,connections,ended,membership,owner,pendingInvite,team} from './team.js'
 import {betterAuth} from 'better-auth/minimal'
 import {OAuthProvider,getOAuthApi} from '@cloudflare/workers-oauth-provider'
 import {page} from './consent.js'
@@ -89,7 +89,8 @@ function approvals(origin,identify) {
     accessTokenTTL:3600, refreshTokenTTL:2592000,
     apiHandler:{async fetch(req,env,ctx) {
       const member = await membership(env,ctx.props?.email)
-      if (!member || member.id!==(ctx.props.member ?? 'configured') || !(ctx.props.until>Date.now())) return error(403)
+      if (!member || member.id!==(ctx.props.member ?? 'configured') || !(ctx.props.until>Date.now()) ||
+          await ended(env,ctx.props.email,ctx.auth.token)) return error(403)
       return app.fetch(req,env,{mcp:true,person:ctx.props.email,role:member.role,agent:ctx.props.agent},ctx)
     }},
     defaultHandler:{async fetch(req,env) {

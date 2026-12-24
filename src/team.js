@@ -43,29 +43,40 @@ export async function connections(req,env,email,oauth) {
   if (no) return no
   const member = await membership(env,email)
   if (!member) return fail(403)
+  const db = await database(env.DB)
   let people = [{email,id:member.id}]
   if (owner(env,email)) {
-    const db = await database(env.DB)
     const {results} = await db.prepare('SELECT id,email FROM team WHERE accepted IS NOT NULL').all()
-    const fixed = configured(env)
+    const fixed = [...new Set(configured(env))]
     people = [...fixed.map(email=>({email,id:'configured'})),...results.filter(person=>!fixed.includes(person.email))]
   }
-  let ended
   if (req.method==='POST') {
-    const data = await req.json()
-    if (data.action!=='end' || typeof data.id!=='string' || !/^[\w-]{1,100}$/.test(data.id)) return fail(400)
-    if (!people.some(person=>person.email===data.person)) return fail(403)
-    await oauth.revokeGrant(data.id,data.person)
-    ended = data.id
+    const {action,id,person} = await req.json()
+    if (action!=='end' || typeof id!=='string' || !/^[\w-]{1,100}$/.test(id)) return fail(400)
+    if (!people.some(p=>p.email===person)) return fail(403)
+    // KV answers from a cache, and a token renewed at this moment writes its approval back. This row is what ends the connection.
+    await db.batch([db.prepare('INSERT OR IGNORE INTO ended(person,connection,time) VALUES(?,?,?)').bind(person,id,Date.now()),
+      db.prepare('DELETE FROM ended WHERE time<?').bind(Date.now()-connected)])
+    await oauth.revokeGrant(id,person)
+    return reply({ended:true})
   }
+  const {results} = await db.prepare('SELECT person,connection FROM ended').all()
+  const over = new Set(results.map(row=>row.person+' '+row.connection))
   const lists = await Promise.all(people.map(async person=>{
     const {items} = await oauth.listUserGrants(person.email)
-    // An approval from before the person was removed and invited again no longer works. The store can still list one just ended.
-    const working = items.filter(grant=>grant.id!==ended && (grant.metadata?.member ?? person.id)===person.id && grant.createdAt*1000+connected>Date.now())
+    // An approval from before the person was removed and invited again no longer works.
+    const working = items.filter(grant=>!over.has(person.email+' '+grant.id) &&
+      (grant.metadata?.member ?? person.id)===person.id && grant.createdAt*1000+connected>Date.now())
     return Promise.all(working.map(async grant=>({id:grant.id,person:person.email,since:grant.createdAt*1000,until:grant.createdAt*1000+connected,
       agent:(await oauth.lookupClient(grant.clientId))?.clientName?.slice(0,120) ?? ''})))
   }))
   return reply({connections:lists.flat().sort((a,b)=>b.since-a.since)})
+}
+
+// An access token is `person:connection:secret`.
+export async function ended(env,person,token) {
+  const db = await database(env.DB)
+  return !!await db.prepare('SELECT 1 FROM ended WHERE person=? AND connection=?').bind(person,token.split(':').at(-2)).first()
 }
 
 export async function team(req,env,email) {
