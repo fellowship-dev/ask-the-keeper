@@ -64,6 +64,15 @@ test('a draft sent back keeps its text and its sources, and readers see no chang
   assert.deepEqual((await publish(back)).relies,[at('ferry:desk.md','d1'),at('ferry:fares.js','b2')])
 })
 
+test('a draft older than its history is sent back like any other', async t => {
+  const {env, draft, sendBack, find, trail} = site(t)
+  const made = await draft()
+  await env.DB.prepare('DELETE FROM history').run()
+  const back = await sendBack(await find(made.id))
+  assert.deepEqual([back.change,back.sentBack.reason],[null,reason])
+  assert.deepEqual((await trail(made.id)).map(entry => [entry.version,entry.sentBack]),[[2,true]])
+})
+
 test('only a reviewer in Studio can send a draft back', async t => {
   const {env, json, call, draft, send, refusal, use, find, as, trail} = site(t)
   const waiting = await draft(), body = {action:'sendBack',id:waiting.id,version:waiting.version,reason}
