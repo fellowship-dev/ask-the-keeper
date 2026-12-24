@@ -25,7 +25,18 @@ let checking
 let reviewing
 const t = key => copy[key][language]
 const fields = { title:160, body:24000, product:64, category:64, keywords:300 }
-for (const [id, limit] of Object.entries(fields)) $(id).maxLength = limit
+for (const [id, limit] of Object.entries(fields)) $(id).dataset.limit = limit
+// A browser that limits a field cuts a long paste without a word. So no field has a limit of its own: the text stays
+// whole, and what would send it asks here first and says what is too long.
+function fits(form, say) {
+  const field = [...form.querySelectorAll('[data-limit]')].find(el => el.value.length > el.dataset.limit)
+  if (!field) return true
+  const {length} = field.value, limit = Number(field.dataset.limit), count = n => n.toLocaleString(document.documentElement.lang)
+  const said = {name:form.querySelector('label[for="'+field.id+'"]').textContent.replace(/ \(.*\)$/,''),
+    length:count(length),limit:count(limit),over:count(length-limit)}
+  say(t('tooLong').replace(/\{(\w+)\}/g,(_,key) => said[key]),field)
+  return false
+}
 const narrow = matchMedia('(max-width:730px)')
 // The interface language a person chose on this device, for a site with several languages.
 let chosen
@@ -509,6 +520,7 @@ $('copyKey').onclick = () => copyValue($('madeKey').value,$('copyKey'),$('madeKe
 $('jobPower').onchange = () => { $('powerHelp').textContent = t($('jobPower').value+'PowerHelp') }
 $('jobForm').onsubmit = event => {
   event.preventDefault()
+  if (!fits($('jobForm'),(text,field) => { field.focus(); $('jobNote').textContent = text })) return
   refreshKeys({action:'create',name:$('jobName').value,power:$('jobPower').value})
 }
 function keyRow(one) {
@@ -777,7 +789,7 @@ function valid() {
   for (const id of ['title','body','category']) {
     if ($(id).required && !$(id).value.trim()) { $(id).focus(); notice(t('incomplete'),true); return false }
   }
-  return true
+  return fits($('edit'),(text,field) => { field.focus(); notice(text,true) })
 }
 async function save() {
   if (current && !dirty()) return
@@ -960,6 +972,7 @@ $('match').onclick = () => ask('match')
 $('sendBack').onclick = () => ask('sendBack')
 $('correctForm').onsubmit = event => {
   event.preventDefault()
+  if (!fits($('correctForm'),(text,field) => { field.focus(); $('correctNote').textContent = text })) return
   const {id,version} = current
   const {action} = $('correctForm').dataset
   // What this page showed as changed, not what may have been recorded since.
@@ -1196,8 +1209,9 @@ $('appearance').onclick = () => {
   hint.className = 'hint'
   $('brandLanguages').hidden = !several()
   $('brandLanguages').replaceChildren(...!several() ? [] : [...langs.slice(1).flatMap(code =>
-    [['brandName','input',80,'name'],['description','textarea',320,'description']].flatMap(([key,tag,maxLength,name]) => {
-      const field = Object.assign(element(tag,''),{id:key+'-'+code,lang:code,maxLength,value:brand.i18n?.[code]?.[name] ?? ''})
+    [['brandName','input',80,'name'],['description','textarea',320,'description']].flatMap(([key,tag,limit,name]) => {
+      const field = Object.assign(element(tag,''),{id:key+'-'+code,lang:code,value:brand.i18n?.[code]?.[name] ?? ''})
+      field.dataset.limit = limit
       if (tag === 'textarea') field.rows = 2
       const label = element('label',t(key)+' · '+strings[code].language)
       label.htmlFor = field.id
@@ -1279,6 +1293,7 @@ for (const key of imageKeys) {
 }
 $('brandForm').onsubmit = async event => {
   event.preventDefault()
+  if (!fits($('brandForm'),(text,field) => { field.focus(); $('brandError').textContent = text })) return
   const {i18n,topics,guides,...shared} = brand
   const site = {...shared,...images,coast:$('coast').checked,name:$('brandName').value.trim(),attribution:$('attribution').checked}
   for (const key of ['description','support','accent']) site[key] = $(key).value.trim()

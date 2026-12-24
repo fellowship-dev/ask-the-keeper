@@ -30,6 +30,20 @@ try {
   const google = new URL((await signIn.json()).url)
   assert.equal(google.hostname,'accounts.google.com')
   assert.equal(google.searchParams.get('redirect_uri'),base+'/api/auth/callback/google')
+  // A slash after the address changes nothing. A value that is no web address says so everywhere and repeats nothing.
+  const slash = {'x-test-origin':base+'/'}
+  assert.equal((await api.get('/studio',{headers:slash,maxRedirects:0})).status(),200)
+  assert.equal((await (await api.get('/api/access',{headers:slash})).json()).google,true)
+  const again = await api.post('/api/auth/sign-in/social',{headers:{origin:base,...slash},data:{provider:'google'}})
+  assert.equal(new URL((await again.json()).url).searchParams.get('redirect_uri'),base+'/api/auth/callback/google')
+  assert.equal((await api.get('/api/team',{headers:{...user,...slash}})).status(),200)
+  assert.equal((await api.post('/api/team',{headers:{...user,...slash,origin:base},data:{action:'none'}})).status(),400)
+  for (const path of ['/','/studio','/api/access','/api/public','/mcp']) {
+    const wrong = await api.get(path,{headers:{'x-test-origin':'help.example.com'}}), said = await wrong.text()
+    assert.equal(wrong.status(),500,path)
+    assert.match(said,/PUBLIC_ORIGIN is not a web address/)
+    assert(!said.includes('help.example.com"') && !said.includes('fixture'),said)
+  }
   assert.equal((await api.get('/api/manage',{headers:guest})).status(),401)
   assert.equal((await api.get('/api/manage',{headers:user})).status(),200)
   assert.equal((await api.post('/api/manage',{headers:user,data:{}})).status(),403)
