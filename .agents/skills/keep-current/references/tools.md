@@ -37,7 +37,7 @@ A tool call cannot carry a picture. With the key, `node scripts/keeper.mjs pictu
 | --- | --- |
 | Send a PNG, JPEG or WebP image. | Another kind of file. |
 | Request too large. | Over 500 KB. Crop it to the part that matters, or save it as JPEG or WebP. |
-| This key can only report changed sources, with list_sources and record_source. | The key was made for the source check alone. This job needs one that can do everything. For a picture the message ends after "sources". |
+| This key can only report changed sources, with list_sources and record_source. | The key was made for the source check alone. This job needs one with all agent tools. For a picture the message ends after "sources". |
 | Agent keys added 50 pictures in one day. Add this one in Studio, or wait. | The limit for all keys together. Look for a job that takes the same screenshot again and again. |
 | Check your access key. | The key is wrong, or the installation is older and takes pictures only in Studio. |
 

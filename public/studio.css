@@ -126,6 +126,7 @@ article pre{white-space:pre-wrap}
 #members section div,#connected .remove,#keys .remove,#connected:not(:empty),#keys:not(:empty),#connectedNote:not(:empty),#agents h2,#feedback,#agents p,#agents input,#copyAgent,#jobs button,#correctForm button{margin-top:var(--md)}
 #agents select{width:100%}
 #jobs{margin-top:var(--lg)}
+#jobs input{margin-top:0}
 #jobNote:empty,#connectedNote:empty{display:none}
 #made{margin-top:var(--md);padding:0 var(--md) var(--md);background:var(--mist);border-radius:var(--small)}
 #made label{padding-top:var(--md)}
