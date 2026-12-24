@@ -155,6 +155,16 @@ The first field captions an ordered list. The steps stack on phones. Write a con
 
 Your own agent can turn an export into private drafts that keep their links to each other. A reviewer publishes them. Follow [Move your guides in](../openwiki/guides/move-in.md).
 
+## Use your own domain
+
+A new help center answers at an address that ends in `workers.dev`. To use one like `help.example.com`, the domain has to be active in the same Cloudflare account and the name must not have a CNAME record yet.
+
+1. In the Cloudflare dashboard open the Worker and choose **Settings → Domains & Routes → Add → Custom Domain**. Cloudflare creates the DNS record and the certificate. See [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
+2. With [Google sign-in](#google-sign-in), first add `https://help.example.com/api/auth/callback/google` to your Google web client, beside the address that is there.
+3. Set the variable PUBLIC_ORIGIN to `https://help.example.com`, without a slash at the end, and deploy.
+4. Open a guide, search and sign in to Studio at the new address.
+5. Then follow [Move a help center](#move-a-help-center) to redirect the old address.
+
 ## Move a help center
 
 Attach the new hostname to the same Worker and verify HTTPS, the catalog and Studio before switching. Keep both custom domains bound. Set PUBLIC_ORIGIN to the new HTTPS origin and LEGACY_HOST to the exact previous hostname, without a scheme or path. The old homepage, guides, Studio and discovery files permanently redirect to the new address. Existing API and MCP clients continue to work directly. MCP search returns canonical article links. Remove LEGACY_HOST to stop issuing new redirects. Browsers can cache permanent redirects, so keep both hostnames available.
