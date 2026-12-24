@@ -263,6 +263,41 @@ test('of two saves of one version only the one that wins writes its sources', as
   assert.equal((await moved('ferry:late.js','2')).recorded, false)
 })
 
+test('a draft an older version published leaves no revision behind, and a later edit does not follow it', async t => {
+  const {env, read, due, studio, written, edit, moved, publish, change} = site(t)
+  // Back on a version from before sources, the owner rewrote the waiting draft and published it there. That version knows no sources.
+  const returned = async fields => {
+    const live = await written(fields, [at(fares,'a1')])
+    await moved(fares,'ccc333')
+    await edit(live, {body:'Ask within 14 days.'}, [at(fares,'ccc333'), at(desk,'d1')])
+    const text = JSON.stringify({title:live.title, body:'Ask at the desk.', product:'', category:live.category, keywords:'', sectionIds:[], lastSectionId:0})
+    await env.DB.prepare('UPDATE answers SET draft=?1,live=?1,version=version+2,liveVersion=version+2,published=?2 WHERE id=?3').bind(text,Date.now(),live.id).run()
+    return studio(live.id)
+  }
+  const guide = await returned(refund)
+  assert.equal(guide.version, guide.publishedVersion)
+  const settled = article => [article.relies, article.sourceChanges?.map(({follows,revision,draftWaiting}) => [follows,revision,draftWaiting]), article.due]
+  const compared = [[at(fares,'a1')], [['a1','ccc333',false]], true]
+  assert.deepEqual(settled(guide), compared)
+  assert.deepEqual((await read('list_sources')).map(({source,guides}) => [source,guides[0].revision,guides[0].drafted]), [[fares,'a1',null]])
+  // Neither an edit nor its publication says that anybody compared the source.
+  const typo = await edit(guide, {title:'How do I get my refund?'})
+  assert.deepEqual(settled(typo), compared)
+  assert.deepEqual(settled(await publish(typo)), compared)
+  assert.deepEqual(await due(), ['How do I get my refund?'])
+  // The new draft of an agent names its own sources, and an edit by a person keeps them.
+  const draft = await edit(await studio(guide.id), {}, [at(fares,'ccc333')])
+  const edited = await edit(draft, {body:'Ask at the desk, within 14 days.'})
+  assert.deepEqual([edited.relies, edited.sourceChanges[0].draftWaiting], [[{...at(fares,'a1'), drafted:'ccc333'}], true])
+  assert.deepEqual((await publish(edited)).relies, [at(fares,'ccc333')])
+  // Withdrawn first, the text is a draft again. It does not take the old revision along.
+  await moved(fares,'a1')
+  const other = await returned(luggage)
+  await change({action:'unpublish', id:other.id, version:other.version})
+  assert.equal((await studio(other.id)).publishedVersion, null)
+  assert.deepEqual((await studio(other.id)).relies, [at(fares,'a1')])
+})
+
 test('a check leaves a source only the draft names to the draft, and a withdrawn guide is never due', async t => {
   const {read, due, studio, written, edit, moved, change} = site(t)
   const live = await written(refund, [at(fares,'a1')])

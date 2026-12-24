@@ -40,14 +40,17 @@ export function checkDays(value) {
 // A guide no reader ever saw. History that starts later than the guide cannot tell, so the guide is kept.
 const unseen = `a.live IS NULL AND EXISTS (SELECT 1 FROM history WHERE article=a.id AND version=1 AND action='save')
   AND NOT EXISTS (SELECT 1 FROM history WHERE article=a.id AND action='publish')`
+// What a draft rests on counts only while that draft waits. An older version of Keeper can publish it without clearing the list.
+const waits = 'a.version IS NOT a.liveVersion'
 const current = `SELECT a.id,a.slug,a.draft,a.version,a.updated,a.liveVersion AS publishedVersion,a.published,
   ${unseen} AS unseen,t.lang,t.origin AS translates,json_extract(a.live,'$.basis') AS liveBasis,o.liveVersion AS originalVersion,
   h.action,h.person,h.agent,h.reason,h.sources,h.time,
   (SELECT json_object('action',action,'person',person,'agent',agent,'reason',reason,'sources',sources,'time',time)
     FROM history WHERE article=a.id AND action='check' ORDER BY time DESC,rowid DESC LIMIT 1) AS checked,
-  (SELECT json_group_array(json_object('source',r.source,'follows',r.follows,'drafted',r.drafted,'revision',v.revision,
+  (SELECT json_group_array(json_object('source',r.source,'follows',r.follows,'drafted',CASE WHEN ${waits} THEN r.drafted END,'revision',v.revision,
       'person',v.person,'agent',v.agent,'reason',v.reason,'time',v.time))
-    FROM relies r JOIN revisions v ON v.seq=(SELECT MAX(seq) FROM revisions WHERE source=r.source) WHERE r.article=a.id) AS relies
+    FROM relies r JOIN revisions v ON v.seq=(SELECT MAX(seq) FROM revisions WHERE source=r.source)
+    WHERE r.article=a.id AND (r.follows IS NOT NULL OR ${waits})) AS relies
   FROM answers a LEFT JOIN history h ON h.article=a.id AND h.version=a.version AND h.action<>'check'
   LEFT JOIN translations t ON t.id=a.id LEFT JOIN answers o ON o.id=t.origin`
 function unpack({draft,...meta}) {
@@ -346,9 +349,9 @@ function rest(db, article, relies, column, by, state, ...args) {
 export async function sourceList(db) {
   const {results} = await db.prepare(`SELECT r.source,v.revision,v.person,v.agent,v.reason,v.time,
     json_group_array(json_object('id',a.id,'slug',a.slug,'title',json_extract(COALESCE(a.live,a.draft),'$.title'),
-      'revision',CASE WHEN a.live IS NULL THEN NULL ELSE r.follows END,'drafted',r.drafted)) AS guides
+      'revision',CASE WHEN a.live IS NULL THEN NULL ELSE r.follows END,'drafted',CASE WHEN ${waits} THEN r.drafted END)) AS guides
     FROM relies r JOIN answers a ON a.id=r.article JOIN revisions v ON v.seq=(SELECT MAX(seq) FROM revisions WHERE source=r.source)
-    GROUP BY r.source ORDER BY r.source`).all()
+    WHERE r.follows IS NOT NULL OR ${waits} GROUP BY r.source ORDER BY r.source`).all()
   return results.map(({guides,...row}) => ({...row,guides:JSON.parse(guides).sort((a,b) => a.slug < b.slug ? -1 : 1)}))
 }
 
@@ -541,7 +544,10 @@ export async function mutate(db, data, by, days, languages = []) {
       AND EXISTS (SELECT 1 FROM relies d WHERE d.article=? AND d.drafted IS NOT NULL)`).bind(id,id,a.version,id),
     db.prepare(`UPDATE relies SET follows=drafted,drafted=NULL WHERE article=? AND drafted IS NOT NULL AND ${held}`).bind(id,id,a.version)
   ]
-  const before = [...link,...(a.id == null ? [] : rests)]
+  // The text that waits from here on starts from the published one, so it takes over no list an older version left.
+  const left = ['DELETE FROM relies WHERE follows IS NULL','UPDATE relies SET drafted=NULL WHERE drafted IS NOT NULL'].map(start =>
+    db.prepare(start+' AND article=? AND EXISTS (SELECT 1 FROM answers WHERE id=? AND version=? AND version=liveVersion)').bind(id,id,a.version))
+  const before = [...link,...(a.id == null ? [] : [...left,...rests])]
   const results = await db.batch([
     ...before,
     db.prepare(sql+' RETURNING id').bind(...args),
