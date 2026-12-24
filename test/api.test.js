@@ -59,7 +59,10 @@ test('a refusal someone can cause in Studio carries a code beside its English te
   const live = await publish(await save(guide))
   const check = {action:'check', id:live.id}
   for (const [response, status, error, code] of [
-    [manage({action:'save', article:{...live, body:'x'.repeat(24001)}}), 400, 'Check the article fields and length limits.', 'badArticle'],
+    [manage({action:'save', article:{...live, body:'x'.repeat(24001)}}), 400, 'body has 24001 characters. Give 1–24000 characters.', 'badArticle'],
+    [manage({action:'save', article:{...live, title:' '}}), 400, 'title is empty. Give 1–160 characters.', 'badArticle'],
+    [manage({action:'save', article:{...live, keywords:'x'.repeat(301)}}), 400, 'keywords has 301 characters. Give up to 300 characters.', 'badArticle'],
+    [manage({action:'save', article:{...live, category:7}}), 400, 'category is not text. Give up to 64 characters.', 'badArticle'],
     [manage({...check, reason:' '}), 400, 'Give a reason of 1–300 characters.', 'badReason'],
     [manage({...check, reason:'Compared', sources:Array(11).fill('Harbour notice 12')}), 400, 'Give up to 10 sources of 1–300 characters each.', 'badSources'],
     [manage({action:'branding', site:{name:' '}}), 400, 'Check the brand fields and HTTPS support link.', 'badBrand'],

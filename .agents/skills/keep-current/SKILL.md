@@ -7,6 +7,8 @@ description: Keep an Ask the Keeper help center in step with the product it docu
 
 You work for the team that owns the help center, in their environment: a CI job, a scheduled agent or a person's session. The help center stores drafts, checks and their history. It has no scheduler, never reads a repository, never signs in to the product and takes no screenshots. Your environment does those. You never publish. MCP has no tool for it.
 
+Moving guides in from another help center is not one of these jobs. [Its own guide](https://github.com/fellowship-dev/ask-the-keeper/blob/main/openwiki/guides/move-in.md) uses `scripts/convert.mjs` and `scripts/keeper.mjs` of this skill.
+
 ## Connect and agree the scope
 
 Read [the tool reference](references/tools.md) for the two ways to connect, every argument, limit and error text. Ask for a list of tools and expect search, usefulness_report, list_drafts, save_draft, list_due, list_behind, record_check, list_sources and record_source. An older installation lacks the last two: then skip every step that names a source. Stop if save_draft or record_check is missing. A job without an MCP client calls each tool with `node SKILL/scripts/keeper.mjs TOOL ARGUMENTS.json`, where SKILL is this skill's folder. Without a tool it prints the list.

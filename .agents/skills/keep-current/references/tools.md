@@ -83,7 +83,7 @@ A call the store rejects comes back as a tool result with `isError` true and the
 | --- | --- |
 | The article changed. Refresh before retrying. | No article has that `id` at that `version`. Call `list_drafts` and use the current version. |
 | The article changed or its URL is taken. Refresh before retrying. | Another save reached the article first. Call `list_drafts` and retry. |
-| Check the article fields and length limits. | A blank `title` or `body`, or a field over its limit. |
+| body has 26685 characters. Give 1–24000 characters. | A field over its limit, or a blank `title` or `body`, which ends in "is empty". The message names the field and what fits. An older installation says only "Check the article fields and length limits." |
 | SOURCE is recorded at revision REVISION. Read it again, or call record_source with its new revision first. | `relies` named another revision than the latest recorded one. |
 | This guide also names SOURCE. Add it at the revision you compared. To remove a source, record a check with an empty list first. | `relies` in `record_check` left out a source, perhaps one added since you read the guide. |
 | The waiting draft of this guide names 17 sources and can have 20. Add fewer, or have the draft published first. | A source a check adds goes to the waiting draft too. A check that adds none is never refused for this. |
