@@ -1,5 +1,7 @@
 # Review an article after a product change
 
+To have the help center itself mark the guides that rest on a changed file or decision, use [sources](sources.md). It needs no index beside the guides. The offline check on this page is for a team that keeps its decisions in a private wiki and compares them with a downloaded catalog. It also finds links to withdrawn and newer guides, which sources do not cover. Do not keep the same dependency in both.
+
 Keep a separate private wiki per tenant in a private repository or storage directory. In it, maintain a source page per decision with requirement, reason, evidence, affected roles, owner, date, stable ID, revision, previous revision and successor. Keep older reasoning. Link screenshots and recording timestamps privately. Store internal tags here. Article keywords are public.
 
 Maintain this small JSON index beside the pages. The example timestamps stand for the numeric updated field from GET /api/public. Record it only after checking the published revision.

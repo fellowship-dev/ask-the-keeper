@@ -187,7 +187,7 @@ try {
     assert.equal((await api.get('/api/manage',{headers})).status(),401)
     const result = await api.post('/mcp',{headers,data:{jsonrpc:'2.0',id:1,method:'tools/list'}})
     assert.equal(result.status(),200)
-    assert.deepEqual((await result.json()).result.tools.map(t=>t.name),['search','usefulness_report','list_drafts','save_draft','list_due','list_behind','record_check'])
+    assert.deepEqual((await result.json()).result.tools.map(t=>t.name),['search','usefulness_report','list_drafts','save_draft','list_due','list_behind','record_check','list_sources','record_source'])
     const reason = 'Passengers ask after booking under a nickname'
     const sources = ['Ticket office decision 7','https://example.org/fares']
     const saved = await api.post('/mcp',{headers,data:{jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'save_draft',
