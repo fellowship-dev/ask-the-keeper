@@ -3,7 +3,7 @@ import {chromium} from 'playwright'
 import {mkdir} from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import {setTimeout as delay} from 'node:timers/promises'
-import {agentDraft, guides, keys} from '../scripts/demo.mjs'
+import {agent, agentDraft, guides, keys} from '../scripts/demo.mjs'
 import {capture} from '../scripts/capture.mjs'
 
 const baseURL = 'http://127.0.0.1:8787'
@@ -136,6 +136,24 @@ try {
   await editor.locator('#lastChange',{hasText:'Checked by the editor key'}).waitFor()
   await editor.locator('#trail').scrollIntoViewIfNeeded()
   await shot(editor,'desktop-checked')
+  // An agent names what the guide rests on. When that changes, Studio says what and why.
+  const tool = agent(new URL(baseURL),keys.agent)
+  const source = 'ferry:docs/harbour-notice.md'
+  const {id} = articles.find(a=>a.slug===parking.slug)
+  await tool('record_check',{id,reason:'Compared with the harbour notice',relies:[{source,revision:'12'}]})
+  const recorded = await tool('record_source',{source,revision:'13',reason:'The market car park closes on Sundays'})
+  assert.deepEqual(recorded.guides.map(a=>a.slug),[parking.slug])
+  await editor.locator('#reload').click()
+  await entry.locator('strong',{hasText:'Check due'}).waitFor()
+  await entry.click()
+  await editor.locator('#sourceChanges').waitFor()
+  assert.equal(await editor.locator('#sourceChanges').innerText(),
+    'Changed since this guide was last confirmed: ferry:docs/harbour-notice.md (The market car park closes on Sundays)')
+  await shot(editor,'desktop-source-changed')
+  await editor.setViewportSize({width:390,height:844})
+  assert(await editor.evaluate(() => document.documentElement.scrollWidth <= innerWidth),'A changed source leaves the screen at 390')
+  await shot(editor,'mobile-source-changed')
+  await editor.setViewportSize(desktop)
   console.log('An agent draft with its reason, a guide that came due and its recorded check.')
 } finally {
   await browser.close()

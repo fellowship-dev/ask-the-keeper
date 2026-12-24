@@ -9,6 +9,7 @@ okf_version: "0.2"
 - [Offer more than one language](../docs/setup.md#offer-more-than-one-language) with a translation per guide.
 - [Turn a screen recording into a tested article](guides/recording.md) with private media.
 - [Review sources and links](guides/review.md) against a tenant's private wiki.
+- [Know which guides a change makes stale](guides/sources.md) by naming the files and decisions each one rests on.
 - [Run a periodic check](guides/check.md) of published articles with your own agent.
 - [Keep the help center current](guides/keep-current.md) after a merge and on a schedule with your own agent.
 - [Suggest help before a ticket](reference/suggestions.md) from a server.

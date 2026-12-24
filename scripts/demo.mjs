@@ -57,9 +57,9 @@ function local(base) {
 }
 
 // An agent revises a published guide through the MCP tools, as the printed example call does.
-export async function seedAgentDraft(base, key) {
+export function agent(base, key) {
   local(base)
-  async function tool(name, args = {}) {
+  return async function tool(name, args = {}) {
     const response = await fetch(new URL('/mcp',base), {
       headers:{Authorization:'Bearer '+key,...agentHeaders}, method:'POST', body:toolCall(name,args), redirect:'error'
     })
@@ -68,6 +68,10 @@ export async function seedAgentDraft(base, key) {
     assert(result && !result.isError, 'Agent tool failed ('+name+')')
     return JSON.parse(result.content[0].text)
   }
+}
+
+export async function seedAgentDraft(base, key) {
+  const tool = agent(base, key)
   const {from,to,reason,sources} = agentDraft
   const {id,version,title,body,category,keywords,lang} = (await tool('list_drafts')).find(item => item.slug === agentDraft.slug)
   assert(body.includes(from))
