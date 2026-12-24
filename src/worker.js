@@ -122,7 +122,7 @@ export function worker(identify) {
       if (path.startsWith('/api/auth/')) return await login(req,env,path)
       if (path==='/api/team') return await team(req,env,await identify(req,env))
       const authorization = req.headers.get('authorization')
-      if (path==='/api/manage' && !authorization) {
+      if ((path==='/api/manage' || path==='/api/pictures') && !authorization) {
         if (req.method!=='GET' && req.headers.get('origin')!==origin) return error(403)
         const email = await identify(req,env)
         const member = await membership(env,email)

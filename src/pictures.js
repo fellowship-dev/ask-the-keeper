@@ -1,0 +1,50 @@
+import {Buffer} from 'node:buffer'
+import {Problem} from './store.js'
+
+export const largest = 500*1024
+// Base64 text in parts, so that every row fits one statement of a D1 backup, like the images of the branding.
+const part = 64000
+const kinds = [['png','image/png',/^\x89PNG\r\n\x1a\n/],['jpg','image/jpeg',/^\xff\xd8\xff/],['webp','image/webp',/^RIFF[^]{4}WEBP/]]
+
+// The address is a digest of the picture. It is public from the start, and nobody can guess it. The name of the file stays out
+// of it: people put customers and tickets in those.
+export async function savePicture(db,bytes,person) {
+  const kind = kinds.find(([,,start]) => start.test(String.fromCharCode(...bytes.subarray(0,16))))
+  if (!kind) throw new Problem(400,'Send a PNG, JPEG or WebP image.')
+  const name = Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex',0,16)+'.'+kind[0]
+  const text = Buffer.from(bytes.buffer,bytes.byteOffset,bytes.byteLength).toString('base64')
+  const time = Date.now()
+  await db.batch(Array.from({length:Math.ceil(text.length/part)},(_,i) =>
+    db.prepare('INSERT INTO pictures(name,part,data,person,time) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING').bind(name,i,text.slice(i*part,(i+1)*part),person,time)))
+  return '/media/'+name
+}
+
+export async function picture(db,path) {
+  const {results} = await db.prepare('SELECT data FROM pictures WHERE name=? ORDER BY part').bind(path.slice('/media/'.length)).all()
+  if (!results.length) throw new Problem(404,'Image unavailable.')
+  const [,type] = kinds.find(([end]) => path.endsWith('.'+end))
+  // Each view runs this. Buffer decodes a large picture well within the CPU time of a free plan, and atob does not.
+  return new Response(Buffer.from(results.map(row => row.data).join(''),'base64'),
+    {headers:{'Content-Type':type,'Content-Security-Policy':"default-src 'none'; sandbox"}})
+}
+
+// Newest first, each with the guides that show it, to readers or in a draft.
+export async function pictures(db) {
+  const [{results},{results:guides}] = await db.batch([
+    db.prepare('SELECT name,person,time FROM pictures WHERE part=0 ORDER BY time DESC,name'),
+    db.prepare("SELECT json_extract(draft,'$.title') AS title,draft||COALESCE(live,'') AS text FROM answers WHERE instr(draft,'/media/') OR instr(live,'/media/')")
+  ])
+  const shown = new Map()
+  for (const {title,text} of guides) {
+    for (const path of new Set(text.match(/\/media\/[0-9a-f]{32}\.\w+/g))) {
+      shown.set(path,[...shown.get(path) ?? [],title])
+    }
+  }
+  return results.map(({name,...row}) => ({path:'/media/'+name,...row,guides:shown.get('/media/'+name) ?? []}))
+}
+
+export async function removePicture(db,path) {
+  if (typeof path !== 'string') throw new Problem(400,'Name the picture to remove.')
+  const {results} = await db.prepare('DELETE FROM pictures WHERE name=? RETURNING part').bind(path.replace(/^\/media\//,'')).all()
+  if (!results.length) throw new Problem(404,'Image unavailable.')
+}

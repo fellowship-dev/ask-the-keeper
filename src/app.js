@@ -6,25 +6,31 @@ import {record} from './analytics.js'
 import {Problem, database, behindTranslations, drafts, evidence, firstDraft, history, publishedText, published, pairs, mutate, matchOriginal, recordCheck, checkDays} from './store.js'
 import {rpc} from './mcp.js'
 import {notice} from './notice.js'
+import {largest, picture, pictures, removePicture, savePicture} from './pictures.js'
 
 function check(ok,status,message) {
   if (!ok) throw new Problem(status,message)
 }
-async function payload(request) {
-  check(request.headers.get('content-type')?.split(';')[0]==='application/json',415,'JSON required.')
+async function received(request,most) {
   const reader = request.body?.getReader()
   check(reader,400,'Missing body.')
-  let text = '', size = 0
-  const decoder = new TextDecoder()
+  const parts = []
+  let size = 0
   while (true) {
     const {value,done} = await reader.read()
     if (done) break
     size += value.length
-    check(size <= 200000,413,'Request too large.')
-    text += decoder.decode(value,{stream:true})
+    check(size <= most,413,'Request too large.')
+    parts.push(value)
   }
+  return new Uint8Array(await new Blob(parts).arrayBuffer())
+}
+const json = request => request.headers.get('content-type')?.split(';')[0]==='application/json'
+async function payload(request) {
+  check(json(request),415,'JSON required.')
+  const body = await received(request,200000)
   let data
-  try { data = JSON.parse(text+decoder.decode()) } catch {}
+  try { data = JSON.parse(new TextDecoder().decode(body)) } catch {}
   check(data && typeof data==='object' && !Array.isArray(data),400,'Invalid JSON.')
   return data
 }
@@ -60,6 +66,8 @@ async function route(req,env,access,ctx) {
     return Response.redirect((legacy ? publicOrigin : url.origin) + to + url.search, 301)
   }
   if (read && (path==='/brand/logo.png' || path==='/brand/favicon.png')) return brandImage(await database(env.DB),path)
+  // Files deployed under public/media are served before the Worker runs. What reaches it was added in Studio.
+  if (pageRead && path.startsWith('/media/')) return picture(await database(env.DB),path)
   if (read && path==='/brand.css') return brandCSS(await branding(await database(env.DB),env))
   if (pageRead && path==='/studio') return env.ASSETS.fetch(new Request(new URL('/studio.html',url)))
   if (pageRead && readerPath) {
@@ -85,8 +93,8 @@ async function route(req,env,access,ctx) {
   }
   if (read && path==='/api/public') return Response.json(await catalog(await database(env.DB),url.searchParams.get('lang')))
   const agent = path==='/mcp'
-  check(agent || path==='/api/suggest' || path==='/api/manage' || path==='/api/events',404,'Page unavailable.')
-  check(req.method==='POST' || (read && path==='/api/manage'),405,'Method not allowed.')
+  check(agent || path==='/api/suggest' || path==='/api/manage' || path==='/api/pictures' || path==='/api/events',404,'Page unavailable.')
+  check(req.method==='POST' || (read && (path==='/api/manage' || path==='/api/pictures')),405,'Method not allowed.')
   const origin = req.headers.get('origin')
   check(!origin || origin===url.origin,403,'Unexpected origin.')
   if (path==='/api/events') return Response.json(await record(await database(env.DB),await payload(req),langs))
@@ -104,6 +112,14 @@ async function route(req,env,access,ctx) {
   check(by===access || key?.trim().length>=32 && env.AGENT_TOKEN!==env.EDITOR_TOKEN &&
     req.headers.get('authorization')==='Bearer '+key,401,'Check your access key.')
   const db = await database(env.DB)
+  if (path==='/api/pictures') {
+    if (read) return Response.json({pictures:await pictures(db)})
+    // A picture arrives as it is. JSON names one to remove, which changes public pages.
+    if (!json(req)) return Response.json({path:await savePicture(db,await received(req,largest),by.person)})
+    check(by.role==='reviewer',403,'Only a reviewer can remove a picture.')
+    await removePicture(db,(await payload(req)).remove)
+    return Response.json({pictures:await pictures(db)})
+  }
   const days = checkDays(env.REVIEW_DAYS)
   if (read) {
     const article = url.searchParams.get('history')
@@ -145,7 +161,9 @@ export default {
         Response.json({error:'Service temporarily unavailable.'},{status:500})
     }
     const out = new Response(req.method==='HEAD' ? null : res.body,res)
-    out.headers.set('Cache-Control','no-store')
+    // An address of a picture never gets other content, but a removed one has to disappear.
+    const media = new URL(req.url).pathname.startsWith('/media/') && res.ok
+    out.headers.set('Cache-Control',media ? 'public, max-age=3600' : 'no-store')
     out.headers.set('X-Content-Type-Options','nosniff')
     if (/^\/(studio|api|mcp)\b/.test(new URL(req.url).pathname)) out.headers.set('X-Robots-Tag','noindex')
     if (res.status===405) out.headers.set('Allow','POST')

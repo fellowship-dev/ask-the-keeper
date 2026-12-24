@@ -51,15 +51,16 @@ function notice(text = '', error = false) {
 }
 async function request(path, body) {
   const headers = {}
-  if (token && path.startsWith('/api/manage')) headers.Authorization = 'Bearer ' + token
-  if (body) headers['Content-Type'] = 'application/json'
+  if (token && /^\/api\/(manage|pictures)/.test(path)) headers.Authorization = 'Bearer ' + token
+  const file = body instanceof Blob
+  if (body) headers['Content-Type'] = file ? body.type : 'application/json'
   const response = await fetch(path, {
     method:body ? 'POST' : 'GET', headers, credentials:token || path.startsWith('/api/public')?'omit':'same-origin', cache:'no-store',
-    redirect:'error', signal:AbortSignal.timeout(15000), body:JSON.stringify(body)
+    redirect:'error', signal:AbortSignal.timeout(file ? 60000 : 15000), body:file ? body : JSON.stringify(body)
   })
   const data = await response.json()
   if (!response.ok) throw Object.assign(new Error(coded.includes(data.code) ? t(data.code) : response.status === 409 ? t('stale') :
-    response.status === 403 && path === '/api/manage' && !token ? t('reviewerOnly') :
+    response.status === 403 && /^\/api\/(manage|pictures)$/.test(path) && !token ? t('reviewerOnly') :
     [401,403].includes(response.status) ? t(token?'denied':'expiredSession') : data.error || t('offline')),{status:response.status})
   return data
 }
@@ -735,6 +736,93 @@ for (const button of document.querySelectorAll('[data-format]')) {
     area.setSelectionRange(from+before.length,from+before.length+selection.length)
     changed()
   }
+}
+
+// The picture is drawn again before it leaves the browser. That fits its size and drops the place and device a camera
+// writes into a file. A tall screenshot keeps its width, up to the 16 million pixels every browser can draw.
+async function fitted(file) {
+  if (file.size > 5000000 || !['image/png','image/jpeg','image/webp'].includes(file.type)) throw Error(t('badImage'))
+  const bitmap = await createImageBitmap(file).catch(() => { throw Error(t('badImage')) })
+  const canvas = document.createElement('canvas'), pen = canvas.getContext('2d')
+  const encoded = type => new Promise(resolve => canvas.toBlob(resolve,type,.88))
+  for (let scale = Math.min(1,1600/bitmap.width,Math.sqrt(16e6/bitmap.width/bitmap.height));; scale *= .8) {
+    canvas.width = Math.max(1,Math.round(bitmap.width*scale))
+    canvas.height = Math.max(1,Math.round(bitmap.height*scale))
+    pen.fillStyle = '#fff'
+    pen.fillRect(0,0,canvas.width,canvas.height)
+    pen.drawImage(bitmap,0,0,canvas.width,canvas.height)
+    let blob = await encoded('image/webp')
+    // A browser that cannot write WebP answers with a PNG, which is large for a photo.
+    if (blob.type !== 'image/webp') blob = await encoded('image/jpeg')
+    if (blob.size <= 500000) { bitmap.close(); return blob }
+  }
+}
+async function addPicture(file) {
+  // Under the line the cursor is in: a picture never cuts a step in two and replaces nothing.
+  const area = $('body'), end = area.value.indexOf('\n',area.selectionEnd), at = end < 0 ? area.value.length : end
+  let ready
+  await run(async () => { ready = await fitted(file); return '' })
+  const answer = ready && prompt(t('pictureAlt'))
+  const said = answer?.replace(/[[\]\s]+/g,' ').trim()
+  if (said === '') notice(t('pictureAlt'),true)
+  if (said) await run(async () => {
+    // The line is the description and an address of 44 characters, with its marks and the blank lines around it.
+    if (area.value.length+said.length+53 > fields.body) throw Error(t('answerFull'))
+    const {path} = await request('/api/pictures',ready)
+    const before = area.value.slice(0,at), after = area.value.slice(at)
+    // On a line of its own, with a blank line on each side.
+    const gap = (text,edge) => !text || edge.test(text) ? '' : /^\n|\n$/.test(text) ? '\n' : '\n\n'
+    area.setRangeText(gap(before,/\n\n$/)+'!['+said+']('+path+')'+gap(after,/^\n\n/),at,at,'end')
+    changed()
+    return t('pictureAdded')
+  })
+  area.focus()
+}
+$('addPicture').onclick = () => $('pictureFile').click()
+$('pictureFile').onchange = () => {
+  const [file] = $('pictureFile').files
+  if (file) addPicture(file).then(() => { $('pictureFile').value = '' })
+}
+// A screenshot in the clipboard is a picture without text. A copied table brings both, and its text is what people want.
+$('body').onpaste = event => {
+  const file = [...event.clipboardData.files].find(item => item.type.startsWith('image/'))
+  if (!file || event.clipboardData.types.includes('text/plain')) return
+  event.preventDefault()
+  addPicture(file)
+}
+async function showPictures(change) {
+  $('galleryNote').textContent = t('wait')
+  try {
+    const {pictures} = await request('/api/pictures',change)
+    $('galleryNote').textContent = change ? t('pictureRemoved') : pictures.length ? '' : t('noPictures')
+    $('shown').replaceChildren(...pictures.map(({path,person,time,guides}) => {
+      const row = element('section',''), image = element('img',''), about = element('div','')
+      image.src = path
+      image.alt = ''
+      image.loading = 'lazy'
+      const shows = guides.length ? t('shownIn')+guides.join(' · ') : t('shownNowhere')
+      about.append(element('strong',shows),
+        element('small',t('addedBy')+(person === 'editor-key' ? t('editorKey') : person)+' · '+new Date(time).toLocaleDateString(document.documentElement.lang,{dateStyle:'medium'})))
+      row.append(image,about)
+      if (!writer()) {
+        const remove = element('button',t('removePicture'))
+        remove.type = 'button'
+        remove.setAttribute('aria-label',remove.textContent+' · '+shows)
+        remove.onclick = () => { if (confirm(t('confirmPicture'))) showPictures({remove:path}) }
+        about.append(remove)
+      }
+      return row
+    }))
+    // The button that was used is gone.
+    if (change) $('gallery').querySelector('[data-close]').focus()
+  } catch (error) {
+    $('galleryNote').textContent = error.constructor === Error ? error.message : t('offline')
+  }
+}
+$('pictures').onclick = () => {
+  $('shown').replaceChildren()
+  $('gallery').showModal()
+  showPictures()
 }
 
 let brand, images, customColor
