@@ -123,6 +123,7 @@ const words = {
   changed:['Changed in the original: Elige un nuevo horario','Cambió en el original: Elige un nuevo horario'],
   matches:['Matches the original','Coincide con el original'],
   matched:['Translation published as matching','Traducción publicada como coincidente'],
+  closed:['Readers cannot open these linked guides: “{1}”, “{2}”.','Los lectores no pueden abrir estas guías enlazadas: «{1}», «{2}».'],
   withheld:['Not public','No público'],
   sources:['Give at most 10 sources, one per line, each up to 300 characters.','Pon como máximo 10 fuentes, una por línea, de hasta 300 caracteres cada una.'],
   failed:['The help center could not do this right now. Try again.','El centro de ayuda no pudo hacer esto ahora. Intenta de nuevo.'],
@@ -332,6 +333,15 @@ async function studio(page, device, ui) {
   await page.locator('#check',{hasText:t('hidden')}).waitFor()
   assert.equal(await page.locator('#state').innerText(), t('withheld'))
   assert.equal(await page.locator('#live:visible').count(), 0)
+  // A guide that links to both texts names them, and not the one readers can open. Nothing is saved here.
+  await open(dogs)
+  await page.locator('#body').fill(dogs.body+' Mira [salidas](/a/'+sailingGuide.slug+'#section-1), [sailings](/en/a/'+sailing.slug+') y [bicicletas](/a/'+originals[1].slug+').')
+  await page.locator('#preview').click()
+  await page.locator('#publish:enabled').waitFor()
+  assert.equal(await page.locator('#publicNote strong').innerText(), t('closed').replace('{1}',sailingGuide.title).replace('{2}',sailing.title))
+  await capture(page,device+'-studio-closed-links-'+ui)
+  await page.locator('#back').click()
+  await page.locator('#body').fill(dogs.body)
   await publish(offline)
   // Publishing it again is a new version, so its translation follows that one before the next pass.
   const {id,version,lang} = (await listed()).find(a => a.slug === sailing.slug)

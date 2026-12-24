@@ -4,7 +4,7 @@ import {rank} from './search.js'
 import {strings, text, shipped} from './strings.js'
 import {copy, column} from './copy.js'
 import {difference} from './difference.js'
-import {entries, find, following, waits} from './library.js'
+import {closedLinks, entries, find, following, waits} from './library.js'
 
 const $ = id => document.getElementById(id)
 // The messages the Worker names by code: a person reads them in the interface language, and a translation problem never
@@ -21,6 +21,8 @@ let taken = null
 let next = null
 // The check of the open guide's public page.
 let checking
+// The review that is open. A slow answer for an earlier one does not touch its Publish.
+let reviewing
 const t = key => copy[key][language]
 const fields = { title:160, body:24000, product:64, category:64, keywords:300 }
 for (const [id, limit] of Object.entries(fields)) $(id).maxLength = limit
@@ -601,31 +603,56 @@ function takeUp(article,version) {
     scrollTo(0,0)
   })
 }
-async function listChanges(list,since,limit) {
-  const article = current
-  list.replaceChildren()
-  if (!article) return
+// Nothing when the request fails or another guide was opened meanwhile.
+async function historyOf(article) {
   try {
     const {history} = await request('/api/manage?history='+encodeURIComponent(article.id))
-    if (current!==article) return
-    list.replaceChildren(...history.filter(change=>change.version>since).slice(0,limit).map(change=>{
-      const item = element('li','')
-      item.append(describe(change))
-      if (list === $('changes') && change.kept && change.version !== article.version) {
-        const use = element('button',t('useText'))
-        use.setAttribute('aria-label',t('useText')+' · '+item.querySelector('small').textContent)
-        use.type = 'button'
-        use.onclick = () => takeUp(article,change.version)
-        item.append(use)
-      }
-      return item
-    }))
+    return current === article ? history : null
   } catch (error) {
     notice(error.constructor === Error ? error.message : t('offline'), true)
   }
 }
+function changeItem(change) {
+  const item = element('li','')
+  item.append(describe(change))
+  return item
+}
+async function listChanges() {
+  const article = current
+  $('changes').replaceChildren()
+  const history = article && await historyOf(article)
+  if (history) $('changes').replaceChildren(...history.slice(0,100).map(change=>{
+    const item = changeItem(change)
+    if (change.kept && change.version !== article.version) {
+      const use = element('button',t('useText'))
+      use.setAttribute('aria-label',t('useText')+' · '+item.querySelector('small').textContent)
+      use.type = 'button'
+      use.onclick = () => takeUp(article,change.version)
+      item.append(use)
+    }
+    return item
+  }))
+}
+// Above the text under review: the newest change and the newest one with a reason, which a reviewer's own edit may have followed.
+// The others since the last publish are folded away, so that the text stays near.
+async function showReasons() {
+  const article = current
+  const show = changes => {
+    const reason = changes.find(change => change.reason)
+    const first = changes.filter((change,i) => !i || change === reason)
+    const others = changes.filter(change => !first.includes(change))
+    $('reviewChanges').replaceChildren(...first.map(changeItem))
+    $('earlierChanges').replaceChildren(...others.map(changeItem))
+    $('earlier').open = false
+    $('earlier').hidden = !others.length
+  }
+  // The newest one is known before the history arrives, and stays if it never does.
+  show(article?.change && waits(article) ? [article.change] : [])
+  const history = article && await historyOf(article)
+  if (history) show(history.filter(change => change.version > (article.publishedVersion ?? 0)).slice(0,10))
+}
 $('past').ontoggle = async () => {
-  if ($('past').open) await listChanges($('changes'),0,100)
+  if ($('past').open) await listChanges()
   $('lastChange').hidden = $('past').open && !!$('changes').childElementCount
 }
 $('backTeam').onclick = ()=>refreshTeam()
@@ -812,15 +839,19 @@ $('preview').onclick = () => {
   const terms = $('keywords').value.trim()
   $('reviewTerms').textContent = terms ? t('terms') + ' · ' + terms : ''
   $('reviewBody').replaceChildren()
-  listChanges($('reviewChanges'),current?.publishedVersion ?? 0,10)
   render($('reviewBody'),$('body').value)
   for (const a of $('reviewBody').querySelectorAll('a')) a.target = '_blank'
   const left = !writer() && current?.languages ? langs.slice(1).filter(code => ['published','behind'].includes(current.languages[code].status)) : []
   const staysBehind = !$('publish').hidden && !$('followsLabel').hidden && !$('follows').checked
   $('publicNote').textContent = t(writer() ? 'writerNote' : 'publicNote')+
     (left.length ? ' '+t('behindNote')+left.map(spoken).join(', ')+'.' : '')+(staysBehind ? ' '+t('staysBehind') : '')
+  const closed = closedLinks([...$('reviewBody').querySelectorAll('a')].map(a => a.getAttribute('href')),articles,{id:current?.id,langs,origin:location.origin})
+  if (closed.length) $('publicNote').prepend(element('strong',t('closedLinks')+closed.map(name => t('quoted').replace('{name}',() => name)).join(', ')+'.'),' ')
   $('publicNote').hidden = !writer() && $('publish').hidden
-  showDifference()
+  // What arrives late moves the page, and may be the reason not to publish. Publish waits for it.
+  const opened = reviewing = {}
+  $('publish').disabled = true
+  Promise.allSettled([showReasons(),showDifference()]).then(() => { if (reviewing === opened) $('publish').disabled = false })
   $('review').showModal()
   $('review').scrollTop = 0
 }

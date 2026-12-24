@@ -2,6 +2,7 @@ import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 import {mkdir} from 'node:fs/promises'
 import {copy} from '../public/copy.js'
+import {inSight} from './ferry.mjs'
 
 const browser = await chromium.launch()
 const baseURL='https://127.0.0.1:8791'
@@ -246,7 +247,8 @@ try {
     await p.locator('#reviewChanges>li',{hasText:fromAgent.change.reason}).waitFor()
     assert.equal(await p.locator('#reviewChanges>li').count(),device==='desktop'?2:1)
     assert.equal(await p.locator('#review .primary:visible').count(),1)
-    await p.locator('#reviewChanges').scrollIntoViewIfNeeded()
+    await p.locator('#publish:enabled').waitFor()
+    await inSight(p.locator('#reviewChanges>li',{hasText:fromAgent.change.reason}))
     await shot('review')
     await p.click('#back')
     await p.click('#team')

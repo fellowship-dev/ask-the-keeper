@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {entries, find, following} from '../public/library.js'
+import {markup} from '../public/format.js'
+import {closedLinks, entries, find, following} from '../public/library.js'
 
 const guide = (id, version = 1, publishedVersion = null, more = {}) => ({id,title:id,body:'',category:'',product:'',keywords:'',version,publishedVersion,...more})
 const names = guides => guides.map(([a]) => a.id)
@@ -74,4 +75,38 @@ test('a waiting translation of the published guide comes before other guides, an
   const offered = following(list(null),list(1),'dogs')
   assert.deepEqual([offered.article.id,offered.count],['perros',2])
   assert.equal(following(entries([guide('cars')]),list(null).slice(1),'cars').article.id,'dogs')
+})
+
+const origin = 'https://help.example.org'
+const closed = (body, articles, more) => closedLinks(Array.from(markup(body).matchAll(/href="([^"]*)"/g),([,href]) => href),articles,{origin,...more})
+
+test('names the linked guides that readers cannot open once this one is published', () => {
+  const guides = [guide('bikes',2,1,{slug:'bikes'}),guide('pets',3,null,{slug:'pets',title:'Can my dog travel?'}),guide('new',1,null,{slug:'new'})]
+  const check = body => closed(body,guides,{id:'new'})
+  assert.deepEqual(check('[a](/a/pets) [b](/a/bikes) [c](/a/gone) [d](/a/pets#section-2)'),['Can my dog travel?','/a/gone'])
+  assert.deepEqual(check('- [a]('+origin+'/a/pets?x=1#y)'),['Can my dog travel?'])
+  assert.deepEqual(check('[a](/a/pets.md) [b](/a/bikes.md)'),['Can my dog travel?'])
+  assert.deepEqual(check('[a](/a/bikes?x=1#section-1) [b]('+origin+'/a/bikes) [me](/a/new#section-1)'),[])
+  assert.deepEqual(check('[a](https://other.example.org/a/pets) [b](/) [c](/media/a.png) [d](https://example.org)'),[])
+  assert.deepEqual(check('`[a](/a/pets)` **[b](/a/pets)** ![c](/media/a.png)\n!flow Go | [a](/a/pets) | then'),[])
+  // Without a second language there are no addresses under one.
+  assert.deepEqual(check('[a](/es/a/bikes)'),['/es/a/bikes'])
+})
+
+test('a link to a translation is open where the Worker answers or sends the reader on', () => {
+  const langs = ['es','en']
+  const pair = (id, live, liveTranslation) => [guide(id,1,live,{slug:id,lang:'es'}),guide(id+'-en',1,liveTranslation,{slug:id+'-en',lang:'en',translates:id})]
+  const guides = [...pair('bici',1,1),...pair('perro',1,null),...pair('muelle',null,1)]
+  const check = (body, id) => closed(body,guides,{id,langs})
+  // The original opens for every reader, also where its translation is missing or takes its place.
+  assert.deepEqual(check('[a](/a/bici) [b](/es/a/bici) [c](/en/a/bici-en) [d](/a/bici-en) [e](/a/perro)','perro-en'),[])
+  assert.deepEqual(check('[a](/en/a/perro-en) [b](/a/perro-en)','bici'),['perro-en'])
+  assert.deepEqual(check('[a](/en/a/perro-en)','perro-en'),[])
+  // A published translation is closed while its original is, and opens with it.
+  assert.deepEqual(check('[a](/en/a/muelle-en)','bici'),['muelle-en'])
+  assert.deepEqual(check('[a](/en/a/muelle-en)','muelle'),[])
+  // The original has no address under the other language.
+  assert.deepEqual(check('[a](/en/a/bici)','bici'),['/en/a/bici'])
+  // A language taken out of the settings closes its translations.
+  assert.deepEqual(closed('[a](/en/a/bici-en)',guides,{id:'bici'}),['bici-en'])
 })
