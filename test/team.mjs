@@ -171,6 +171,7 @@ try {
     const [pending] = await drafts()
     // The text readers have comes back into the editor from History, and nothing is saved.
     await p.click('#past summary')
+    await p.locator('#changes button').waitFor()
     assert.equal(await p.locator('#changes button').count(),1)
     await p.locator('#changes button').scrollIntoViewIfNeeded()
     await shot('earlier-text')
