@@ -161,7 +161,7 @@ A new help center answers at an address that ends in `workers.dev`. To use one l
 
 1. In the Cloudflare dashboard open the Worker and choose **Settings → Domains & Routes → Add → Custom Domain**. Cloudflare creates the DNS record and the certificate. See [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
 2. With [Google sign-in](#google-sign-in), first add `https://help.example.com/api/auth/callback/google` to your Google web client, beside the address that is there.
-3. Set the variable PUBLIC_ORIGIN to `https://help.example.com`, without a slash at the end, and deploy.
+3. In wrangler.jsonc, under `vars`, set PUBLIC_ORIGIN to `https://help.example.com`, without a slash at the end, and deploy. A variable set only in the dashboard is gone after the next deploy.
 4. Open a guide, search and sign in to Studio at the new address.
 5. Then follow [Move a help center](#move-a-help-center) to redirect the old address.
 
