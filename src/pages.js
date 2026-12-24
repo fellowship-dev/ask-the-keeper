@@ -51,7 +51,7 @@ export function agentText(path,origin,site,articles) {
   }
   const guide = articles.find(a=>articlePath(a.slug,base)+'.md'===path)
   if (!guide) return text('# 404\n',404)
-  const body = followLanguage(guide,articles,site).replace(localLink,(_,href)=>']('+origin+href+')').split(/\r?\n/).map(raw => {
+  const body = followLanguage(guide,articles,site,origin).replace(localLink,(_,href)=>']('+origin+href+')').split(/\r?\n/).map(raw => {
     const steps = flow(raw.trim())
     return steps ? steps.caption+'\n\n'+steps.list.map((step,i)=>(i+1)+'. '+step.trim()).join('\n') : raw
   }).join('\n')
@@ -69,7 +69,7 @@ export async function page(assets,url,site,articles,signals) {
   const name = t.helpCenter
   const title = (guide?.title || (missing?'404':name))+' · '+site.name
   const description = guide ? excerpt(guide.body,160) : site.description
-  const content = home ? directory(rank(articles,"",signals,site.locale),site) : articleHTML(guide,articles,site)
+  const content = home ? directory(rank(articles,"",signals,site.locale),site) : articleHTML(guide,articles,site,url.origin)
   const template = await assets.fetch(new Request(new URL('/index.html',url)))
   if (!template.ok) return template
   const tags = '<title>'+e(title)+'</title><meta name="description" content="'+e(description)+'">'+

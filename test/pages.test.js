@@ -59,12 +59,13 @@ test('a description is the first paragraph in plain words, cut at a word',async(
 
 test('a link in a translation opens the guide in the same language where it is published',async()=>{
   const german = {...site,locale:'de',base:'/de',default:'es',languages:['es','de']}
-  const body = '[Preis](/a/precio#section-3) [Hund](/a/perro) [Original](/a/cambio) [Bild](/media/a.png) [Fern](https://x.example/a/precio)'
+  const body = '[Preis](/a/precio#section-3) [Hund](/a/perro) [Original](/a/cambio) [Bild](/media/a.png) [Fern](https://x.example/a/precio) [Voll]('+origin+'/a/precio#section-3)'
   const guides = [{slug:'aenderung',title:'Ändern',body,updated:1000,alternates:{es:'/a/cambio'}},
     {slug:'preis',title:'Preis',body:'5',updated:1000,alternates:{es:'/a/precio'}}]
   const html = await (await page(assets,new URL(origin+'/de/a/aenderung'),german,guides)).text()
   for (const href of ['/de/a/preis"','/a/perro"','/a/cambio"','/media/a.png"','https://x.example/a/precio"']) assert.ok(html.includes('<a href="'+href),href)
   assert.ok(!html.includes('"/a/precio'))
+  assert.match(html,/<a href="\/de\/a\/preis" rel="noreferrer">Voll<\/a>/)
   assert.match(await agentText('/de/a/aenderung.md',origin,german,guides).text(),/\[Preis\]\(https:\/\/guides\.example\/de\/a\/preis\) \[Hund\]\(https:\/\/guides\.example\/a\/perro\)/)
   // The original keeps every link it was written with, one to a translation included.
   const spanish = {...german,locale:'es',base:''}

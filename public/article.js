@@ -3,7 +3,7 @@ import {text} from './strings.js'
 
 // The same document works as a direct link and after opening a search result.
 // Voting and clipboard controls are added only when the browser can handle them.
-export function articleHTML(item, items, site) {
+export function articleHTML(item, items, site, origin) {
   const t = text(site.locale)
   const home = (site.base ?? '')+'/'
   const crumbs = ['<a class="back" href="'+home+'">'+t.back+'</a>']
@@ -17,7 +17,7 @@ export function articleHTML(item, items, site) {
     t.trySearch+'</p>'
 
   const links = []
-  const prose = '<div class="prose">'+markup(followLanguage(item,items,site),item.sectionIds,(id,labelHTML)=>{
+  const prose = '<div class="prose">'+markup(followLanguage(item,items,site,origin),item.sectionIds,(id,labelHTML)=>{
     links.push('<a href="#'+id+'">'+labelHTML+'</a>')
   })+'</div>'
   const label = t.onThisPage
