@@ -32,10 +32,13 @@ function inline(line, textOnly = false) {
 }
 
 // A text cut where its bold begins and ends, without the marks. Every second piece is bold.
+// A flow shows its line as typed.
 export function boldPieces(text) {
   const pieces = []
   let offset = 0
-  for (const match of text.matchAll(pattern)) if (match[1]) {
+  for (const match of text.matchAll(pattern)) {
+    const start = text.lastIndexOf('\n', match.index) + 1
+    if (!match[1] || flow(text.slice(start).split('\n', 1)[0].trim())) continue
     pieces.push(text.slice(offset, match.index), match[1])
     offset = match.index + match[0].length
   }

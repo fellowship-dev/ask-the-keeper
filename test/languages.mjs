@@ -124,6 +124,7 @@ const words = {
   matches:['Matches the original','Coincide con el original'],
   matched:['Translation published as matching','Traducción publicada como coincidente'],
   sources:['Give at most 10 sources, one per line, each up to 300 characters.','Pon como máximo 10 fuentes, una por línea, de hasta 300 caracteres cada una.'],
+  failed:['The help center could not do this right now. Try again.','El centro de ayuda no pudo hacer esto ahora. Intenta de nuevo.'],
   hidden:['The original is not published, so readers cannot see this translation.','El original no está publicado, así que los lectores no ven esta traducción.'],
   first:['Publish the original first. A translation goes public only after its original.','Publica primero el original. Una traducción solo se hace pública después de su original.']
 }
@@ -244,6 +245,13 @@ async function studio(page, device, ui) {
   await page.locator('#correctSources').fill(Array.from({length:11},(_,i) => 'Harbour notice '+i).join('\n'))
   await page.locator('#correctSubmit').click()
   await page.locator('#message.error',{hasText:t('sources')}).waitFor()
+  // A server that fails was reached, whatever page answers for it.
+  await page.route('**/api/manage',route => route.fulfill({status:503,contentType:'text/html',body:'<h1>Unavailable</h1>'}))
+  await page.locator('#match').click()
+  await page.locator('#correctReason').fill('The server fails')
+  await page.locator('#correctSubmit').click()
+  await page.locator('#message.error',{hasText:t('failed')}).waitFor()
+  await page.unroute('**/api/manage')
   await page.locator('#match').click()
   assert.equal(await page.locator('#correctTitle').innerText(), t('matches'))
   await page.locator('#correctReason').fill('Only the cutoff example changed in the original')

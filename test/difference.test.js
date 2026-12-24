@@ -37,7 +37,11 @@ test('bold is cut out without its marks, and bold that comes or goes is a change
     assert.deepEqual(parts('Select '+was+'.','Select '+now+'.'),
       [{kind:'same',text:'Select '},{kind:'del',...gone},{kind:'ins',...added},{kind:'same',text:'.'}])
   }
-  // What readers see with its asterisks keeps them: code, a mark without its end, a title.
+  // What readers see with its asterisks keeps them: a flow, code, a mark without its end, a title.
+  assert.deepEqual(parts('Take **care**.\n!flow Board | Show **pass** | Walk on','Take **care**.\n!flow Board | Show **pass** | Sit down')[0],
+    {kind:'same',text:'!flow Board | Show **pass** | '})
+  assert.deepEqual(parts('**Now**\n!flow Board | **Pass** | Go','**Then**\n!flow Board | **Pass** | Sit').filter(part => part.kind === 'same'),
+    [{kind:'same',text:'\n!flow Board | **Pass** | '}])
   assert.deepEqual(parts('Type `**a**` or **b.','Type `**a**` or **c.')[0],{kind:'same',text:'Type `**a**` or **'})
   assert.equal(shown(edit({title:'How do I **change** my sailing?'})[0]),'How do I [+**]change[+**] my sailing?')
 })

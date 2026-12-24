@@ -177,6 +177,7 @@ test('every Studio and consent string exists in each shipped language and every 
     verified:['Public article verified','Artículo público verificado','Öffentliche Anleitung bestätigt'],
     failed:['Could not verify the public version. Reload to check again.','No pudimos verificar la versión pública. Recarga para volver a comprobar.','Die öffentliche Version konnte nicht bestätigt werden. Laden Sie die Seite neu, um es erneut zu prüfen.'],
     offline:['Could not connect. Try again.','No pudimos conectar. Intenta de nuevo.','Keine Verbindung. Versuchen Sie es erneut.'],
+    serverFailed:['The help center could not do this right now. Try again.','El centro de ayuda no pudo hacer esto ahora. Intenta de nuevo.','Das Hilfecenter konnte das gerade nicht ausführen. Versuchen Sie es erneut.'],
     expiredSession:['Keep your changes here. Sign in again in another tab.','Conserva tus cambios aquí. Ingresa de nuevo en otra pestaña.','Lassen Sie Ihre Änderungen hier stehen. Melden Sie sich in einem anderen Tab erneut an.'],
     badArticle:['A field is empty or too long. Fill it in or shorten the text, then try again.','Hay un campo vacío o demasiado largo. Complétalo o acorta el texto y vuelve a intentarlo.','Ein Feld ist leer oder zu lang. Füllen Sie es aus oder kürzen Sie den Text und versuchen Sie es erneut.'],
     badReason:['Give a reason of up to 300 characters.','Escribe un motivo de hasta 300 caracteres.','Geben Sie eine Begründung mit höchstens 300 Zeichen ein.'],

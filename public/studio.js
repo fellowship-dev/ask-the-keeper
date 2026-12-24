@@ -63,12 +63,13 @@ async function request(path, body) {
     method:body ? 'POST' : 'GET', headers, credentials:token || path.startsWith('/api/public')?'omit':'same-origin', cache:'no-store',
     redirect:'error', signal:AbortSignal.timeout(file ? 60000 : 15000), body:file ? body : JSON.stringify(body)
   })
-  const data = await response.json()
+  // What answers for a server that failed need not be JSON.
+  const data = response.status < 500 ? await response.json() : {}
   const refused = response.status === 403 && /^\/api\/(manage|pictures)$/.test(path) && !token
   if (refused) demoted()
   if (!response.ok) throw Object.assign(new Error(coded.includes(data.code) ? t(data.code) : response.status === 409 ? t('stale') :
     refused ? t('reviewerOnly') : [401,403].includes(response.status) ? t(token?'denied':'expiredSession') :
-    response.status < 500 && data.error || t('offline')),{status:response.status})
+    response.status < 500 ? data.error || t('offline') : t('serverFailed')),{status:response.status})
   return data
 }
 async function run(task) {
