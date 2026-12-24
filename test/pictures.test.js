@@ -8,8 +8,8 @@ const person = (role,mcp = false) => ({mcp,role,person:role+'@example.org',...(m
 
 function site(t) {
   const all = fixture(t)
-  const send = (bytes, {access, token, name = 'Boarding pass', origin = 'https://guides.example'} = {}) => worker.fetch(
-    new Request('https://guides.example/api/pictures?'+new URLSearchParams({name}),{method:'POST',body:bytes,
+  const send = (bytes, {access, token, origin = 'https://guides.example'} = {}) => worker.fetch(
+    new Request('https://guides.example/api/pictures',{method:'POST',body:bytes,
       headers:{origin,'content-type':'image/png',...(token && {authorization:'Bearer '+token})}}),all.env,access)
   const as = (role, body) => all.call('/api/pictures', body, undefined, undefined, person(role))
   return {...all, send, as}
@@ -18,7 +18,7 @@ function site(t) {
 test('a writer adds a picture, readers can open it and only a reviewer removes it', async t => {
   const {env, call, json, save, publish, send, as} = site(t)
   const {path} = await json(send(png,{access:person('writer')}))
-  assert.match(path,/^\/media\/boarding-pass-[0-9a-f]{32}\.png$/)
+  assert.match(path,/^\/media\/[0-9a-f]{32}\.png$/)
   assert.deepEqual(await json(send(png,{token:env.EDITOR_TOKEN})),{path},'the same picture is kept once')
   const shown = await call(path)
   assert.deepEqual([shown.status,shown.headers.get('content-type'),shown.headers.get('cache-control'),shown.headers.get('x-content-type-options')],
@@ -33,6 +33,10 @@ test('a writer adds a picture, readers can open it and only a reviewer removes i
   const {pictures:[listed]} = await json(as('writer'))
   assert.deepEqual({...listed,time:0},{path,person:'writer@example.org',time:0,guides:['Where is my pass?']})
   const live = await publish(draft)
+  // A guide counts once for a picture its text shows twice, and still counts while only readers see it.
+  const other = await publish(await save({title:'Boarding',body:'![Pass]('+path+')\n\n![Again]('+path+')',category:'Tickets'}))
+  await save({...other,body:'Show your pass.'})
+  assert.deepEqual((await json(as('writer'))).pictures[0].guides.sort(),['Boarding','Where is my pass?'])
   assert.ok((await (await call('/a/'+live.slug)).text()).includes('src="'+path+'"'))
   assert.equal((await as('writer',{remove:path})).status,403)
   assert.equal((await call(path)).status,200)
@@ -53,9 +57,5 @@ test('a picture needs a member, an image and a size that fits', async t => {
   }
   assert.equal((await send(Buffer.concat([png,Buffer.alloc(400000)]),{access:person('writer')})).status,413)
   assert.deepEqual(await json(as('writer')),{pictures:[]})
-  // The name is only a label.
-  const {path} = await json(send(png,{access:person('writer'),name:'../../Überfahrt <b>'}))
-  assert.match(path,/^\/media\/uberfahrt-b-[0-9a-f]{32}\.png$/)
-  assert.match((await json(send(png,{access:person('writer'),name:'船'}))).path,/^\/media\/picture-/)
   assert.equal((await call('/media/')).status,404)
 })

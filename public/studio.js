@@ -739,13 +739,13 @@ for (const button of document.querySelectorAll('[data-format]')) {
 }
 
 // The picture is drawn again before it leaves the browser. That fits its size and drops the place and device a camera
-// writes into a file.
+// writes into a file. A tall screenshot keeps its width, up to the 16 million pixels every browser can draw.
 async function fitted(file) {
   if (file.size > 5000000 || !['image/png','image/jpeg','image/webp'].includes(file.type)) throw Error(t('badImage'))
   const bitmap = await createImageBitmap(file).catch(() => { throw Error(t('badImage')) })
   const canvas = document.createElement('canvas'), pen = canvas.getContext('2d')
   const encoded = type => new Promise(resolve => canvas.toBlob(resolve,type,.88))
-  for (let scale = Math.min(1,1600/bitmap.width,2400/bitmap.height);; scale *= .8) {
+  for (let scale = Math.min(1,1600/bitmap.width,Math.sqrt(16e6/bitmap.width/bitmap.height));; scale *= .8) {
     canvas.width = Math.max(1,Math.round(bitmap.width*scale))
     canvas.height = Math.max(1,Math.round(bitmap.height*scale))
     pen.fillStyle = '#fff'
@@ -759,10 +759,13 @@ async function fitted(file) {
 }
 async function addPicture(file) {
   const area = $('body'), from = area.selectionStart, to = area.selectionEnd
-  const said = prompt(t('pictureAlt'))?.replace(/[[\]\s]+/g,' ').trim()
-  if (!said) return
-  await run(async () => {
-    const {path} = await request('/api/pictures?'+new URLSearchParams({name:file.name.replace(/\.\w+$/,'')}),await fitted(file))
+  let ready
+  await run(async () => { ready = await fitted(file); return '' })
+  const said = ready && prompt(t('pictureAlt'))?.replace(/[[\]\s]+/g,' ').trim()
+  if (said) await run(async () => {
+    // The line is the description and an address of 44 characters, with its marks and the blank lines around it.
+    if (area.value.length-to+from+said.length+53 > fields.body) throw Error(t('answerFull'))
+    const {path} = await request('/api/pictures',ready)
     const before = area.value.slice(0,from), after = area.value.slice(to)
     // On a line of its own, with a blank line on each side.
     const gap = (text,edge) => !text || edge.test(text) ? '' : /^\n|\n$/.test(text) ? '\n' : '\n\n'
@@ -794,18 +797,21 @@ async function showPictures(change) {
       image.src = path
       image.alt = ''
       image.loading = 'lazy'
-      const holder = person === 'editor-key' ? t('editorKey') : person
-      about.append(element('strong',guides.length ? t('shownIn')+guides.join(' · ') : t('shownNowhere')),
-        element('small',holder+' · '+new Date(time).toLocaleDateString(document.documentElement.lang,{dateStyle:'medium'})))
+      const shows = guides.length ? t('shownIn')+guides.join(' · ') : t('shownNowhere')
+      about.append(element('strong',shows),
+        element('small',t('addedBy')+(person === 'editor-key' ? t('editorKey') : person)+' · '+new Date(time).toLocaleDateString(document.documentElement.lang,{dateStyle:'medium'})))
       row.append(image,about)
       if (!writer()) {
         const remove = element('button',t('removePicture'))
         remove.type = 'button'
+        remove.setAttribute('aria-label',remove.textContent+' · '+shows)
         remove.onclick = () => { if (confirm(t('confirmPicture'))) showPictures({remove:path}) }
         about.append(remove)
       }
       return row
     }))
+    // The button that was used is gone.
+    if (change) $('gallery').querySelector('[data-close]').focus()
   } catch (error) {
     $('galleryNote').textContent = error.constructor === Error ? error.message : t('offline')
   }

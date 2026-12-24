@@ -162,9 +162,9 @@ The first field captions an ordered list. The steps stack on phones. Write a con
 
 ## Add pictures
 
-In Studio select **Picture** above the answer, or paste a screenshot into it, and say what it shows. Studio makes the picture smaller where needed and leaves out the place and device a camera writes into a file. It is uploaded at once and stored in D1, so a backup includes it. PNG, JPEG and WebP up to 5 MB each are accepted, and what is stored is at most 500 KB.
+In Studio select **Picture** above the answer, or paste a screenshot into it, and say what it shows. Studio makes the picture smaller where needed and leaves out the place and device a camera writes into a file. Crop a very long screenshot to the part that matters. It is uploaded at once and stored in D1, so a backup includes it. PNG, JPEG and WebP up to 5 MB each are accepted, and what is stored is at most 500 KB.
 
-A picture has an address nobody can guess, and anyone who has it can open it, also before the guide is published. Leave names, addresses and account details out of a screenshot. **Settings → Pictures** lists every picture with the guides that show it. A reviewer can remove one there. Browsers that loaded it can keep it for up to an hour. Writers can add pictures and cannot remove them. Agents can do neither: they can write a line for a picture that is there already.
+A picture has an address nobody can guess, and anyone who has it can open it, also before the guide is published. Leave names, addresses and account details out of a screenshot. **Settings → Pictures** lists every picture with the guides that show it. The name of your file is not part of the address. A reviewer can remove a picture there. The list does not know about a draft nobody has saved or an earlier text in **History**. Browsers that loaded it can keep it for up to an hour. Writers can add pictures and cannot remove them. Agents can do neither: they can write a line for a picture that is there already.
 
 Video and animated images still come from files: put them under `public/media`, deploy and write `![Walkthrough](/media/example.webm)` on a line of its own. Images work that way too. A file there wins over a picture of the same name. Always include the steps as text.
 

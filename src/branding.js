@@ -1,3 +1,4 @@
+import {Buffer} from 'node:buffer'
 import {isWordmark} from '../public/header.js'
 import {languageBase} from '../public/format.js'
 import {shipped} from '../public/strings.js'
@@ -122,7 +123,7 @@ export async function brandImage(db,path) {
   const column = path==='/brand/logo.png' ? 'logo' : 'favicon'
   const row = await db.prepare('SELECT '+column+' AS encoded FROM branding WHERE id=1').first()
   if (!row?.encoded) throw new Problem(404,'Image unavailable.')
-  return new Response(Uint8Array.from(atob(row.encoded), c=>c.charCodeAt(0)),{
+  return new Response(Buffer.from(row.encoded,'base64'),{
     headers:{'Content-Type':'image/png','Content-Security-Policy':"default-src 'none'; sandbox"}
   })
 }

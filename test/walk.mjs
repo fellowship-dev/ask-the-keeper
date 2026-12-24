@@ -156,7 +156,7 @@ async function studio(editor, visitor, device) {
   }
   await editor.locator('#message',{hasText:'Picture added.'}).waitFor()
   const written = await editor.locator('#body').inputValue()
-  assert.match(written.slice(answer.length),/^\n\n!\[A ticket for the 14:00 ferry\]\(\/media\/my-ticket-[0-9a-f]{32}\.webp\)$/)
+  assert.match(written.slice(answer.length),/^\n\n!\[A ticket for the 14:00 ferry\]\(\/media\/[0-9a-f]{32}\.webp\)$/)
   await editor.locator('#save').click()
   await editor.locator('#save:disabled').waitFor()
   await visitor.goto('/')
@@ -198,6 +198,7 @@ async function studio(editor, visitor, device) {
   await editor.locator('#shown section',{hasText:title}).getByRole('button').click()
   await editor.locator('#galleryNote',{hasText:'Picture removed'}).waitFor()
   assert.equal(await editor.locator('#shown section').count(),0)
+  assert.ok(await editor.locator('#gallery [data-close]').evaluate(button => button === document.activeElement),'focus stays in the dialog')
   await editor.locator('#gallery [data-close]').click()
   editor.once('dialog', dialog => dialog.accept())
   await editor.locator('#withdraw').click()
