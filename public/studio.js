@@ -241,6 +241,8 @@ function openArticle(article, start = null) {
   $('state').textContent = pending ? t('newTranslation') : state(article)
   $('sharing').hidden = !hasLive(article)
   $('due').hidden = !article?.due
+  $('sourceChanges').hidden = !article?.sourceChanges
+  $('sourceChanges').textContent = article?.sourceChanges ? t('sourceChanged')+article.sourceChanges.map(({source,reason}) => source+(reason ? ' ('+reason+')' : '')).join(' · ') : ''
   $('title').setAttribute('aria-describedby',article?.due ? 'state due' : 'state')
   const revised = article?.version !== article?.publishedVersion
   const latest = [article?.change,!revised && article?.checked].filter(Boolean).sort((a,b) => b.time-a.time)[0]

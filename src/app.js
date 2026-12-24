@@ -119,7 +119,7 @@ async function route(req,env,access) {
   if (data.action==='branding') return Response.json({site:await saveBranding(db,env,data.site)})
   if (data.action==='check' || data.action==='match') {
     const actor = {...by,...evidence(data.reason,data.sources)}
-    return Response.json({article:data.action==='check' ? await recordCheck(db,data.id,actor,days,langs,data.lang) :
+    return Response.json({article:data.action==='check' ? await recordCheck(db,data.id,actor,days,langs,data.lang,data.relies) :
       await matchOriginal(db,data,actor,days,langs)})
   }
   return Response.json({article:await mutate(db,data,by,days,langs)})

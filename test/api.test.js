@@ -1,66 +1,12 @@
 import {team,pendingInvite,membership} from '../src/team.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DatabaseSync } from 'node:sqlite'
 import { readFile } from 'node:fs/promises'
 import worker from '../src/app.js'
+import {agentOf, bilingual, english, fixture, rpc} from './fixture.js'
 import {agentExample} from '../scripts/demo.mjs'
 import {languages} from '../src/branding.js'
 import * as frozen from './frozen/store-bfec417.js'
-
-// Run the Worker against its real schema and statements. Only the D1 transport
-// and the static asset binding are replaced here.
-function fixture(t) {
-  const db = new DatabaseSync(':memory:')
-  t.after(() => db.close())
-  let statements = 0
-  function prepare(sql, args = []) {
-    // D1 prepares lazily, including statements batched with schema creation. Each one that runs is counted.
-    const ran = () => { statements++; return db.prepare(sql) }
-    return {
-      bind: (...values) => prepare(sql, values),
-      first: async () => ran().get(...args) ?? null,
-      all: async () => ({results: ran().all(...args)}),
-      run: async () => ({meta: ran().run(...args)})
-    }
-  }
-  const env = {
-    DB: {prepare, async batch(statements) {
-      const results = []
-      for (const statement of statements) results.push(await statement.all())
-      return results
-    }},
-    ASSETS: {async fetch(request) {
-      const path = new URL(request.url ?? request).pathname
-      if (!['/index.html', '/studio.html'].includes(path)) return new Response(null, {status: 404})
-      return new Response(await readFile(new URL('../public' + path, import.meta.url)),
-        {headers: {'Content-Type': 'text/html'}})
-    }},
-    EDITOR_TOKEN: 'e'.repeat(32), AGENT_TOKEN: 'a'.repeat(32),
-    SITE_NAME: 'Guides', LOCALE: 'es', DESCRIPTION: 'Ayuda'
-  }
-  const origin = 'https://guides.example'
-  function call(path, body, token, cookie, access) {
-    const headers = {origin, accept: 'application/json, text/event-stream'}
-    if (body) headers['content-type'] = 'application/json'
-    if (token) headers.authorization = 'Bearer ' + token
-    if (cookie) headers.cookie = cookie
-    return worker.fetch(new Request(origin + path, {
-      headers, method: body ? 'POST' : 'GET', body: JSON.stringify(body)
-    }), env, access)
-  }
-  async function json(response) {
-    const result = await response
-    assert.equal(result.status, 200)
-    return result.json()
-  }
-  const manage = body => call('/api/manage', body, env.EDITOR_TOKEN)
-  const change = async body => (await json(manage(body))).article
-  const save = article => change({action:'save', article})
-  const publish = ({id,version}) => change({action:'publish', id, version})
-  const catalog = () => json(call('/api/public'))
-  return {env, call, json, manage, change, save, publish, catalog, executed:() => statements}
-}
 
 const guide = {title:'Cambiar correo', body:'Abre tu cuenta.', keywords:'email', category:'Perfil'}
 
@@ -163,7 +109,6 @@ test('bounded topic counters reject free text and reports cover only the request
   assert.equal((await send({event:'read',id})).status,404)
 })
 
-const rpc = (method, params = {}) => ({jsonrpc:'2.0', id:1, method, params})
 
 test('management and MCP require separate configured credentials', async t => {
   const {call, env} = fixture(t)
@@ -193,7 +138,7 @@ test('MCP can draft for editor review and search the public version', async t =>
   const ready = await call('/mcp',{jsonrpc:'2.0',method:'notifications/initialized'},env.AGENT_TOKEN)
   assert.equal(ready.status, 202)
   const list = await mcp('tools/list')
-  assert.deepEqual(list.result.tools.map(tool => tool.name).sort(), ['list_behind','list_drafts','list_due','record_check','save_draft','search','usefulness_report'])
+  assert.deepEqual(list.result.tools.map(tool => tool.name).sort(), ['list_behind','list_drafts','list_due','list_sources','record_check','record_source','save_draft','search','usefulness_report'])
   assert.equal((await use('save_draft', guide)).error.code, -32602)
   const saved = await use('save_draft', {...guide,reason:'Customers ask this every week'})
   assert.ok(saved.result && !saved.result.isError)
@@ -632,15 +577,7 @@ test('a fractional REVIEW_DAYS makes an article due after that part of a day', a
   assert.equal(await due(), true)
 })
 
-const english = {title:'Change email', body:'Open your account.', keywords:'email', category:'Profile'}
 // A Spanish site that also offers English. A translation follows the published version of its original.
-function bilingual(t) {
-  const site = fixture(t)
-  site.env.LANGUAGES = 'es,en'
-  const translate = (original, fields = english, lang = 'en') => site.manage({action:'save',
-    article:{...fields, translates:original.id, lang, basis:original.publishedVersion}})
-  return {...site, translate}
-}
 const sitemapFor = (...guides) => '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
   '<url><loc>https://guides.example/</loc></url>' + guides.map(a => '<url><loc>https://guides.example/a/'+a.slug+'</loc><lastmod>' +
   new Date(a.published).toISOString()+'</lastmod></url>').join('') + '</urlset>'
@@ -1114,21 +1051,6 @@ test('LANGUAGES with the wrong language first moves and loses nothing, and the r
 })
 
 // The agent tools as an unattended job calls them, or as the person who approved a client when `access` is given.
-function agentOf({env, call, json}) {
-  const use = (name, args = {}, access) => json(call('/mcp', rpc('tools/call', {name, arguments:args}),
-    access ? undefined : env.AGENT_TOKEN, undefined, access))
-  const read = async (name, args, access) => {
-    const {result} = await use(name, args, access)
-    assert.equal(result.isError, false, result.content[0].text)
-    return JSON.parse(result.content[0].text)
-  }
-  const refused = async (name, args, access) => {
-    const {result} = await use(name, args, access)
-    assert.equal(result.isError, true)
-    return result.content[0].text
-  }
-  return {use, read, refused}
-}
 const reason = 'Translated from the published guide'
 
 test('a site without LANGUAGES gets the same Studio list and the same answers from every agent tool', async t => {
@@ -1175,11 +1097,12 @@ test('a site without LANGUAGES gets the same Studio list and the same answers fr
   const {result:{tools}} = await json(call('/mcp', rpc('tools/list'), env.AGENT_TOKEN))
   const schema = name => tools.find(tool => tool.name === name).inputSchema
   assert.deepEqual(Object.fromEntries(tools.map(tool => [tool.name, tool.inputSchema.required])), {search:['query'], usefulness_report:[],
-    list_drafts:[], save_draft:['title','body','reason'], list_due:[], list_behind:[], record_check:['id','reason']})
+    list_drafts:[], save_draft:['title','body','reason'], list_due:[], list_behind:[], record_check:['id','reason'],
+    list_sources:[], record_source:['source','revision','reason']})
   assert.deepEqual(Object.keys(schema('save_draft').properties),
-    ['id','version','title','body','product','category','keywords','translates','lang','basis','reason','sources'])
+    ['id','version','title','body','product','category','keywords','translates','lang','basis','reason','sources','relies'])
   for (const [name, added] of [['search', ['query','product','lang']], ['list_drafts', ['lang']], ['list_due', ['lang']],
-    ['record_check', ['id','lang','reason','sources']]]) assert.deepEqual(Object.keys(schema(name).properties), added)
+    ['record_check', ['id','lang','reason','sources','relies']]]) assert.deepEqual(Object.keys(schema(name).properties), added)
   // A translation cannot be made, and a refusal keeps its shape.
   const stale = await manage({action:'save', article:{...guide, id:draft.id, version:draft.version}})
   assert.equal(stale.status, 409)
