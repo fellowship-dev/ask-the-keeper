@@ -43,7 +43,8 @@ test('a writer adds a picture, readers can open it and only a reviewer removes i
   assert.deepEqual(await json(as('reviewer',{remove:path})),{pictures:[]})
   const gone = await call(path)
   assert.deepEqual([gone.status,gone.headers.get('cache-control')],[404,'no-store'])
-  assert.equal((await as('reviewer',{remove:path})).status,404)
+  const again = await as('reviewer',{remove:path})
+  assert.deepEqual([again.status,await again.json()],[404,{error:'Image unavailable.',code:'pictureGone'}])
   assert.equal((await as('reviewer',{remove:7})).status,400)
 })
 

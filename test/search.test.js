@@ -30,10 +30,23 @@ test('the words of an address find its guide, its generated ending does not', ()
     {id: 'other', slug: 'window-seat-0fac1234', title: 'Choose a seat', body: 'See [resume](/a/resume-boarding).', updated: 2}
   ]
   const found = query => rank(guides, query).map(article => article.id)
-  assert.deepEqual(found('How do I resume boarding?'), ['resume', 'other'])
+  assert.deepEqual(found('How do I resume boarding?'), ['resume'])
   assert.equal(found('resume')[0], 'resume')
   assert.deepEqual(found('0fac1234'), [])
   assert.deepEqual(found('0fac'), [])
+})
+
+test('the address of a link or picture is not a word of the guide, and the words of the link are', () => {
+  const guides = [
+    {id: 'pets', slug: 'pets', title: 'Can my dog travel with me?', body: 'Dogs travel on deck.', updated: 1},
+    {id: 'fares', slug: 'fares', title: 'What does a crossing cost?', updated: 2,
+      body: 'See [the rules for animals](/a/pets#section-2) and [luggage](https://ferry.example/suitcase).\n\n![The price board](/media/harbour.webp)\n\nType `](/a/kennel)`.'}
+  ]
+  const found = query => rank(guides, query).map(article => article.id)
+  assert.deepEqual(found('pets'), ['pets'])
+  for (const query of ['section', 'suitcase', 'https', 'media', 'harbour', 'webp']) assert.deepEqual(found(query), [], query)
+  // Code shows as it is written, so its words count.
+  for (const query of ['rules for animals', 'luggage', 'price board', 'kennel']) assert.deepEqual(found(query), ['fares'], query)
 })
 
 test('no result for nonsense, unrelated extra terms, or approximate short codes', () => {
@@ -222,9 +235,10 @@ test('a German word is found inside a compound only where it starts one of its p
 
 test('without German every result is the one the release before German gave', async () => {
   const before = await import('./frozen/search-302068e.js')
+  // That release also searched the addresses of links, so these guides have none.
   const guides = [
     {id: 'resume', slug: 'resume-boarding', title: 'I closed the window before boarding', body: 'Open the link again.', updated: 1},
-    {id: 'other', slug: 'window-seat-0fac1234', title: 'Choose a seat', body: 'See [resume](/a/resume-boarding).', updated: 2}
+    {id: 'other', slug: 'window-seat-0fac1234', title: 'Choose a seat', body: 'See resume.', updated: 2}
   ]
   const corpus = Array.from({length: 40}, (_, id) => ({id, title: 'Article ' + id, keywords: 'setup, guides', body: 'Learn to configure your account.', updated: id}))
   const queries = ['FACTURACION Y PAGOS', 'facturac', '¿Cómo cambiar mi correo?', 'direccion', 'correo elec', 'recibo impuestos',

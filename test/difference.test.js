@@ -5,7 +5,10 @@ import {difference} from '../public/difference.js'
 const guide = {title:'How do I change my sailing?', category:'Tickets', product:'', keywords:'move',
   body:'Open **My trips**.\n\n## Choose a new time\n- Select **Change sailing**.\n- Changes close 30 minutes before departure.\n\n## Costs\nChanging is free.'}
 const edit = fields => difference(guide,{...guide,...fields})
-const shown = entry => entry.parts.map(({kind,text}) => kind === 'same' ? text : (kind === 'del' ? '[-' : '[+')+text+']').join('')
+const shown = entry => entry.parts.map(({kind,text,pieces = [text]}) => {
+  const said = pieces.map((piece,i) => i % 2 ? '**'+piece+'**' : piece).join('')
+  return kind === 'same' ? said : (kind === 'del' ? '[-' : '[+')+said+']'
+}).join('')
 
 test('one changed number is one mark in its sentence, under its heading',() => {
   assert.deepEqual(edit({}),[])
@@ -18,11 +21,29 @@ test('one changed number is one mark in its sentence, under its heading',() => {
 
 test('a renamed button, a new section and a removed one each stand alone',() => {
   const [button] = edit({body:guide.body.replace('Change sailing','Move to another sailing')})
-  assert.equal(shown(button),'- Select **[-Change][+Move to another] sailing**.')
+  assert.equal(shown(button),'- Select [-**Change**][+**Move to another**]** sailing**.')
   const [added,...more] = edit({body:guide.body+'\n\n## Groups\nCall the desk.'})
   assert.deepEqual([more.length,added.section,shown(added).trim()],[0,'','[+\n## Groups\nCall the desk.]'])
   const [gone] = edit({body:guide.body.slice(0,guide.body.indexOf('\n\n## Costs'))})
   assert.match(shown(gone),/^\[-\s*## Costs\nChanging is free\.\]$/)
+})
+
+test('bold is cut out without its marks, and bold that comes or goes is a change',() => {
+  const parts = (was,now) => difference({title:'A',body:was},{title:'A',body:now})[0].parts
+  assert.deepEqual(parts('Select **Change sailing** today.','Select **Change sailing** now.'),[
+    {kind:'same',text:'Select Change sailing ',pieces:['Select ','Change sailing',' ']},{kind:'del',text:'today'},{kind:'ins',text:'now'},{kind:'same',text:'.'}])
+  const plain = {text:'Change sailing'}, strong = {text:'Change sailing',pieces:['','Change sailing']}
+  for (const [was,now,gone,added] of [['Change sailing','**Change sailing**',plain,strong],['**Change sailing**','Change sailing',strong,plain]]) {
+    assert.deepEqual(parts('Select '+was+'.','Select '+now+'.'),
+      [{kind:'same',text:'Select '},{kind:'del',...gone},{kind:'ins',...added},{kind:'same',text:'.'}])
+  }
+  // What readers see with its asterisks keeps them: a flow, code, a mark without its end, a title.
+  assert.deepEqual(parts('Take **care**.\n!flow Board | Show **pass** | Walk on','Take **care**.\n!flow Board | Show **pass** | Sit down')[0],
+    {kind:'same',text:'!flow Board | Show **pass** | '})
+  assert.deepEqual(parts('**Now**\n!flow Board | **Pass** | Go','**Then**\n!flow Board | **Pass** | Sit').filter(part => part.kind === 'same'),
+    [{kind:'same',text:'\n!flow Board | **Pass** | '}])
+  assert.deepEqual(parts('Type `**a**` or **b.','Type `**a**` or **c.')[0],{kind:'same',text:'Type `**a**` or **'})
+  assert.equal(shown(edit({title:'How do I **change** my sailing?'})[0]),'How do I [+**]change[+**] my sailing?')
 })
 
 test('distant edits in one paragraph and in two sections are each marked where they are',() => {
