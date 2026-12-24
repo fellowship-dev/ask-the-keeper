@@ -40,10 +40,13 @@ export function headingText(line) {
   return line.startsWith('## ') ? line.slice(3) : null
 }
 
-// The first paragraph as plain text, cut at a word.
+// The first paragraph in the words the page shows, cut at a word.
 export function excerpt(body, max) {
-  const plain = body.trim().split(/\n\s*\n/)[0].replace(/!?\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/[#*>_`]/g, '').replace(/\s+/g, ' ').trim()
+  const lines = body.trim().split(/\n\s*\n/)[0].split('\n').map(raw => {
+    const line = raw.trim(), steps = flow(line)
+    return steps ? steps.caption+': '+steps.list.map(step => step.trim()).join(', ') : headingText(line) ?? line.replace(/^[-*] /, '')
+  })
+  const plain = lines.join('\n').replace(pattern, (_, bold, code, media, label) => bold || code || label).replace(/\s+/g, ' ').trim()
   return plain.length > max ? plain.slice(0, max - 1).replace(/\s+\S*$/, '') + '…' : plain
 }
 

@@ -200,6 +200,11 @@ function keyboard(event) {
   }
 }
 
+// Under a search with no match the topics stay in view. A guide opened from them ends that search.
+content.addEventListener('click', event => {
+  if (event.target.closest('a')) settle()
+})
+
 let renderedPath
 const homePath = () => (catalog.site.base ?? '') + '/'
 function page() {
