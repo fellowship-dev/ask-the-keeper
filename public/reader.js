@@ -268,8 +268,9 @@ async function start() {
     input.addEventListener('input', ()=>suggest())
     document.addEventListener('keydown', keyboard)
     window.addEventListener('popstate', () => {
-      // A search on a guide that opened the same guide leaves its words in the field.
-      if (location.pathname !== renderedPath || location.pathname === homePath() || history.state?.searchIndex || input.value) page()
+      // A search on a guide that opened the same guide leaves its words in the field. The entry of that guide has a state,
+      // the entry of a section link has none and keeps the search.
+      if (location.pathname !== renderedPath || location.pathname === homePath() || history.state?.searchIndex || (history.state && input.value)) page()
     })
     if (/^#section-\d+$/.test(location.hash)) get(location.hash.slice(1))?.scrollIntoView()
   } catch {

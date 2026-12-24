@@ -128,11 +128,11 @@ async function reader(page, device) {
   assert.equal(await page.locator('.group').count(),1)
   await page.locator('.topics a').first().click()
   await page.locator('.group').nth(2).waitFor()
-  await searchHistory(page)
+  await searchHistory(page, device)
 }
 
 // Back and Forward show the search or the guide of that moment, never another one.
-async function searchHistory(page) {
+async function searchHistory(page, device) {
   const input = page.locator('#query'), first = page.locator('#results a').first()
   const shows = query => page.waitForFunction(query => document.querySelector('#query').value === query, query)
   await page.goto('/')
@@ -161,6 +161,25 @@ async function searchHistory(page) {
   await page.goForward()
   await page.locator('article h1').waitFor()
   assert.equal(await input.inputValue(),'')
+  // A section link in the guide below a search with no match moves to the section and keeps the search. The guide counts as opened once.
+  const views = []
+  page.on('request', req=>{
+    if (req.url().endsWith('/api/events') && req.postDataJSON().event==='view') views.push(req.postDataJSON())
+  })
+  await page.goto('/a/change-sailing')
+  await input.fill('zzzzzzzzz')
+  await page.locator('#results button').waitFor()
+  if (device==='mobile') await page.locator('article summary').click()
+  await page.locator(device==='mobile'?'details a':'.outline a').first().click()
+  await page.waitForURL('**#section-1')
+  await page.waitForFunction(() => {
+    const {top} = document.querySelector('#section-1').getBoundingClientRect()
+    return top >= 0 && top < innerHeight
+  })
+  // Time for a rebuilt guide to show up.
+  await page.waitForTimeout(200)
+  assert.equal(await input.inputValue(),'zzzzzzzzz')
+  assert.equal(views.length,1)
 }
 
 async function studio(editor, visitor, device) {
