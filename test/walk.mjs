@@ -64,6 +64,18 @@ async function reader(page, device) {
   assert(await page.locator('#content').isHidden())
   await capture(page, device+'-closest')
   await input.press('Escape')
+  // One word of a title is enough for the page, which calls it a guess. A ticket form is offered nothing.
+  const single = 'Any luggage room for my bicycle?'
+  await input.fill(single)
+  const guess = page.waitForRequest(req=>req.url().endsWith('/api/events') && req.postDataJSON().event==='miss')
+  await input.press('Enter')
+  await guess
+  assert.deepEqual(await page.locator('#results a').evaluateAll(links=>links.map(a=>a.getAttribute('href'))),['/a/bikes'])
+  assert.equal(await page.locator('#status').innerText(),strings.en.closest)
+  assert.equal(new URL(page.url()).pathname,'/')
+  await capture(page, device+'-closest-one-word')
+  assert.deepEqual(await (await page.request.post('/api/suggest',{data:{query:single}})).json(),{articles:[]})
+  await input.press('Escape')
   await input.fill('sailng')
   const first = page.locator('#results a').first()
   await first.waitFor()

@@ -112,6 +112,45 @@ test('naming English or Spanish changes no result', () => {
   assert.equal(suggest({articles}, 'quiero cambiar otra vez mi correo por favor', undefined, 'en')[0].id, 'email')
 })
 
+test('the reader is offered guides for one word of a title or search term, a ticket form is not', () => {
+  const guides = {
+    en: [
+      {id: 'pets', title: 'Can I bring my dog?', category: 'On board', keywords: 'pets, leash', body: 'Dogs stay on a leash on the open deck.', updated: 1},
+      {id: 'bags', title: 'How much luggage can I take?', category: 'Before you travel', keywords: 'suitcase', body: 'Two bags for each passenger. The kiosk sells labels.', updated: 2},
+      {id: 'refund', title: 'When does my refund arrive?', category: 'Tickets', keywords: 'money back', body: 'Within five days.', updated: 3}
+    ],
+    es: [
+      {id: 'pets', title: '¿Puedo llevar a mi perro?', category: 'A bordo', keywords: 'mascotas, correa', body: 'Los perros viajan con correa en la cubierta.', updated: 1},
+      {id: 'bags', title: '¿Cuánto equipaje puedo llevar?', category: 'Antes de viajar', keywords: 'maleta', body: 'Dos bultos por pasajero. El quiosco vende etiquetas.', updated: 2},
+      {id: 'refund', title: '¿Cuándo llega mi reembolso?', category: 'Pasajes', keywords: 'devolución', body: 'En cinco días.', updated: 3}
+    ],
+    de: [
+      {id: 'pets', title: 'Darf mein Hund mitfahren?', category: 'An Bord', keywords: 'Haustier, Leine', body: 'Hunde bleiben an der Leine auf dem Deck.', updated: 1},
+      {id: 'bags', title: 'Wie viel Gepäck darf ich mitnehmen?', category: 'Vor der Reise', keywords: 'Koffer', body: 'Zwei Stück pro Person. Der Kiosk verkauft Anhänger.', updated: 2},
+      {id: 'refund', title: 'Wann kommt meine Erstattung?', category: 'Fahrkarten', keywords: 'Geld', body: 'Innerhalb von fünf Tagen.', updated: 3}
+    ]
+  }
+  for (const [lang, query, expected] of [
+    ['en','Is a dog permitted?',['pets']], ['en','suitcase too heavy',['bags']], ['en','reimbursement for my refun',['refund']],
+    ['es','perro permitido',['pets']], ['es','maleta demasiado pesada',['bags']], ['es','demora del reembolso',['refund']],
+    ['de','Ist ein Hund erlaubt?',['pets']], ['de','Koffer zu schwer',['bags']], ['de','Gepäck zu schwer',['bags']], ['de','Gepaeck zu schwer',['bags']],
+    // A word only in the text of an answer is no reason to offer it.
+    ['en','kiosk opening hours',[]], ['es','horario del quiosco',[]], ['de','Kiosk Uhrzeiten',[]],
+    // Only filler, or no guide at all.
+    ['en','please help me again',[]], ['es','necesito ayuda por favor',[]], ['de','bitte nochmal helfen',[]],
+    ['en','drone photography permit',[]], ['es','fotografía con dron',[]], ['de','Drohne fliegen lassen',[]]
+  ]) {
+    const articles = guides[lang]
+    assert.deepEqual(rank(articles, query, undefined, lang), [], query)
+    assert.deepEqual(suggest({articles}, query, undefined, lang, {oneWord: true}).map(a => a.id), expected, query)
+    assert.deepEqual(suggest({articles}, query, undefined, lang), [], query)
+  }
+  // Guides with two of the words stand alone: "refund" adds nothing to them.
+  const two = 'dog leash rules and a refund'
+  assert.deepEqual(suggest({articles: guides.en}, two, undefined, 'en', {oneWord: true}).map(a => a.id), ['pets'])
+  assert.deepEqual(suggest({articles: guides.en}, two, undefined, 'en').map(a => a.id), ['pets'])
+})
+
 // Fictional ferry guides in German.
 const german = [
   {id: 'plan', title: 'Was passiert bei einer Fahrplanänderung?', category: 'Fahrkarten', keywords: 'Verspätung, Ausfall', body: 'Wir schreiben Ihnen eine E-Mail mit der neuen Abfahrtszeit.', updated: 1},

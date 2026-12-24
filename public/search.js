@@ -138,7 +138,13 @@ export function rank(articles, query = '', signals = {}, lang) {
 const conversational = shared('me my again please still another asks just want need otra otro otras otros vez pide quiero necesito favor todavia tengo hacer hago ayuda pueden podrias',
   'bitte danke hallo nochmal noch wieder immer schon brauche brauchen moechte mochte wollen wuerde wurde koennte konnte gerne mal einfach leider hilfe helfen mache machen geht')
 
-export function suggest({articles,signals}, query, product, lang) {
+// The title or the search terms hold the word, whole or as a beginning of three letters or more.
+const names = (article, term, lang) => fields(article,lang).headings.slice(0,2).flat()
+  .some(word => word===term || (term.length>=3 && word.startsWith(term)))
+
+// `oneWord` also offers, when no guide has two clues, the guides whose title or search terms hold one.
+// The reader asks for it, where the page calls them a guess. A ticket form never does.
+export function suggest({articles,signals}, query, product, lang, {oneWord = false} = {}) {
   const scope = product===undefined ? articles : articles.filter(a=>a.product===product)
   const tokens = words(query,lang)
   const terms = [...new Set(tokens.filter(t=>!listed(noise,lang).has(t)))]
@@ -146,17 +152,18 @@ export function suggest({articles,signals}, query, product, lang) {
   const strict = rank(scope,query,signals,lang)
   if (strict.length || terms.length<2) return strict.slice(0,3)
   const typed = umlautsKept(query,tokens,lang)
-  const clues = terms.filter(term=>!listed(conversational,lang).has(term)).slice(0,16).map(term=>rank(scope,typed[tokens.indexOf(term)],signals,lang))
+  const clues = terms.filter(term=>!listed(conversational,lang).has(term)).slice(0,16)
   const scores = new Map()
-  for (const matches of clues) {
-    matches.forEach((article,i)=>{
-      const result = scores.get(article) ?? {article,count:0,score:0}
+  for (const term of clues) {
+    rank(scope,typed[tokens.indexOf(term)],signals,lang).forEach((article,i)=>{
+      const result = scores.get(article) ?? {article,count:0,score:0,named:false}
       result.count++
       result.score += 1/(i+1)
+      result.named ||= oneWord && names(article,term,lang)
       scores.set(article,result)
     })
   }
-  return [...scores.values()].filter(r=>r.count>=2)
-    .sort((a,b)=>b.count-a.count || b.score-a.score)
-    .slice(0,3).map(r=>r.article)
+  const found = [...scores.values()].sort((a,b)=>b.count-a.count || b.score-a.score)
+  const several = found.filter(r=>r.count>=2)
+  return (several.length || !oneWord ? several : found.filter(r=>r.named)).slice(0,3).map(r=>r.article)
 }

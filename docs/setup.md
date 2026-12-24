@@ -169,17 +169,20 @@ Going back changes the code and not the data. What the older version does not kn
 
 Do not publish **Branding** there if you can wait: an older version drops the settings it does not know, such as the order of topics and the guides to show first. Set them again after the next upgrade.
 
+After you upgrade again, compare the guides with the sources that changed meanwhile: the older version may not have recorded those changes.
+
 A Worker version from before roles ignores them: after such a rollback every member, including a writer, can publish until you restore the newer version, and changes made meanwhile get no history entry. Once a translation is published, see [Rolling back](#rolling-back) first.
 
 ### Load a backup
 
 1. Create an empty database with `npx wrangler d1 create NEW_NAME`. If it offers to change wrangler.jsonc, say no. Then load the file with `npx wrangler d1 execute NEW_NAME --remote --file=../backup.sql`.
 2. This check fills the new database. Use that one for the restore, or create another empty one. Loading the file a second time stops with `table team already exists`.
-3. To restore, put the name and ID of the new database under the binding `DB` in wrangler.jsonc and deploy.
+3. Before you deploy, delete the keys of jobs that came with the backup: `npx wrangler d1 execute NEW_NAME --remote --command "DELETE FROM keys"`. Otherwise a key you ended since works again from the moment the restored help center answers. If the command says `no such table: keys`, the backup is older than those keys and there is nothing to delete.
+4. To restore, put the name and ID of the new database under the binding `DB` in wrangler.jsonc and deploy.
+5. Create [a new key for each job](#a-key-for-each-job) and put it into the job’s secret storage.
 
 A backup also brings back what you ended after you made it. End it again right after you deploy, before you share the address:
 
-- Keys of jobs that you ended work again. End them under **Settings → Connect an agent**.
 - Team members you removed are back, and so are the roles of that day. Remove them under **Settings → Team**. An agent such a member approved through Google works again too, until 30 days after its approval, and stops when you remove the member.
 - An agent connection you ended yourself normally stays ended, because its approval is not in the backup. Look at **Connected agents** to be sure.
 
@@ -192,7 +195,7 @@ Then export again.
 
 ## How search works
 
-The browser downloads all published answers in the page’s language once per page load. Each language is searched on its own. Suggestions update as you type. Titles, keywords, products, categories and the words of each article address support prefixes, accent folding and typo matching. The addresses of links and pictures inside a guide are not searched, the words of the link are. Helpful votes adjust the order within relevance bands on subsequent loads. A full match has every meaningful word of the search. When no guide has them all, the reader offers up to three guides that match at least two of the words, under a line that says there is no full match, by the same rule as [suggestions for a form](../openwiki/reference/suggestions.md). A search with neither keeps the topics in view. Search text stays in the browser. The reader uses no visitor cookie or persistent identifier. Anonymous counters record one search after 1.5 seconds, submission, selection or a link followed below it. Only a fixed topic label and whether there was a full match leave the browser. Closest guides count as a miss, so the report still shows what readers ask that no guide says. Adjust the vocabulary in public/topics.js for your audience. The database stores daily counts, without query text, visitor addresses or user agents. Review hosting logs separately.
+The browser downloads all published answers in the page’s language once per page load. Each language is searched on its own. Suggestions update as you type. Titles, keywords, products, categories and the words of each article address support prefixes, accent folding and typo matching. The addresses of links and pictures inside a guide are not searched, the words of the link are. Helpful votes adjust the order within relevance bands on subsequent loads. A full match has every meaningful word of the search. When no guide has them all, the reader offers up to three guides that match at least two of the words, under a line that says there is no full match, by the same rule as [suggestions for a form](../openwiki/reference/suggestions.md). When no guide matches two, it offers under the same line up to three whose title, search terms or address have one of the words. A form never gets those. A search with none of them keeps the topics in view. Search text stays in the browser. The reader uses no visitor cookie or persistent identifier. Anonymous counters record one search after 1.5 seconds, submission, selection or a link followed below it. Only a fixed topic label and whether there was a full match leave the browser. Closest guides count as a miss, so the report still shows what readers ask that no guide says. Adjust the vocabulary in public/topics.js for your audience. The database stores daily counts, without query text, visitor addresses or user agents. Review hosting logs separately.
 
 On a site with [several languages](#offer-more-than-one-language), a search made on another language’s pages is counted under that language and its topic, such as `de:billing`. A search on the default language’s pages is counted under the bare topic, as on a site with one language. In `usefulness_report`, a row of `topics` for another language has `lang`, and `gaps` lists it as `de:billing`. A row of `articles` for a translation has `lang` too. Rows of the default language have no `lang`. German pages also classify by [German words](#german).
 

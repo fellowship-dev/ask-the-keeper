@@ -155,8 +155,8 @@ function suggest(restored = null) {
   const articles = scope===null ? catalog.articles : catalog.articles.filter(a=>(a.product || '')===scope)
   const {signals, site:{locale}} = catalog
   const exact = rank(articles, query, signals, locale)
-  // A question with a word no guide uses still gets the guides a support form would suggest.
-  const matches = exact.length ? exact : closest({articles, signals}, query, undefined, locale)
+  // An empty page leaves no next step, so one word in a title or the search terms is enough here. The line above calls it a guess.
+  const matches = exact.length ? exact : closest({articles, signals}, query, undefined, locale, {oneWord:true})
   if (!interaction) {
     // Closest guides stay a miss in the report: no guide has the reader's words.
     interaction = {query,found:exact.length>0}

@@ -291,6 +291,8 @@ test('ticket suggestions use only published versions, scoped and bounded', async
   assert.deepEqual(result.articles,[{title:article.title,url:'https://guides.example/a/'+draft.slug}])
   assert.deepEqual((await ask(question,'Other')).articles,[])
   assert.deepEqual((await ask('olvidé el pasaporte')).articles,[])
+  // One word of a title is enough for the reader's page, never for a form.
+  assert.deepEqual((await ask('invitación de cumpleaños')).articles,[])
   assert.equal((await call('/api/suggest',{query:'x'.repeat(161)})).status,400)
   assert.equal((await call('/api/suggest',{query:' '})).status,400)
   for (let i=0;i<4;i++) await publish(await save(article))
