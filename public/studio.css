@@ -105,7 +105,7 @@ del{color:var(--danger);text-decoration:line-through}
 ins{background:var(--mist);text-decoration:underline;text-underline-offset:3px}
 del+ins{margin-left:var(--xs)}
 .pictured{display:block;width:fit-content;max-width:100%;margin:var(--sm) 0 0}
-.pictured img{display:block;max-width:100%;max-height:320px;margin-top:var(--xs);border:1px solid currentColor}
+.pictured img{display:block;max-width:100%;max-height:200px;margin-top:var(--xs);border:1px solid currentColor}
 #reviewCategory{color:var(--sea);font:var(--label)}
 article p,article h1,article h2{margin-block:var(--md)}
 article h2,#brandHeading,.panel h1,.consent h1{font:var(--heading)}
