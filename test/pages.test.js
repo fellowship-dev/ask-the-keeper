@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {page,discovery,agentText} from '../src/pages.js'
-import {excerpt, markup} from '../public/format.js'
+import {blockEnd, excerpt, markup} from '../public/format.js'
 
 const assets = {fetch:async()=>new Response(await readFile('public/index.html'),{headers:{'X-Robots-Tag':'noindex'}})}
 const origin = 'https://guides.example'
@@ -99,7 +99,7 @@ test('a table keeps every value under its heading and says what it is about',()=
   assert.equal(markup('Prices.\n'+fares+'\nPer person.'),'<p>Prices.</p>'+
     '<div class="table" role="group" tabindex="0" aria-label="Route, Adult, Child"><table><thead>'+
     '<tr><th scope="col">Route</th><th scope="col">Adult</th><th scope="col">Child</th></tr></thead><tbody>'+
-    '<tr><td>North Cove</td><td>12</td><td>6</td></tr><tr><td>South Cove</td><td>9</td><td>4</td></tr></tbody></table></div><p>Per person.</p>')
+    '<tr><th scope="row">North Cove</th><td>12</td><td>6</td></tr><tr><th scope="row">South Cove</th><td>9</td><td>4</td></tr></tbody></table></div><p>Per person.</p>')
   assert.deepEqual(cellsOf(markup('Route | Adult\r\n--- | ---\r\nNorth Cove | 12')),[['Route','Adult'],['North Cove','12']])
   // A heading, a list item and a flow end it and keep their own look.
   assert.match(markup(fares+'\n## Dogs | cats\n- 2 | 3\n!flow Pay | Card | Cash'),/<\/div><h2 id="section-1">Dogs \| cats<\/h2><ul><li>2 \| 3<\/li><\/ul><figure>/)
@@ -117,13 +117,22 @@ test('lines with pipes are ordinary text without a header and as many dashes',()
 
 test('no value of a table vanishes: short and long rows, a pipe in a cell, an empty heading',()=>{
   const table = rows => markup('| Route | Adult |\n| --- | --- |\n'+rows)
-  assert.match(table('| North Cove |'),/<tr><td>North Cove<\/td><td colspan="1"><\/td><\/tr>/)
+  assert.match(table('| North Cove |'),/<tr><th scope="row">North Cove<\/th><td colspan="1"><\/td><\/tr>/)
+  assert.match(table('| | 12 |'),/<tbody><tr><td><\/td><td>12<\/td><\/tr>/)
   const long = table('| North Cove | 12 | 6 | dogs free |')
   assert.deepEqual(cellsOf(long)[1],['North Cove','12','6','dogs free'])
   assert.match(long,/<th scope="col">Adult<\/th><td colspan="2"><\/td><\/tr><\/thead>/)
   assert.deepEqual(cellsOf(table('| A \\| B | `x \\| y` |'))[1],['A | B','<code>x | y</code>'])
   assert.match(markup('| | Adult |\n| --- | --- |\n| North Cove | 12 |'),/aria-label="Adult"><table><thead><tr><td><\/td><th scope="col">Adult</)
   assert.match(markup('| | |\n| --- | --- |\n| **North** Cove | 12 |'),/aria-label="North Cove, 12"/)
+})
+
+test('a new block goes under the line the cursor is in, and under the whole table',()=>{
+  const text = 'Prices.\nPer person.\n'+fares+'\nDogs | cats\n\nEnd', after = part => text.indexOf(part)+part.length
+  for (const [place,end] of [[0,'Prices.'],[7,'Prices.'],[8,'Per person.'],[text.length,'\nEnd'],[after('cats')+1,'cats\n']]) assert.equal(blockEnd(text,place),after(end))
+  // From its first character to its last, the table stays whole. A line with a pipe right under it is its last row.
+  for (let place = text.indexOf(fares); place <= after('cats'); place++) assert.equal(blockEnd(text,place),after('cats'),'at '+place)
+  assert.equal(blockEnd('a | b\nc | d',2),5)
 })
 
 test('a cell holds bold, code, links and pictures, and escapes the rest',()=>{
