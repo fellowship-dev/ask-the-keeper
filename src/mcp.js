@@ -1,7 +1,7 @@
 import {report} from './analytics.js'
 import {rank} from '../public/search.js'
-import {articlePath, languageBase} from '../public/format.js'
-import {behindTranslations, drafts, dueArticles, evidence, languageOf, mutate, published, recordCheck, Problem} from './store.js'
+import {articlePath, compared, languageBase} from '../public/format.js'
+import {behindTranslations, drafts, dueArticles, evidence, languageOf, mutate, published, recordCheck, recordSource, sourceList, Problem} from './store.js'
 
 const string = {type:'string'}
 function tool(name,description,properties,required=[]) {
@@ -9,6 +9,10 @@ function tool(name,description,properties,required=[]) {
 }
 const reason = {type:'string',minLength:1,maxLength:300}
 const sources = {type:'array',maxItems:10,items:{type:'string',minLength:1,maxLength:300}}
+const source = {type:'string',minLength:1,maxLength:200}
+const revision = {type:'string',minLength:1,maxLength:100}
+const relies = {type:'array',maxItems:20,items:{type:'object',properties:{source,revision},required:['source','revision'],additionalProperties:false},
+  description:'Every source the text rests on, each at the revision you read: for a file, `app:src/tickets.js` and its Git blob hash. When a source is later recorded at another revision, this guide is due and no guide that leaves the source out is. In save_draft the list replaces the earlier one. In record_check it includes every source the article names. Originals only.'}
 // A site with one language never needs `lang`. A site with several requires it with every `id`.
 const lang = {type:'string',description:'A language code of this site. On a site with several languages it is required with `id`: the language of the text you hold.'}
 const tools = [
@@ -17,14 +21,17 @@ const tools = [
   tool('usefulness_report','Anonymous search gaps, article views, reading, copies and feedback. Last 7 UTC days by default.',
     {days:{type:'integer',minimum:1,maximum:90}}),
   tool('list_drafts','Read internal drafts, including IDs, versions and the latest change to each. On a site with several languages each has its `lang`, a translation names its original under `translates` and says whether it is `behind`, and `lang` filters the list.',{lang}),
-  tool('save_draft','Create a private draft or replace it with all fields using id and version. Give the reason for the change and the sources it rests on. Both are recorded with the person who connected you, or as the agent key when you use it. A reviewer publishes in Studio. To create a translation give `translates` (the id of the original), `lang` and `basis` (the published version of the original you translated), without id and version. To update one give its id and version, `lang`, and `basis` when the text now follows the live original. An id in another language than `lang` is refused and the error names the right id. The id of an original with the language of the original as `lang` edits the original itself, so a translation is never saved that way: pass the `save` arguments list_behind gives for it.',
+  tool('save_draft','Create a private draft or replace it with all fields using id and version. Give the reason for the change and the sources it rests on. Both are recorded with the person who connected you, or as the agent key when you use it. Name what the text rests on in `relies`; without it the sources stay as they were. A reviewer publishes in Studio. To create a translation give `translates` (the id of the original), `lang` and `basis` (the published version of the original you translated), without id and version. To update one give its id and version, `lang`, and `basis` when the text now follows the live original. An id in another language than `lang` is refused and the error names the right id. The id of an original with the language of the original as `lang` edits the original itself, so a translation is never saved that way: pass the `save` arguments list_behind gives for it.',
     {id:string,version:{type:'integer'},title:string,body:string,product:string,category:string,keywords:string,
-      translates:string,lang,basis:{type:'integer'},reason,sources},
+      translates:string,lang,basis:{type:'integer'},reason,sources,relies},
     ['title','body','reason']),
-  tool('list_due','Published articles due for a check, the longest wait first. An article is due when the newer of its last publish and its last check is older than REVIEW_DAYS days. Each has its public URL, when it was published and its last check under `checked`. Compare each with the real product, then call record_check or save_draft. `lang` filters the list.',{lang}),
+  tool('list_due','Published articles due for a check, the longest wait first. An article is due when a source it relies on has changed, or when the newer of its last publish and its last check is older than REVIEW_DAYS days. Those with a changed source come first and list them under `sourceChanges`: the `source`, the revision the text `follows`, the latest `revision`, why it changed, and `draftWaiting`, true when a saved draft already follows it and only needs a reviewer. They also have `check`: the id and the `relies` to give record_check, or save_draft with the correction, once you have compared the article with every source in it. Each has its public URL, when it was published and its last check under `checked`. Compare each with the real product, then call record_check or save_draft. `lang` filters the list.',{lang}),
   tool('list_behind','Translations to write on a site with several languages: for each published original, every language where the translation is missing, or is published from an older version of the original. Each has `save`, the arguments to pass to save_draft for that translation beside its text, reason and sources: `translates`, `lang` and `basis` for a missing one, its own `id`, `version`, `lang` and `basis` for an existing one. Each also has the live `original` to translate from, with its id as `originalId`, and `translation`: null when it is missing, otherwise its id, version and basis. A behind one also has `changed`, the headings of the sections of the original that changed or were added since the version the translation followed, `removed`, the headings that are gone, and `fields`, what else changed among title, product, category, keywords, opening (the text before the first heading) and order (the sequence of the sections). Translate only those and save with save_draft and the `save` arguments: `originalId` is the article in the default language and never the place for a translation. `lang` filters the list.',{lang}),
-  tool('record_check','Record that you compared a published article with the real product and it is still correct. Give what you compared as the reason and add the sources you used. Both are recorded with the person who connected you, or as the agent key when you use it. A check changes no text and publishes nothing. If the article is wrong, use save_draft instead. An id in another language than `lang` is refused.',
-    {id:string,lang,reason,sources},['id','reason'])
+  tool('record_check','Record that you compared a published article with the real product and it is still correct. Give what you compared as the reason and add the sources you used. Both are recorded with the person who connected you, or as the agent key when you use it. A check changes no text and publishes nothing. `relies` sets the sources the article rests on, without touching the text. When one of them changed it is required: read each at its latest revision, then pass the list from `check` in list_due. If the article is wrong, use save_draft instead. An id in another language than `lang` is refused.',
+    {id:string,lang,reason,sources,relies},['id','reason']),
+  tool('list_sources','Every source a published or draft guide relies on, at its latest recorded revision, with the guides that name it and the revision each follows. Compare with the real sources, then call record_source for each one that changed.',{}),
+  tool('record_source','Record that a source changed: its name as list_sources gives it, its new revision and what changed as the reason. Returns the guides that are now due because of it and no others. Recording the same revision again changes nothing. A source no guide relies on is not recorded. Going back to an earlier revision is a change, and settles the guides that still follow it. This edits and publishes nothing.',
+    {source,revision,reason},['source','revision','reason'])
 ]
 export async function rpc(db,msg,origin,by,days,languages) {
   const {id,method,params={}} = msg
@@ -53,6 +60,9 @@ export async function rpc(db,msg,origin,by,days,languages) {
   const [first] = languages
   const url = (slug,code)=>origin+articlePath(slug,languageBase(code ?? first,first))
   const spoken = list=>args.lang===undefined ? list : list.filter(a=>(a.lang ?? first)===args.lang)
+  const listed = ({id,slug,title,published,checked,lang,sourceChanges,relies})=>
+    ({id,slug,title,...(lang && {lang}),url:url(slug,lang),published,checked,
+      ...(sourceChanges && {sourceChanges,check:{id,...(lang && {lang}),relies:compared(relies,sourceChanges)}})})
   try {
     let value
     // Without `lang` nothing says which language the text is in, and the id of an original would take its translation's text.
@@ -70,16 +80,19 @@ export async function rpc(db,msg,origin,by,days,languages) {
       value = rank(scope,args.query,signals,args.lang ?? first).slice(0,5).map(a=>({...a,url:url(a.slug,a.lang)}))
     } else if (spec.name==='usefulness_report') value = await report(db,args.days)
     else if (spec.name==='list_drafts') value = spoken(await drafts(db,days,languages))
-    else if (spec.name==='list_due') value = spoken(await dueArticles(db,days,languages)).map(({id,slug,title,published,checked,lang})=>
-      ({id,slug,title,...(lang && {lang}),url:url(slug,lang),published,checked}))
+    else if (spec.name==='list_due') value = spoken(await dueArticles(db,days,languages)).map(listed)
+    else if (spec.name==='list_sources') value = await sourceList(db)
     else if (spec.name==='list_behind') value = (await behindTranslations(db,days,languages,args.lang)).map(({original:{slug,...original},...item})=>
       ({...item,original:{...original,url:url(slug)}}))
     else {
-      const {reason,sources,...article} = args
+      const {reason,sources,relies,...article} = args
       let actor
       try { actor = {...by,...evidence(reason,sources)} } catch (error) { return fail(-32602,error.message) }
-      value = spec.name==='record_check' ? await recordCheck(db,article.id,actor,days,languages,article.lang) :
-        await mutate(db,{action:'save',article},actor,days,languages)
+      if (spec.name==='record_source') {
+        value = await recordSource(db,article,actor,days,languages)
+        value.guides = value.guides.map(listed)
+      } else value = spec.name==='record_check' ? await recordCheck(db,article.id,actor,days,languages,article.lang,relies) :
+        await mutate(db,{action:'save',article,relies},actor,days,languages)
     }
     return content(JSON.stringify(value))
   } catch (error) {

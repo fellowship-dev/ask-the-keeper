@@ -1,11 +1,11 @@
 import {previewReader} from './preview.js'
-import { render, articlePath, languageBase } from './format.js'
+import { render, articlePath, compared, languageBase } from './format.js'
 import {strings, text, shipped} from './strings.js'
 import {copy, column} from './copy.js'
 
 const $ = id => document.getElementById(id)
 // The messages the Worker names by code, so a translation problem never reads as a conflicting edit.
-const coded = ['originalFirst','originalMoved','translationExists','wrongLanguage']
+const coded = ['originalFirst','originalMoved','translationExists','wrongLanguage','sourceMoved']
 let language = 0, token = '', articles = [], current = null, initial = '', busy = false
 // The site's languages when it has several, and the translation being started: {guide,lang}.
 let langs = [], pending = null
@@ -241,6 +241,8 @@ function openArticle(article, start = null) {
   $('state').textContent = pending ? t('newTranslation') : state(article)
   $('sharing').hidden = !hasLive(article)
   $('due').hidden = !article?.due
+  $('sourceChanges').hidden = !article?.sourceChanges
+  $('sourceChanges').textContent = article?.sourceChanges ? t('sourceChanged')+article.sourceChanges.map(({source,reason}) => source+(reason ? ' ('+reason+')' : '')).join(' · ') : ''
   $('title').setAttribute('aria-describedby',article?.due ? 'state due' : 'state')
   const revised = article?.version !== article?.publishedVersion
   const latest = [article?.change,!revised && article?.checked].filter(Boolean).sort((a,b) => b.time-a.time)[0]
@@ -597,11 +599,13 @@ $('correctForm').onsubmit = event => {
   event.preventDefault()
   const {id,version} = current
   const {action} = $('correctForm').dataset
+  // What this page showed as changed, not what may have been recorded since.
+  const relies = action === 'check' && current.sourceChanges ? compared(current.relies,current.sourceChanges) : undefined
   const reason = $('correctReason').value
   const sources = $('correctSources').value.split('\n').map(line => line.trim()).filter(Boolean)
   $('correctDialog').close()
   run(async () => {
-    const {article} = await request('/api/manage',{action,id,version,reason,sources,...named()})
+    const {article} = await request('/api/manage',{action,id,version,reason,sources,relies,...named()})
     await accept(article,false)
     return t(action === 'match' ? 'matchSaved' : 'checkSaved')
   })
