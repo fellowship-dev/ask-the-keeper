@@ -11,9 +11,9 @@ A file that many guides share makes all of them due each time. Point at the part
 
 ## Name the sources of a guide
 
-- **While writing.** Pass `relies` to `save_draft`: `[{"source":"ferry:src/fares.js","revision":"HASH"}]`. They take effect when a reviewer publishes that draft. In a checkout, `node sources.mjs ferry src/fares.js 'docs/fares.md#refunds'` prints this list with the hashes, for as many paths as you give it. The script is [the source check](../../.agents/skills/keep-current/scripts/sources.mjs) below. It needs no key for this, and says which lines each part covers. Read them: what is not in them is not watched. Paths start at the root of the repository.
+- **While writing.** Pass `relies` to `save_draft`: `[{"source":"ferry:src/fares.js","revision":"HASH"}]`. They take effect when a reviewer publishes that draft. In a checkout, `node sources.mjs ferry src/fares.js 'docs/fares.md#refunds'` prints this list with the hashes, for as many paths as you give it. The script is [the source check](../../.agents/skills/keep-current/scripts/sources.mjs) below. It needs no key for this, and says which lines each part covers. Read them: what is not in them is not watched. Put each path in single quotes, because a shell reads `$`, `*`, brackets and spaces its own way. Paths start at the root of the repository.
 - **For a guide that is already right.** Compare it with its sources and pass `relies` to `record_check`. The text, its version and its translations stay as they are.
-- **For a help center that names none yet.** Give your agent [the keep-current skill](../../.agents/skills/keep-current/SKILL.md) and a checkout of the product, and ask it to name the sources of every guide. It records a check for each guide that is right and saves a draft for each one that is not.
+- **For a help center that names none yet.** Give your agent [the keep-current skill](../../.agents/skills/keep-current/SKILL.md) and a checkout of the product, and ask it to name the sources of every guide. It records a check for each guide that is right and saves a draft for each one that is not. It asks you when two places in the product disagree, and reports a guide whose steps it could not compare.
 
 The list in a draft replaces the one before. A check can add sources and confirm them, and is refused when it leaves one out. To remove a source, name the rest in the next draft, or record a check with an empty list and then one with the rest. Read the rest from `check` in the guide's `list_due` entry, or from `list_sources`, before the empty check: they give the latest revisions, and the older ones in `list_drafts` would hide a change nobody compared. Without `relies` a saved draft leaves the sources alone. A guide takes up to 20. Only an original names sources. Its translations [follow the original](../../docs/setup.md#when-the-original-changes).
 
@@ -62,5 +62,6 @@ Every recorded revision stays, with who recorded it, when and why. The history o
 - In an `.mdx` file a line that starts with `#` inside a code template ends the section. Name the whole file there.
 - A renamed heading or name counts as removed, and the guide comes due. Swap the source for the new part as described [above](#name-the-sources-of-a-guide).
 - A value that moves while a line with its name stays makes the guide due once. After that, only the line that stayed is watched, until someone names the new place.
+- What a guide says is missing has no line to name: "there is no way to change the date" stays unwatched when that way arrives.
 - A change that no named source covers is not noticed. The [other jobs](keep-current.md) and REVIEW_DAYS still find it.
 - Studio shows changed sources and settles them. Naming them takes an agent.
