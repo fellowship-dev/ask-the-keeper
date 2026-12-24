@@ -26,7 +26,7 @@ export async function keys(db) {
 
 // The answer is the only place the key ever appears. What is stored cannot be turned back into it.
 export async function createKey(db,{name,power},person) {
-  const called = typeof name === 'string' ? name.trim() : ''
+  const called = typeof name === 'string' ? name.trim().normalize() : ''
   if (!called || called.length > 80 || /\p{Cc}/u.test(called)) throw new Problem(400,'Give the key a name of 1–80 characters.')
   if (!powers.includes(power)) throw new Problem(400,'Choose what the key can do: '+powers.join(' or ')+'.')
   const id = crypto.randomUUID()

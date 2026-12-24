@@ -70,8 +70,8 @@ test('only the owner and the holder of the editor key see, create and end keys',
 
 test('a key needs a name of its own and one of the two powers', async t => {
   const {ask, create} = site(t)
-  await create('Weekly check')
-  const taken = await ask({action:'create',name:'weekly CHECK',power:'all'})
+  await create('Revisión')
+  const taken = await ask({action:'create',name:' Revisio\u0301n ',power:'all'})
   assert.deepEqual([taken.status,(await taken.json()).code],[409,'keyName'])
   for (const wrong of [{name:''},{name:'  '},{name:'a'.repeat(81)},{name:'Two\nlines'},{name:7},{},{name:'x',power:'publish'},{name:'x',power:undefined}]) {
     assert.equal((await ask({action:'create',power:'all',...wrong})).status,400,JSON.stringify(wrong))

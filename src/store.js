@@ -135,7 +135,7 @@ export async function database(db) {
         person TEXT NOT NULL, time INTEGER NOT NULL, agent TEXT, PRIMARY KEY(name,part))`),
       // A key for one unattended job. Only its hash is here, and ending it removes the row.
       db.prepare(`CREATE TABLE IF NOT EXISTS keys (
-        id TEXT PRIMARY KEY, hash TEXT UNIQUE NOT NULL, name TEXT UNIQUE NOT NULL COLLATE NOCASE,
+        id TEXT PRIMARY KEY, hash TEXT UNIQUE NOT NULL, name TEXT UNIQUE NOT NULL,
         power TEXT NOT NULL, person TEXT NOT NULL, created INTEGER NOT NULL, used INTEGER)`),
       db.prepare(`CREATE TABLE IF NOT EXISTS votes (
         article TEXT NOT NULL, voter TEXT NOT NULL, helpful INTEGER NOT NULL,

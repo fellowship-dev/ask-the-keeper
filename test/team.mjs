@@ -69,7 +69,7 @@ try {
     const works = async ()=>(await ctx.request.post('/mcp',{headers:{authorization:'Bearer '+key},data:{jsonrpc:'2.0',id:1,method:'ping'}})).status()
     assert.equal(await works(),200)
     // The same name twice is refused in the person's language, and the key stays in view.
-    await p.fill('#jobName',job.toUpperCase())
+    await p.fill('#jobName',job)
     await p.click('#jobForm button')
     await p.locator('#jobNote',{hasText:words('keyName')}).waitFor()
     assert.equal(await p.inputValue('#madeKey'),key)
