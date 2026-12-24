@@ -103,6 +103,7 @@ test('every Studio and consent string exists in each shipped language and every 
     empty:['No matching articles','Sin coincidencias','Keine passenden Anleitungen'],
     draft:['Draft','Borrador','Entwurf'],
     published:['Published','Publicado','Veröffentlicht'],
+    publishedDue:['Published. It is still marked Check due, because a source changed. If the text agrees with it now, choose Still correct.','Publicado. Sigue marcada con Comprobación pendiente, porque cambió una fuente. Si el texto ya coincide con ella, elige Sigue correcto.','Veröffentlicht. Sie bleibt mit Prüfung fällig markiert, weil sich eine Quelle geändert hat. Wenn der Text jetzt mit ihr übereinstimmt, wählen Sie Stimmt noch.'],
     revision:['Draft · previous version live','Borrador · versión anterior publicada','Entwurf · vorherige Version veröffentlicht'],
     unsaved:['Unsaved edits','Cambios sin guardar','Ungespeicherte Änderungen'],
     refresh:['Reload','Recargar','Neu laden'],
@@ -211,7 +212,6 @@ test('every Studio and consent string exists in each shipped language and every 
     interface:['Interface language','Idioma de la interfaz','Sprache der Benutzeroberfläche'],
     sharedHint:['Leave a field empty to use the name or message above.','Deja un campo vacío para usar el nombre o el mensaje de arriba.','Ein leeres Feld übernimmt den Namen oder den Text von oben.'],
     behindTabs:['Behind this original: ','Atrasados respecto a este original: ','Veraltet gegenüber diesem Original: '],
-    staysDue:['It will still be marked Check due after publishing, because a source changed. Once this text agrees with it, choose Still correct.','Seguirá marcada con Comprobación pendiente después de publicar, porque cambió una fuente. Cuando este texto coincida con ella, elige Sigue correcto.','Sie bleibt nach dem Veröffentlichen mit Prüfung fällig markiert, weil sich eine Quelle geändert hat. Wenn dieser Text mit ihr übereinstimmt, wählen Sie Stimmt noch.'],
     staysBehind:['It will still be marked behind after publishing: the box that says it now follows the original is not ticked.','Seguirá marcada como atrasada después de publicar: la casilla que indica que ya sigue al original no está marcada.','Die Übersetzung bleibt nach dem Veröffentlichen als veraltet markiert: Das Häkchen, dass sie jetzt dem Original folgt, ist nicht gesetzt.']
   })
   assert.deepEqual(consent,{
