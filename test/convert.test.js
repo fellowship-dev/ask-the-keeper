@@ -54,7 +54,7 @@ test('a table keeps every value with its row and column, also under merged headi
   // The first row is the heading when all of it is bold. Values keep their commas.
   const simple = from('<table><tr><td><b>Fare</b></td><td><b>Changes</b></td></tr><tr><td>Saver</td><td>Free,<br>once</td></tr><tr><td>A|B</td><td><a href="/hc/articles/360010000009">Ask</a> <code>x|y</code></td></tr></table>')
   assert.deepEqual([simple.body, simple.warnings], ['| Fare | Changes |\n| --- | --- |\n| Saver | Free, once |\n| A\\|B | [Ask](/a/cancel-ticket) `x\\|y` |', []])
-  assert.match(markup(simple.body), /<th scope="col">Fare<\/th>.*<td>A\|B<\/td><td><a href="\/a\/cancel-ticket" rel="noreferrer">Ask<\/a> <code>x\|y<\/code><\/td>/)
+  assert.match(markup(simple.body), /<th scope="col">Fare<\/th>.*<th scope="row">A\|B<\/th><td><a href="\/a\/cancel-ticket" rel="noreferrer">Ask<\/a> <code>x\|y<\/code><\/td>/)
   // In a step it is a table too. In a bullet, or with a list in a cell, it stays on lines of its own kind.
   const prices = '<table><tr><th>Fare</th><th>Price</th></tr><tr><td>Saver</td><td>€12</td></tr></table>'
   assert.equal(from('<ol><li>'+prices+'</li></ol>').body, '**1.**\n\n| Fare | Price |\n| --- | --- |\n| Saver | €12 |')
