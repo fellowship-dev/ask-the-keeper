@@ -103,6 +103,7 @@ article{padding-top:var(--lg)}
 #differences>div,#differences p{margin:var(--sm) 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 del{color:var(--danger);text-decoration:line-through}
 ins{background:var(--mist);text-decoration:underline;text-underline-offset:3px}
+del+ins{margin-left:var(--xs)}
 #reviewCategory{color:var(--sea);font:var(--label)}
 article p,article h1,article h2{margin-block:var(--md)}
 article h2,#brandHeading,.panel h1,.consent h1{font:var(--heading)}
