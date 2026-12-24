@@ -6,9 +6,12 @@ export class Problem extends Error {
 }
 
 export const limits = {title:160, body:24000, product:64, category:64, keywords:300}
-function field(value, max, required = false) {
-  if (typeof value !== 'string' || value.length > max || (required && !value.trim())) {
-    throw new Problem(400, 'Check the article fields and length limits.','badArticle')
+// Studio shows its own words for the code. An agent reads which field to change, and by how much.
+function field(name, value, max, required = false) {
+  const text = typeof value === 'string'
+  if (!text || value.length > max || (required && !value.trim())) {
+    throw new Problem(400, name+(text && value.length > max ? ' has '+value.length+' characters.' : text ? ' is empty.' : ' is not text.')+
+      ' Give '+(required ? '1–' : 'up to ')+max+' characters.','badArticle')
   }
   return value.trim()
 }
@@ -453,7 +456,7 @@ export async function mutate(db, data, by, days, languages = []) {
   }
   if (action === 'save') {
     const draft = Object.fromEntries(Object.entries(limits).map(([key,max]) =>
-      [key,field(a[key] ?? '',max,key === 'title' || key === 'body')]))
+      [key,field(key,a[key] ?? '',max,key === 'title' || key === 'body')]))
     Object.assign(draft,identifySections(draft.body,previous))
     if (a.id == null) {
       id = crypto.randomUUID()
