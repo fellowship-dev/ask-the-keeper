@@ -138,7 +138,7 @@ test('a lookup that fails after a save never reports the saved draft as failed',
   const {env, draft, texts} = site(t)
   const logged = [], {prepare} = env.DB
   t.mock.method(console,'warn',line => logged.push(line))
-  env.DB.prepare = sql => { if (sql.startsWith('SELECT action FROM history')) throw new Error('D1 is busy'); return prepare(sql) }
+  env.DB.prepare = sql => { if (sql.startsWith('SELECT action,snapshot')) throw new Error('D1 is busy'); return prepare(sql) }
   assert.equal((await draft({})).version,1)
   assert.deepEqual([texts(),logged],[[],['The message to NOTICE_URL was not sent: Error']])
 })
