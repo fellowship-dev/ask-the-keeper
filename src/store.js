@@ -545,9 +545,9 @@ export async function mutate(db, data, by, days, languages = []) {
     db.prepare(`UPDATE relies SET follows=drafted,drafted=NULL WHERE article=? AND drafted IS NOT NULL AND ${held}`).bind(id,id,a.version)
   ]
   // The text that waits from here on starts from the published one, so it takes over no list an older version left.
-  const left = ['DELETE FROM relies WHERE follows IS NULL','UPDATE relies SET drafted=NULL WHERE drafted IS NOT NULL'].map(start =>
+  const left = a.id == null ? [] : ['DELETE FROM relies WHERE follows IS NULL','UPDATE relies SET drafted=NULL WHERE drafted IS NOT NULL'].map(start =>
     db.prepare(start+' AND article=? AND EXISTS (SELECT 1 FROM answers WHERE id=? AND version=? AND version=liveVersion)').bind(id,id,a.version))
-  const before = [...link,...(a.id == null ? [] : [...left,...rests])]
+  const before = [...link,...left,...(a.id == null ? [] : rests)]
   const results = await db.batch([
     ...before,
     db.prepare(sql+' RETURNING id').bind(...args),

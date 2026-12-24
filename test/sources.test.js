@@ -271,7 +271,7 @@ test('a draft an older version published leaves no revision behind, and a later 
     await moved(fares,'ccc333')
     await edit(live, {body:'Ask within 14 days.'}, [at(fares,'ccc333'), at(desk,'d1')])
     const text = JSON.stringify({title:live.title, body:'Ask at the desk.', product:'', category:live.category, keywords:'', sectionIds:[], lastSectionId:0})
-    await env.DB.prepare('UPDATE answers SET draft=?1,live=?1,version=version+2,liveVersion=version+2,published=?2 WHERE id=?3').bind(text,Date.now(),live.id).run()
+    await env.DB.prepare('UPDATE answers SET draft=?,live=?,version=version+2,liveVersion=version+2,published=? WHERE id=?').bind(text,text,Date.now(),live.id).run()
     return studio(live.id)
   }
   const guide = await returned(refund)

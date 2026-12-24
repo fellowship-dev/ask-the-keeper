@@ -13,7 +13,10 @@ export function fixture(t) {
     // D1 prepares lazily, including statements batched with schema creation. Each one that runs is counted.
     const ran = () => { statements++; return db.prepare(sql) }
     return {
-      bind: (...values) => prepare(sql, values),
+      bind: (...values) => {
+        assert.ok(!values.includes(undefined), 'D1 binds no undefined: '+sql)
+        return prepare(sql, values)
+      },
       first: async () => ran().get(...args) ?? null,
       all: async () => ({results: ran().all(...args)}),
       run: async () => ({meta: ran().run(...args)})
