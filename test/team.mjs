@@ -31,8 +31,14 @@ try {
     assert.equal(await p.locator('input[type=password]').count(),0)
     assert.equal(await p.locator('#login button:visible').count(),1)
     await shot('signin')
+    // Signing in leaves the page without the browser asking about unsaved changes. A draft with unsaved text still asks.
+    let prompts = 0
+    p.on('dialog',d=>{ if (d.type()==='beforeunload') { prompts++; d.dismiss() } })
+    await p.route('https://accounts.google.com/**',route=>route.fulfill({contentType:'text/html',body:'Google'}))
+    await Promise.race([p.waitForURL(/accounts\.google\.com/),p.waitForEvent('dialog'),p.click('#google').then(()=>new Promise(()=>{}))])
+    assert.equal(prompts,0,'Sign-in asked about unsaved changes')
     await p.setExtraHTTPHeaders(owner)
-    await p.reload()
+    await p.goto('/studio')
     await p.locator('#workspace').waitFor()
     assert.equal(await p.locator('html').getAttribute('lang'),language['x-test-language'])
     assert(await p.locator('#language').isHidden())
@@ -98,6 +104,10 @@ try {
     await p.click('#new')
     await p.fill('#title','When does boarding close?')
     await p.fill('#body','Boarding closes 10 minutes before departure. Checked on '+device+'.')
+    const asked = p.waitForEvent('dialog')
+    await p.evaluate(()=>{ setTimeout(()=>location.assign('/')) })
+    await asked
+    assert.equal(prompts,1)
     await p.click('#save')
     await p.locator('#lastChange',{hasText:member}).waitFor()
     const manage = (data,as=who(member))=>ctx.request.post('/api/manage',{headers:{origin:baseURL,...as},data})
