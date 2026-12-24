@@ -21,7 +21,7 @@ const tools = [
     {query:string,product:string,lang},['query']),
   tool('usefulness_report','Anonymous search gaps, article views, reading, copies and feedback. Last 7 UTC days by default.',
     {days:{type:'integer',minimum:1,maximum:90}}),
-  tool('list_drafts','Read internal drafts, including IDs, versions and the latest change to each. On a site with several languages each has its `lang`, a translation names its original under `translates` and says whether it is `behind`, and `lang` filters the list. A draft with `sentBack` was refused by a reviewer: it has the `person`, the `reason` and the `time`. Answer the reason with a corrected draft through save_draft, or leave the draft alone. Never save the same text again.',{lang}),
+  tool('list_drafts','Read internal drafts, including IDs, versions and the latest change to each. On a site with several languages each has its `lang`, a translation names its original under `translates` and says whether it is `behind`, and `lang` filters the list. A draft with `sentBack` was refused by a reviewer: it has the `person`, the `reason` and the `time`. Answer the reason with a corrected draft through save_draft, or leave the draft alone. Saving the same text again is refused. `change` stays the last change to the text.',{lang}),
   tool('save_draft','Create a private draft or replace it with all fields using id and version. Give the reason for the change and the sources it rests on. Both are recorded with the person who connected you, or as the key you use. Name what the text rests on in `relies`; without it the sources stay as they were. A reviewer publishes in Studio. To create a translation give `translates` (the id of the original), `lang` and `basis` (the published version of the original you translated), without id and version. To update one give its id and version, `lang`, and `basis` when the text now follows the live original. An id in another language than `lang` is refused and the error names the right id. The id of an original with the language of the original as `lang` edits the original itself, so a translation is never saved that way: pass the `save` arguments list_behind gives for it.',
     {id:string,version:{type:'integer'},slug,title:string,body:string,product:string,category:string,keywords:string,
       translates:string,lang,basis:{type:'integer'},reason,sources,relies},
@@ -117,7 +117,7 @@ export async function rpc(db,msg,origin,by,days,languages,tell) {
         throw new Problem(400,'The address of a guide never changes. Leave out slug.')
       } else if (spec.name==='record_check') value = await recordCheck(db,article.id,actor,days,languages,article.lang,relies)
       else {
-        value = await mutate(db,{action:'save',article,relies},actor,days,languages)
+        value = await mutate(db,{action:'save',article,relies,agent:true},actor,days,languages)
         if (tell) await tell(async ()=>await firstDraft(db,value) && {draft:value,reason:actor.reason,key:keyName})
       }
     }

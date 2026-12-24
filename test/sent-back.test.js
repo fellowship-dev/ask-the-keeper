@@ -49,7 +49,9 @@ test('a draft sent back keeps its text and its sources, and readers see no chang
   assert.deepEqual(text(back),text(waiting))
   assert.deepEqual([back.version,back.publishedVersion,back.updated],[waiting.version+1,live.publishedVersion,waiting.updated])
   assert.deepEqual(back.relies,waiting.relies)
-  assert.deepEqual(back.sentBack,{person:'ana@example.org',reason,time:back.change.time})
+  assert.deepEqual({...back.sentBack,time:0},{person:'ana@example.org',reason,time:0})
+  // An agent finds its own draft by the sources it gave.
+  assert.deepEqual(back.change,waiting.change)
   // The guide is still due. No draft only needs a reviewer now.
   assert.deepEqual([back.due,back.sourceChanges[0].draftWaiting],[true,false])
   assert.deepEqual(await find(live.id),back)
@@ -57,7 +59,7 @@ test('a draft sent back keeps its text and its sources, and readers see no chang
   // An action an older Studio has no word for would keep it from opening the guide.
   const [entry,...earlier] = await trail(live.id)
   assert.deepEqual(earlier,entries)
-  assert.deepEqual({...entry,time:0},{version:back.version,action:'save',person:'ana@example.org',agent:null,reason,sources:[],time:0,kept:false})
+  assert.deepEqual({...entry,time:0},{version:back.version,action:'save',person:'ana@example.org',agent:null,reason,sources:[],time:0,kept:false,sentBack:true})
   // The sources of the draft go live with it.
   assert.deepEqual((await publish(back)).relies,[at('ferry:desk.md','d1'),at('ferry:fares.js','b2')])
 })
@@ -142,7 +144,7 @@ test('of a refusal and a save or a publish at once, one wins whole', async t => 
     assert.deepEqual(await find(waiting.id),back)
     assert.equal(back.sentBack.reason,reason)
   }
-  // Of two reviewers the first one's reason stands.
+  // Of two reviewers who read the same version the first one's reason stands.
   const waiting = await draft()
   let back
   between(async () => { back = await sendBack(waiting) })
@@ -150,20 +152,81 @@ test('of a refusal and a save or a publish at once, one wins whole', async t => 
   assert.deepEqual([await find(waiting.id),(await trail(waiting.id)).length],[back,2])
 })
 
-test('one draft gets one answer, and a corrected draft can be sent back again', async t => {
-  const {draft, sendBack, send, refusal, find, trail} = site(t)
+test('a second refusal replaces the reason, and history keeps both', async t => {
+  const {draft, sendBack, find, trail, publish} = site(t)
+  const first = await sendBack(await draft(),{reason:'Wrong.'})
+  const second = await sendBack(first)
+  assert.deepEqual([second.version,second.sentBack.reason,second.change],[first.version+1,reason,first.change])
+  assert.deepEqual(await find(first.id),second)
+  assert.deepEqual((await trail(first.id)).map(entry => [entry.reason,!!entry.sentBack]),[[reason,true],['Wrong.',true],['Refunds take 14 days (#9)',false]])
+  assert.equal((await publish(second)).sentBack,undefined)
+})
+
+test('history keeps marking every refusal, and no other save with a reason', async t => {
+  const {draft, sendBack, find, trail, publish} = site(t)
   const back = await sendBack(await draft())
-  assert.match(await refusal(409,send(back,{reason:'Another reason.'})),/Only a draft that waits/)
-  assert.deepEqual(await find(back.id),back)
   const corrected = await draft({body:'Ask before six.'},back)
   assert.equal('sentBack' in corrected,false)
   const again = await sendBack(corrected,{reason:'Say where the desk is.'})
   assert.equal(again.sentBack.reason,'Say where the desk is.')
   assert.deepEqual((await trail(back.id)).map(entry => entry.reason),['Say where the desk is.','Refunds take 14 days (#9)',reason,'Refunds take 14 days (#9)'])
+  await publish(await draft({body:'Ask at the pier before six.'},again))
+  assert.equal((await find(back.id)).sentBack,undefined)
+  assert.deepEqual((await trail(back.id)).map(entry => [entry.version,!!entry.sentBack]),[[6,false],[5,false],[4,true],[3,false],[2,true],[1,false]])
+  const both = site(t,bilingual)
+  const original = await both.publish(await both.save({title:'Cambiar correo',body:'Abre tu cuenta.'}))
+  const live = await both.publish((await both.json(both.translate(original))).article)
+  await both.publish(await both.save({...original,body:'Abre  tu cuenta.'}))
+  await both.change({action:'match',id:live.id,version:live.version,reason:'Only a space'})
+  assert.deepEqual((await both.trail(live.id)).map(entry => [entry.action,entry.reason,'sentBack' in entry]),
+    [['publish','Only a space',false],['save','Only a space',false],['publish',null,false],['save',null,false]])
+})
+
+test('an agent cannot save the refused text again, a person can', async t => {
+  const {env, json, call, draft, sendBack, refused, find, rows, save, read, publish, between} = site(t)
+  const live = await publish(await draft({},null,[at('ferry:fares.js','a1')]))
+  const back = await sendBack(await draft({body:'Ask within 14 days.'},live,[at('ferry:fares.js','a1')]))
+  const {title,body,category,keywords} = back
+  const same = {title,body:' '+body,category,keywords,id:back.id,version:back.version,reason:'Again'}
+  const before = [await rows('answers'),await rows('history'),await rows('relies'),await rows('revisions')]
+  const connected = {...ana,mcp:true,agent:'Ferry Desk'}
+  const {key} = await json(call('/api/keys',{action:'create',name:'job',power:'all'},env.EDITOR_TOKEN))
+  const answers = [await refused('save_draft',same),await refused('save_draft',{...same,relies:[at('ferry:desk.md','d1')]}),
+    await refused('save_draft',same,connected),
+    (await json(call('/mcp',rpc('tools/call',{name:'save_draft',arguments:same}),key))).result.content[0].text]
+  for (const said of answers) assert.ok(said.startsWith('A reviewer sent this draft back: '+reason),said)
+  assert.deepEqual([await rows('answers'),await rows('history'),await rows('relies'),await rows('revisions')],before)
+  // A refusal that lands while an agent saves the text it was about wins, and the same text is refused after it too.
+  const other = await draft({title:'Can I bring a dog?'})
+  let answered
+  between(async () => { answered = await sendBack(other) })
+  const again = {...refund,title:'Can I bring a dog?',id:other.id,reason:'Again'}
+  assert.match(await refused('save_draft',{...again,version:other.version}),/The article changed/)
+  assert.deepEqual(await find(other.id),answered)
+  assert.match(await refused('save_draft',{...again,version:answered.version}),/sent this draft back/)
+  // One changed word is an answer, and so is a person's decision to let the text wait again.
+  assert.equal((await read('save_draft',{...again,version:answered.version,body:'Ask.'})).sentBack,undefined)
+  const kept = await save(back)
+  assert.deepEqual([kept.sentBack,kept.body,kept.version],[undefined,back.body,back.version+1])
+  // Once nothing is refused, the same text is an ordinary save.
+  assert.equal((await read('save_draft',{...same,version:kept.version})).version,kept.version+1)
+})
+
+test('a refused translation with the same words is accepted when it follows a newer original', async t => {
+  const {save, publish, translate, json, sendBack, find, read, refused} = site(t,bilingual)
+  const original = await publish(await save({title:'Cambiar correo',body:'Abre tu cuenta.'}))
+  const back = await sendBack((await json(translate(original))).article)
+  const same = {...english,id:back.id,version:back.version,lang:'en',reason:'Again'}
+  await refused('save_draft',same)
+  assert.match(await refused('save_draft',{...same,basis:original.publishedVersion}),/sent this draft back/)
+  const newer = await publish(await save({...original,body:'Abre tu cuenta ahora.'}))
+  const saved = await read('save_draft',{...same,basis:newer.publishedVersion})
+  assert.deepEqual([saved.sentBack,saved.basis],[undefined,newer.publishedVersion])
+  assert.deepEqual(await find(back.id),saved)
 })
 
 test('a save, a publish, a withdrawal and the published text each end it', async t => {
-  const {draft, publish, change, save, sendBack, find, rows} = site(t)
+  const {draft, publish, change, save, send, sendBack, refusal, find, rows} = site(t)
   const live = await publish(await draft())
   const refused = async (article, body) => sendBack(await draft({body},article))
   const saved = await save({...await refused(live,'One.'),body:'One, by a person.'})
@@ -176,9 +239,12 @@ test('a save, a publish, a withdrawal and the published text each end it', async
   const gone = await change({action:'unpublish',id,version})
   assert.deepEqual([gone.sentBack,gone.publishedVersion,gone.body],[undefined,null,'Four.'])
   assert.deepEqual(await find(id),{...gone})
-  // A withdrawn text waits like any other and can be answered too.
-  assert.equal((await sendBack(gone)).sentBack.reason,reason)
-  assert.equal((await rows('returned')).length,1)
+  // A withdrawal is the reviewer's own decision, and no refusal may hide it. A draft saved after it can be answered.
+  const before = await rows('returned')
+  await refusal(409,send(gone))
+  assert.deepEqual([await find(id),await rows('returned')],[gone,before])
+  const again = await draft({body:'Five.'},gone)
+  assert.equal((await sendBack(again)).sentBack.reason,reason)
 })
 
 test('deleting a draft that was sent back leaves no row of it', async t => {
