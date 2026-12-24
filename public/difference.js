@@ -49,8 +49,8 @@ function words(was, now) {
 }
 // A changed picture as a part of its own, with its address under `picture` and what it shows as the text.
 function illustrated({kind,text}) {
-  return text.split(/(!\[[^\]\n]*\]\(\/media\/[\w.-]+\.(?:png|jpe?g|webp|avif|gif)\))/i).map(piece => {
-    const [,shows,picture] = piece.match(/^!\[([^\]\n]*)\]\((\/media\/[\w.-]+\.(?:png|jpe?g|webp|avif|gif))\)$/i) ?? []
+  return text.split(/(!\[[^\]\n]+\]\(\/media\/[\w.-]+\.(?:png|jpe?g|webp|avif|gif)\))/i).map(piece => {
+    const [,shows,picture] = piece.match(/^!\[([^\]\n]+)\]\((\/media\/[\w.-]+\.(?:png|jpe?g|webp|avif|gif))\)$/i) ?? []
     return picture ? {kind,text:shows,picture} : {kind,text:piece}
   }).filter((part,_,all) => part.picture || (all.length > 1 ? part.text.trim() : part.text))
 }

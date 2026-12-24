@@ -56,6 +56,13 @@ test('the agent key adds a picture and can neither list nor remove one', async t
   assert.equal((await call('/api/pictures',{remove:path},env.AGENT_TOKEN)).status,403)
   assert.equal((await call('/api/manage',undefined,env.AGENT_TOKEN)).status,401)
   assert.equal((await call(path)).status,200)
+  // Fifty a day, so a job in a loop cannot fill the database. A person can go on, and so can the key a day later.
+  const other = n => Buffer.concat([png.subarray(0,8),Buffer.from('picture '+n)])
+  for (let n = 1; n < 50; n++) assert.equal((await send(other(n),{token:env.AGENT_TOKEN})).status,200)
+  assert.equal((await send(other(50),{token:env.AGENT_TOKEN})).status,429)
+  assert.equal((await send(other(50),{access:person('writer')})).status,200)
+  await env.DB.prepare('UPDATE pictures SET time=time-86400000').run()
+  assert.equal((await send(other(51),{token:env.AGENT_TOKEN})).status,200)
   for (const weak of ['short',env.EDITOR_TOKEN]) {
     env.AGENT_TOKEN = weak
     if (weak === 'short') assert.equal((await send(png,{token:weak})).status,401)

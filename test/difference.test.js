@@ -75,8 +75,8 @@ test('a changed picture is one part with its address, beside the words that chan
   assert.deepEqual(parts('Wait here.\n\n'+old,'Wait here.\n\n'+now),
     [[{kind:'del',text:'The **old** gate',picture:'/media/a1.png'},{kind:'ins',text:'The new gate',picture:'/media/b2.webp'}]])
   assert.deepEqual(parts('Wait here.','Wait here.\n\n'+now),[[{kind:'ins',text:'The new gate',picture:'/media/b2.webp'}]])
-  // A video, and a picture from another site that readers never see as one, stay text.
-  for (const line of ['![Walk](/media/walk.webm)','![Gate](https://example.org/gate.png)']) {
+  // What readers do not see as a picture stays text: without a description, a video, from another site.
+  for (const line of ['![](/media/a1.png)','![Walk](/media/walk.webm)','![Gate](https://example.org/gate.png)']) {
     assert.deepEqual(parts('Wait.','Wait.\n\n'+line).flat().filter(part => part.picture),[])
   }
 })
