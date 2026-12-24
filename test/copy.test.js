@@ -20,7 +20,28 @@ test('every Studio and consent string exists in each shipped language and every 
     agentRights:['Agents can search, read reports, save drafts with a reason and record that a published article was checked or a source changed. Only a reviewer can publish, in Studio.','El agente podrá buscar, ver informes, guardar borradores con un motivo y registrar que se comprobó un artículo publicado o que cambió una fuente. Solo un revisor puede publicar, en el editor.','Agenten können suchen, Berichte lesen, Entwürfe mit einer Begründung speichern und eintragen, dass eine veröffentlichte Anleitung geprüft oder eine Quelle geändert wurde. Veröffentlichen kann nur ein Redakteur, im Studio.'],
     agentRightsLanguages:['Agents can search, read reports, save drafts with a reason, translations included, and record that a published article was checked or a source changed. Only a reviewer can publish, in Studio.','El agente podrá buscar, ver informes, guardar borradores con un motivo, también traducciones, y registrar que se comprobó un artículo publicado o que cambió una fuente. Solo un revisor puede publicar, en el editor.','Agenten können suchen, Berichte lesen, Entwürfe mit einer Begründung speichern, auch Übersetzungen, und eintragen, dass eine veröffentlichte Anleitung geprüft oder eine Quelle geändert wurde. Veröffentlichen kann nur ein Redakteur, im Studio.'],
     connected:['Connected agents','Agentes conectados','Verbundene Agenten'],
-    connectedHelp:['An agent that uses the agent key is not listed. To stop it, change that key.','Un agente que usa la clave del agente no aparece aquí. Para detenerlo, cambia esa clave.','Ein Agent, der den Agentenschlüssel verwendet, steht nicht in der Liste. Um ihn zu stoppen, ändern Sie diesen Schlüssel.'],
+    connectedHelp:['An agent that uses a key is not listed here. To stop it, the owner ends or changes its key.','Un agente que usa una clave no aparece aquí. Para detenerlo, el propietario anula o cambia su clave.','Ein Agent, der einen Schlüssel verwendet, steht nicht in dieser Liste. Um ihn zu stoppen, widerruft oder ändert der Inhaber den Schlüssel.'],
+    jobKeys:['Keys for unattended jobs','Claves para tareas automáticas','Schlüssel für automatische Jobs'],
+    jobKeysHelp:['A job that runs with nobody at a browser connects with a key. Give each job its own: History then names it, and you can end it alone.','Una tarea que corre sin nadie frente al navegador se conecta con una clave. Dale a cada tarea la suya: así el historial la nombra y puedes anularla sin afectar a las demás.','Ein Job, der ohne Person am Browser läuft, verbindet sich mit einem Schlüssel. Geben Sie jedem Job einen eigenen: Dann nennt ihn der Verlauf, und Sie können ihn einzeln widerrufen.'],
+    jobName:['Name of the job','Nombre de la tarea','Name des Jobs'],
+    jobNameExample:['GitHub source check','Revisión de fuentes en GitHub','Quellenprüfung auf GitHub'],
+    jobPower:['What it can do','Qué puede hacer','Was er darf'],
+    sourcesPower:['Report changed sources only','Solo informar cambios de fuentes','Nur geänderte Quellen melden'],
+    sourcesPowerHelp:['It sees the names of your sources and the published guides that name them. It records that a source changed, which can make a guide due or settle one. If NOTICE_URL is set, that can post its reason to your team’s channel.','Ve los nombres de tus fuentes y las guías publicadas que las nombran. Registra que una fuente cambió, y con eso una guía puede quedar pendiente de comprobación o dejar de estarlo. Si NOTICE_URL está configurada, eso puede enviar su motivo al canal de tu equipo.','Er sieht die Namen Ihrer Quellen und die veröffentlichten Anleitungen, die sie nennen. Er trägt ein, dass sich eine Quelle geändert hat. Dadurch kann die Prüfung einer Anleitung fällig werden oder sich erledigen. Ist NOTICE_URL gesetzt, kann dabei seine Begründung im Kanal Ihres Teams erscheinen.'],
+    allPower:['All agent tools and pictures','Todas las herramientas e imágenes','Alle Werkzeuge und Bilder'],
+    allPowerHelp:['It reads reports, reads and replaces every draft, records checks and changed sources, and adds pictures, which are public at once. It cannot publish a guide.','Lee informes, lee y reemplaza cualquier borrador, registra comprobaciones y cambios en las fuentes, y agrega imágenes, que son públicas de inmediato. No puede publicar una guía.','Er liest Berichte, liest und ersetzt jeden Entwurf, trägt Prüfungen und geänderte Quellen ein und fügt Bilder hinzu, die sofort öffentlich sind. Eine Anleitung veröffentlichen kann er nicht.'],
+    createKey:['Create key','Crear clave','Schlüssel erstellen'],
+    newKey:['New key','Clave nueva','Neuer Schlüssel'],
+    newKeyHelp:['Copy it now into the secret storage of the job. It is not shown again.','Cópiala ahora en el almacén de secretos de la tarea. No se volverá a mostrar.','Kopieren Sie ihn jetzt in den Geheimnisspeicher des Jobs. Er wird nicht noch einmal angezeigt.'],
+    copyKey:['Copy key','Copiar clave','Schlüssel kopieren'],
+    keyCopied:['Key copied','Clave copiada','Schlüssel kopiert'],
+    madeBy:['Created by ','Creada por ','Erstellt durch '],
+    lastUsed:['last used ','último uso: ','zuletzt verwendet: '],
+    neverUsed:['not used yet','sin uso todavía','noch nicht verwendet'],
+    endKey:['End key','Anular clave','Schlüssel widerrufen'],
+    noKeys:['No keys yet.','Todavía no hay claves.','Noch keine Schlüssel.'],
+    keyEnded:['Key ended. The job has no access any more.','Clave anulada. La tarea ya no tiene acceso.','Schlüssel widerrufen. Der Job hat keinen Zugriff mehr.'],
+    keyName:['A key with this name exists. Choose another name.','Ya existe una clave con este nombre. Elige otro.','Es gibt schon einen Schlüssel mit diesem Namen. Wählen Sie einen anderen.'],
     noConnections:['No agent is connected with Google sign-in.','Ningún agente está conectado con Google.','Kein Agent ist über die Google-Anmeldung verbunden.'],
     approved:['Approved ','Autorizado el ','Bestätigt am '],
     endsOn:['ends ','termina el ','endet am '],
@@ -59,6 +80,10 @@ test('every Studio and consent string exists in each shipped language and every 
     keyHolder:['an access key','una clave de acceso','einen Zugangsschlüssel'],
     editorKey:['the editor key','la clave de edición','den Redaktionsschlüssel'],
     agentKey:['the agent key','la clave del agente','den Agentenschlüssel'],
+    byKey:['Key: ','Clave: ','Schlüssel: '],
+    badKeyName:['Give the key a name of 1 to 80 characters, none of them invisible.','Dale a la clave un nombre de 1 a 80 caracteres, sin caracteres invisibles.','Geben Sie dem Schlüssel einen Namen mit 1 bis 80 Zeichen, ohne unsichtbare Zeichen.'],
+    ownerOnly:['Only the owner can manage keys. Reload this page.','Solo el propietario puede gestionar las claves. Recarga esta página.','Nur der Inhaber kann Schlüssel verwalten. Laden Sie diese Seite neu.'],
+    namedKey:['the key “{name}”','la clave «{name}»','den Schlüssel „{name}“'],
     invited:['Join the help center team. Use the invited Google account.','Únete al equipo del centro de ayuda. Usa la cuenta de Google invitada.','Treten Sie dem Team des Hilfecenters bei. Verwenden Sie das eingeladene Google-Konto.'],
     joining:['Accept the invitation as','Acepta la invitación con','Einladung annehmen als'],
     join:['Accept invitation','Aceptar invitación','Einladung annehmen'],
@@ -262,7 +287,7 @@ test('every Studio and consent string exists in each shipped language and every 
   assert.ok(asked.length > 100)
   for (const [, key] of asked) assert.ok(key in copy, 'Studio asks for '+key)
   // Each refusal the Worker names by code is one Studio says in its own words.
-  const refusals = await Promise.all(['store','pictures','branding'].map(name => readFile('src/'+name+'.js', 'utf8')))
+  const refusals = await Promise.all(['store','pictures','branding','keys','app'].map(name => readFile('src/'+name+'.js', 'utf8')))
   const codes = refusals.flatMap(source => Array.from(source.matchAll(/new Problem\([^\n]*(?:\n[^\n]*)?,'([a-z]+[A-Z]\w+)'\)/g), match => match[1]))
   const coded = studio.match(/const coded = \[([^\]]+)\]/)[1].match(/\w+/g)
   assert.deepEqual([...new Set(codes)].sort(), [...coded].sort())

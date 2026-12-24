@@ -6,13 +6,13 @@ The address is `https://YOUR-WORKER/mcp` over Streamable HTTP. [The setup guide]
 
 | | A person connects a client | An unattended job uses the key |
 | --- | --- | --- |
-| Needs | [Google sign-in](https://github.com/fellowship-dev/ask-the-keeper/blob/main/docs/setup.md#google-sign-in) on the installation and a client that supports OAuth and dynamic registration. No custom headers. | The AGENT_TOKEN secret set on the Worker, sent as an Authorization bearer token from the job's secret storage. |
-| Who starts it | A writer or reviewer signed in with Google chooses **Settings → Connect an agent → Copy MCP address**, then approves the client in a browser. | The owner sets the secret and gives it to the job. |
-| Recorded as | That person's Google address and the client's name, as the client registered it. The first 120 characters are kept. The name is unverified. | `agent-key`, with no client name. Studio shows **the agent key**, in the reviewer's interface language (**la clave del agente**, **den Agentenschlüssel**). A change the key made before the two keys were told apart reads `key`, and Studio shows **an access key**. Name the automation at the start of every `reason`. |
-| Ends | 30 days after approval at the latest. Earlier when the member is removed. A person approves again. | When the owner changes or removes the secret. |
-| Limits | A person must be at a browser to approve. A job can reuse the approval only while its client keeps the grant between runs. | One key per installation. It identifies no person and no job. Whoever holds it can read and replace every draft, read reports, record a check of any published article and put pictures on the web at your address, up to 50 a day. |
+| Needs | [Google sign-in](https://github.com/fellowship-dev/ask-the-keeper/blob/main/docs/setup.md#google-sign-in) on the installation and a client that supports OAuth and dynamic registration. No custom headers. | [A key for the job](https://github.com/fellowship-dev/ask-the-keeper/blob/main/docs/setup.md#a-key-for-each-job) created in Studio, or the AGENT_TOKEN secret set on the Worker. Sent as an Authorization bearer token from the job's secret storage. The scripts read either from AGENT_TOKEN. |
+| Who starts it | A writer or reviewer signed in with Google chooses **Settings → Connect an agent → Copy MCP address**, then approves the client in a browser. | The owner creates the key, or sets the secret, and gives it to the job. |
+| Recorded as | That person's Google address and the client's name, as the client registered it. The first 120 characters are kept. The name is unverified. | `agent-key`, with the name of the key as `agent`. Studio shows **the key “Weekly check”**. AGENT_TOKEN has no name: Studio shows **the agent key**, in the reviewer's interface language (**la clave del agente**, **den Agentenschlüssel**). A change the key made before the two keys were told apart reads `key`, and Studio shows **an access key**. Name the automation at the start of every `reason`. |
+| Ends | 30 days after approval at the latest. Earlier when the member is removed. A person approves again. | When the owner ends the key, or changes or removes the secret. |
+| Limits | A person must be at a browser to approve. A job can reuse the approval only while its client keeps the grant between runs. | It identifies no person. A key made to report changed sources only can call `list_sources` and `record_source` and is refused everything else. To it, `list_sources` returns only `source`, `revision` and the published `guides` with `id`, `slug`, `title` and `revision`, and `record_source` returns only the `id`, `slug` and `title` of each guide. Whoever holds any other key can read and replace every draft, read reports, record a check of any published article and put pictures on the web at your address, up to 50 a day for all keys together. |
 
-The Worker accepts the key only when AGENT_TOKEN has at least 32 characters, differs from EDITOR_TOKEN and matches the bearer token exactly. Otherwise it refuses the request. Never put the key in source, a prompt, a log, a URL, a `reason` or a guide.
+The Worker accepts AGENT_TOKEN only when it has at least 32 characters, does not start with `keeper_`, differs from EDITOR_TOKEN and matches the bearer token exactly. Otherwise it refuses the request. Never put the key in source, a prompt, a log, a URL, a `reason` or a guide.
 
 ## Tools
 
@@ -37,7 +37,8 @@ A tool call cannot carry a picture. With the key, `node scripts/keeper.mjs pictu
 | --- | --- |
 | Send a PNG, JPEG or WebP image. | Another kind of file. |
 | Request too large. | Over 500 KB. Crop it to the part that matters, or save it as JPEG or WebP. |
-| The agent key added 50 pictures in one day. Add this one in Studio, or wait. | The limit for the key. Look for a job that takes the same screenshot again and again. |
+| This key can only report changed sources, with list_sources and record_source. | The key was made for the source check alone. This job needs one with all agent tools. For a picture the message ends after "sources". |
+| Agent keys added 50 pictures in one day. Add this one in Studio, or wait. | The limit for all keys together. Look for a job that takes the same screenshot again and again. |
 | Check your access key. | The key is wrong, or the installation is older and takes pictures only in Studio. |
 
 ## The version rule

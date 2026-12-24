@@ -285,6 +285,8 @@ async function studio(page, device) {
     await page.locator('#brandName-de').scrollIntoViewIfNeeded()
     await fill()
     await page.locator('#applyBrand').click()
+    // The message of an earlier save can still be there. The dialog closes when this one is done.
+    await page.locator('#branding').waitFor({state:'hidden'})
     await message('brandSaved')
     return Promise.all(['es','en','de'].map(async lang => { const {name,description} = (await catalog(lang)).site; return [name,description] }))
   }

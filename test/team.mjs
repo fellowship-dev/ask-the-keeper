@@ -1,6 +1,7 @@
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 import {mkdir} from 'node:fs/promises'
+import {copy} from '../public/copy.js'
 
 const browser = await chromium.launch()
 const baseURL='https://127.0.0.1:8791'
@@ -49,6 +50,47 @@ try {
     await p.click('#agent')
     await p.click('#copyAgent')
     assert.equal(await p.evaluate(()=>navigator.clipboard.readText()),baseURL+'/mcp')
+    // The owner creates a key for a job, copies it once and ends it.
+    const words = key=>copy[key][device==='mobile'?1:0]
+    const job = words('jobNameExample')
+    await p.locator('#jobNote',{hasText:words('noKeys')}).waitFor()
+    assert.equal(await p.locator('#powerHelp').innerText(),words('sourcesPowerHelp'))
+    await p.locator('#jobs').scrollIntoViewIfNeeded()
+    await shot('keys-new')
+    await p.fill('#jobName',job)
+    await p.click('#jobForm button')
+    await p.locator('#copyKey:focus').waitFor()
+    await p.click('#copyKey')
+    await p.locator('#copyKey',{hasText:words('keyCopied')}).waitFor()
+    const key = await p.evaluate(()=>navigator.clipboard.readText())
+    assert.match(key,/^keeper_[0-9a-f]{64}$/)
+    await p.locator('#keys').scrollIntoViewIfNeeded()
+    await shot('keys-created')
+    const works = async ()=>(await ctx.request.post('/mcp',{headers:{authorization:'Bearer '+key},data:{jsonrpc:'2.0',id:1,method:'ping'}})).status()
+    assert.equal(await works(),200)
+    // The same name twice is refused in the person's language, and the key stays in view.
+    await p.fill('#jobName',job)
+    await p.click('#jobForm button')
+    await p.locator('#jobNote',{hasText:words('keyName')}).waitFor()
+    assert.equal(await p.inputValue('#madeKey'),key)
+    await p.keyboard.press('Escape')
+    await p.locator('#agents').waitFor({state:'hidden'})
+    // The browser tells the page that the dialog closed a moment after it is gone.
+    await p.waitForFunction(()=>document.getElementById('madeKey').value==='')
+    await p.click('#options')
+    await p.click('#agent')
+    const listed = p.locator('#keys section',{hasText:job})
+    await listed.locator('small',{hasText:words('lastUsed').trim()}).waitFor()
+    assert(await p.locator('#made').isHidden())
+    assert((await listed.innerText()).includes(words('madeBy')+'editor@example.org'))
+    await listed.scrollIntoViewIfNeeded()
+    await shot('keys-listed')
+    p.once('dialog',d=>d.accept())
+    await listed.locator('.remove').click()
+    await p.locator('#jobNote',{hasText:words('keyEnded')}).waitFor()
+    await p.locator('#jobName:focus').waitFor()
+    assert.equal(await p.locator('#keys section').count(),0)
+    assert.equal(await works(),401)
     await p.keyboard.press('Escape')
     await p.click('#team')
     await p.locator('#people[aria-busy=false]').waitFor()

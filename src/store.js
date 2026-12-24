@@ -132,7 +132,11 @@ export async function database(db) {
       db.prepare('CREATE INDEX IF NOT EXISTS relies_source ON relies(source)'),
       db.prepare(`CREATE TABLE IF NOT EXISTS pictures (
         name TEXT NOT NULL, part INTEGER NOT NULL, data TEXT NOT NULL,
-        person TEXT NOT NULL, time INTEGER NOT NULL, PRIMARY KEY(name,part))`),
+        person TEXT NOT NULL, time INTEGER NOT NULL, agent TEXT, PRIMARY KEY(name,part))`),
+      // A key for one unattended job. Only its hash is here, and ending it removes the row.
+      db.prepare(`CREATE TABLE IF NOT EXISTS keys (
+        id TEXT PRIMARY KEY, hash TEXT UNIQUE NOT NULL, name TEXT UNIQUE NOT NULL,
+        power TEXT NOT NULL, person TEXT NOT NULL, created INTEGER NOT NULL, used INTEGER)`),
       db.prepare(`CREATE TABLE IF NOT EXISTS votes (
         article TEXT NOT NULL, voter TEXT NOT NULL, helpful INTEGER NOT NULL,
         PRIMARY KEY (article, voter))`),
@@ -142,11 +146,12 @@ export async function database(db) {
       db.prepare(`CREATE INDEX IF NOT EXISTS feedback_totals
         ON activity(event,dimension,total) WHERE event IN ('yes','no')`)
     ])
-    // Installations created before roles keep their team table. Add the column once.
+    // Installations created before roles, or before named keys, keep their tables. Add each column once.
     // Two first requests can both try. The later one finds the column already there.
-    const {results} = await db.prepare('PRAGMA table_info(team)').all()
-    if (!results.some(column => column.name === 'role')) {
-      await db.prepare("ALTER TABLE team ADD COLUMN role TEXT NOT NULL DEFAULT 'reviewer'").run().catch(error => {
+    for (const [table,added,type] of [['team','role',"TEXT NOT NULL DEFAULT 'reviewer'"],['pictures','agent','TEXT']]) {
+      const {results} = await db.prepare(`PRAGMA table_info(${table})`).all()
+      if (results.some(column => column.name === added)) continue
+      await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${added} ${type}`).run().catch(error => {
         if (!/duplicate column/i.test(error.message)) throw error
       })
     }

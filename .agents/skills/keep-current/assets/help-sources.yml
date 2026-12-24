@@ -1,6 +1,7 @@
 # Tells you which help center guides a change makes stale. Copy it to .github/workflows/ in your product's repository.
 # It needs this skill at .agents/skills/keep-current there, a repository variable KEEPER_URL and a repository secret
-# AGENT_TOKEN. Change `ferry` to the name your sources start with, and `main` to the branch your users get.
+# AGENT_TOKEN: create a key in Studio under Settings, Connect an agent, that reports changed sources only.
+# Change `ferry` to the name your sources start with, and `main` to the branch your users get.
 name: Help sources
 on:
   push:

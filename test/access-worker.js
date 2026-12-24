@@ -18,7 +18,7 @@ export default {
       env = {...env,OAUTH_KV:{get:(...a)=>kv.get(...a),put:(...a)=>kv.put(...a),list:(...a)=>kv.list(...a),delete:async()=>{throw new Error('KV is unavailable')}}}
     }
     if (new URL(req.url).pathname==='/test/said') return Response.json(said)
-    return app.fetch(req,{...env,NOTICE_URL:channel,LOCALE:req.headers.get('x-test-language') || 'en',
+    return app.fetch(req,{...env,NOTICE_URL:channel,AGENT_TOKEN:req.headers.get('x-test-agent-token') ?? env.AGENT_TOKEN,LOCALE:req.headers.get('x-test-language') || 'en',
       LANGUAGES:req.headers.get('x-test-languages') ?? env.LANGUAGES,
       REVIEW_DAYS:req.headers.get('x-test-check-days') ?? env.REVIEW_DAYS},ctx)
   }

@@ -48,8 +48,9 @@ async function checkout(t, {env}) {
   await commit('Start')
   const server = createServer(async (req,res) => {
     const {authorization, 'content-type':type} = req.headers
-    const response = await worker.fetch(new Request('https://guides.example'+req.url,{method:'POST',body:Buffer.concat(await Array.fromAsync(req)),
-      headers:{authorization,'content-type':type}}),env)
+    const sent = Buffer.concat(await Array.fromAsync(req))
+    const response = await worker.fetch(new Request('https://guides.example'+req.url,{method:req.method,...(sent.length && {body:sent}),
+      headers:{...(authorization && {authorization}),...(type && {'content-type':type})}}),env)
     res.writeHead(response.status,{'content-type':'application/json'}).end(await response.text())
   })
   await new Promise(resolve => server.listen(0,'127.0.0.1',resolve))
@@ -398,6 +399,21 @@ test('the source check says what a changed part covers now and which published g
   await commit('Late refunds pay less')
   const [cut] = (await check('ferry')).changed
   assert.deepEqual([cut.source,cut.covers,cut.guides.map(guide => guide.title)],['ferry:src/fares.js#LATE','line 2: export const LATE = 20',[refund.title]])
+})
+
+test('a key that only reports changed sources is enough for the source check', async t => {
+  const {env, call, json, written, due, read} = site(t)
+  const {run, repo, commit, script, connected} = await checkout(t,{env})
+  const {key} = await json(call('/api/keys',{action:'create',name:'GitHub source check',power:'sources'},env.EDITOR_TOKEN))
+  const [stdout, own] = [(await run(process.execPath,[script,'ferry','src/fares.js'],{cwd:repo})).stdout,{cwd:repo,env:{...connected,AGENT_TOKEN:key}}]
+  await written(refund,JSON.parse(stdout))
+  const bags = await written(luggage)
+  await writeFile(join(repo,'src/fares.js'),'export const days = 14\n')
+  await commit('Refund within 14 days')
+  const answer = JSON.parse((await run(process.execPath,[script,'ferry'],own)).stdout)
+  assert.deepEqual([answer.changed.map(({source}) => source),answer.withoutSources],[['ferry:src/fares.js'],[bags.slug]])
+  assert.deepEqual(await due(),[refund.title])
+  assert.equal((await read('list_sources'))[0].agent,'GitHub source check')
 })
 
 test('a translation is never listed as a guide without sources', async t => {

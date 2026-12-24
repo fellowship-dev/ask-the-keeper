@@ -59,6 +59,30 @@ try {
     return id
   }
   const membership = await invite()
+  // With Google sign-in the owner has keys for jobs, and a member does not. The OAuth provider refuses any that does not work.
+  const keys = (headers,data)=>data ? api.post('/api/keys',{headers:{origin:base,...headers},data}) : api.get('/api/keys',{headers})
+  const asked = {action:'create',name:'GitHub source check',power:'sources'}
+  assert.deepEqual([(await keys({})).status(),(await keys({},asked)).status()],[401,401])
+  assert.deepEqual([(await keys(guest)).status(),(await keys(guest,asked)).status()],[403,403])
+  assert.equal((await keys({...user,origin:'https://elsewhere.example'},asked)).status(),403)
+  const made = await (await keys(user,asked)).json()
+  assert.equal(made.keys[0].person,user['x-test-user'])
+  const job = (key,headers)=>api.post('/mcp',{headers:{authorization:'Bearer '+key,...headers},data:{jsonrpc:'2.0',id:1,method:'tools/list'}})
+  assert.deepEqual((await (await job(made.key)).json()).result.tools.map(tool=>tool.name),['list_sources','record_source'])
+  // Set as AGENT_TOKEN by mistake, it still has only its own power. A real AGENT_TOKEN has them all.
+  const count = async (key,set)=>(await (await job(key,{'x-test-agent-token':set})).json()).result.tools.length
+  assert.deepEqual([await count(made.key,made.key),await count('a'.repeat(32),'a'.repeat(32))],[2,9])
+  for (const path of ['/api/keys','/api/manage','/api/pictures']) {
+    assert.equal((await api.get(path,{headers:{...user,authorization:'Bearer '+made.key}})).status(),path==='/api/pictures' ? 403 : 401)
+  }
+  assert.equal((await keys(guest,{action:'end',id:made.id})).status(),403)
+  assert.deepEqual((await (await keys(user,{action:'end',id:made.id})).json()).keys,[])
+  assert.equal((await job(made.key,{'x-test-agent-token':made.key})).status(),401)
+  for (const wrong of [made.key,made.key.slice(0,-1),'keeper_'+'0'.repeat(64)]) {
+    const refused = await job(wrong)
+    assert.equal(refused.status(),401)
+    assert.match(refused.headers()['www-authenticate'],/resource_metadata/)
+  }
   await mkdir('test-results',{recursive:true})
   const speak = {en:{'x-test-language':'en'},es:{'x-test-language':'es'},de:{'x-test-languages':'de'}}
   const sizes = [['desktop',1280,800],['mobile',390,844]]

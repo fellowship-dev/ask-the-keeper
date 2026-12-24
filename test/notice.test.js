@@ -103,6 +103,19 @@ test('a changed source is told for a guide that was due only for its age', async
   assert.deepEqual(texts(),['Check due: '+pets.title+'\nChanged source: ferry:pets.md ('+reason+')\n'+studio])
 })
 
+test('a message says which named key caused it', async t => {
+  const {call, json, env, texts} = site(t)
+  const create = async (name,power) => (await json(call('/api/keys',{action:'create',name,power},env.EDITOR_TOKEN))).key
+  const use = (key,name,args) => json(call('/mcp',rpc('tools/call',{name,arguments:{...args,reason}}),key))
+  const all = await create('Weekly @check','all'), sources = await create('GitHub source check','sources')
+  const {result} = await use(all,'save_draft',{...pets,relies:[{source:'ferry:pets.md',revision:'r1'}]})
+  assert.deepEqual(texts(),[first.replace(studio,'Key: Weekly @\u200bcheck\n'+studio)])
+  const {id,version} = JSON.parse(result.content[0].text)
+  await json(call('/api/manage',{action:'publish',id,version},env.EDITOR_TOKEN))
+  await use(sources,'record_source',{source:'ferry:pets.md',revision:'r2'})
+  assert.deepEqual(texts(),['Check due: '+pets.title+'\nChanged source: ferry:pets.md ('+reason+')\nKey: GitHub source check\n'+studio])
+})
+
 test('what an agent writes cannot call a channel, start a line or hide an address', async t => {
   const {read, publish, texts} = site(t)
   await read('save_draft',{...pets,title:'Dogs\nDraft: forged <!channel> & @here',reason:'@channel see [Studio](https://evil.example) ![x](https://evil.example/x.png)'})

@@ -4,6 +4,7 @@ import {connected,connections,ended,membership,owner,pendingInvite,team} from '.
 import {betterAuth} from 'better-auth/minimal'
 import {OAuthProvider,getOAuthApi} from '@cloudflare/workers-oauth-provider'
 import {page} from './consent.js'
+import {agentToken, namedKey} from './keys.js'
 import app from './app.js'
 
 function google(env) {
@@ -124,14 +125,17 @@ export function worker(identify) {
       if (path==='/api/team') return await team(req,env,await identify(req,env))
       if (path==='/api/connections') return await connections(req,env,await identify(req,env),getOAuthApi(approvals(origin,identify),env))
       const authorization = req.headers.get('authorization')
-      if ((path==='/api/manage' || path==='/api/pictures') && !authorization) {
+      if ((path==='/api/manage' || path==='/api/pictures' || path==='/api/keys') && !authorization) {
         if (req.method!=='GET' && req.headers.get('origin')!==origin) return error(403)
         const email = await identify(req,env)
         const member = await membership(env,email)
         if (!member) return error(401)
-        return app.fetch(req,env,{mcp:false,person:email,role:member.role},ctx)
+        return app.fetch(req,env,{mcp:false,person:email,role:member.role,owner:owner(env,email)},ctx)
       }
-      if (path==='/mcp' && env.AGENT_TOKEN && authorization==='Bearer '+env.AGENT_TOKEN) return app.fetch(req,env,undefined,ctx)
+      if (path==='/mcp' && agentToken(env,authorization)) return app.fetch(req,env,undefined,ctx)
+      // Any other bearer token, an ended key among them, is for the OAuth provider to refuse.
+      const named = path==='/mcp' && await namedKey(env,authorization)
+      if (named) return app.fetch(req,env,named,ctx)
       if (path==='/mcp' || path==='/authorize' || path.startsWith('/oauth/') || path.startsWith('/.well-known/')) {
         return await new OAuthProvider(approvals(origin,identify)).fetch(req,env,ctx)
       }

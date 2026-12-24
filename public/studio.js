@@ -9,7 +9,8 @@ const $ = id => document.getElementById(id)
 // The messages the Worker names by code: a person reads them in the interface language, and a translation problem never
 // reads as a conflicting edit.
 const coded = ['originalFirst','originalMoved','translationExists','wrongLanguage','sourceMoved',
-  'badArticle','badReason','badSources','badBrand','textGone','pictureGone']
+  'badArticle','badReason','badSources','badBrand','textGone','pictureGone',
+  'keyName','badKeyName','ownerOnly']
 let language = 0, token = '', articles = [], current = null, initial = '', busy = false
 // The site's languages when it has several, and the translation being started: {guide,lang}.
 let langs = [], pending = null
@@ -56,7 +57,7 @@ function notice(text = '', error = false) {
 new ResizeObserver(() => { document.documentElement.style.scrollPaddingTop = $('message').offsetHeight+'px' }).observe($('message'))
 async function request(path, body) {
   const headers = {}
-  if (token && /^\/api\/(manage|pictures)/.test(path)) headers.Authorization = 'Bearer ' + token
+  if (token && /^\/api\/(manage|pictures|keys)/.test(path)) headers.Authorization = 'Bearer ' + token
   const file = body instanceof Blob
   if (body) headers['Content-Type'] = file ? body.type : 'application/json'
   const response = await fetch(path, {
@@ -340,7 +341,7 @@ async function load() {
   if ($('key')) $('key').value = ''
   $('team').hidden = !access.owner
   $('account').hidden = false
-  $('agent').hidden = !access.google
+  $('agent').hidden = !access.google && !token
   $('accountName').textContent = access.email || ''
   $('login').hidden = true
   $('workspace').hidden = $('out').hidden = false
@@ -428,14 +429,19 @@ $('agent').onclick = ()=>{
   $('manual').hidden = true
   $('copyAgent').textContent = t('copyAgent')
   $('connected').replaceChildren()
+  $('agentHelp').hidden = $('approvals').hidden = !access.google
+  $('jobs').hidden = !access.owner && !token
+  $('jobName').placeholder = t('jobNameExample')
+  $('jobPower').onchange()
   $('agents').showModal()
-  showConnections()
+  if (access.google) showConnections()
+  if (!$('jobs').hidden) refreshKeys()
 }
+const day = time => new Date(time).toLocaleDateString(document.documentElement.lang,{day:'numeric',month:'short'})
 let listing = 0
 async function showConnections() {
   const turn = ++listing
   $('connectedNote').textContent = t('wait')
-  const day = time => new Date(time).toLocaleDateString(document.documentElement.lang,{day:'numeric',month:'short'})
   try {
     const {connections} = await request('/api/connections')
     // The dialog was opened again meanwhile, or a connection was ended: this list is an old one.
@@ -470,11 +476,62 @@ async function showConnections() {
     if (turn === listing) $('connectedNote').textContent = error.constructor === Error ? error.message : t('offline')
   }
 }
-async function copyValue(value,button,input) {
+// Shows a new key until the dialog closes, or until that key is ended. It cannot be read again.
+function showKey({id = '',key = ''} = {},name = '') {
+  $('made').hidden = !key
+  $('made').dataset.id = id
+  $('madeKey').value = key
+  $('madeName').textContent = t('newKey')+' · '+name
+  $('copyKey').textContent = t('copyKey')
+}
+$('agents').addEventListener('close',() => showKey())
+$('copyKey').onclick = () => copyValue($('madeKey').value,$('copyKey'),$('madeKey'),'keyCopied')
+$('jobPower').onchange = () => { $('powerHelp').textContent = t($('jobPower').value+'PowerHelp') }
+$('jobForm').onsubmit = event => {
+  event.preventDefault()
+  refreshKeys({action:'create',name:$('jobName').value,power:$('jobPower').value})
+}
+function keyRow(one) {
+  const row = element('section',''), end = element('button',t('endKey'))
+  end.type = 'button'
+  end.className = 'remove'
+  end.setAttribute('aria-label',t('endKey')+' · '+one.name)
+  end.onclick = () => { if (confirm(t('endKey')+' · '+one.name+'?')) refreshKeys({action:'end',id:one.id}) }
+  row.append(element('strong',one.name),element('small',[t(one.power+'Power'),t('madeBy')+whose(one),day(one.created),
+    one.used ? t('lastUsed')+day(one.used) : t('neverUsed')].join(' · ')),end)
+  return row
+}
+async function refreshKeys(data) {
+  if ($('jobs').getAttribute('aria-busy') === 'true') return
+  $('jobs').setAttribute('aria-busy','true')
+  $('jobNote').textContent = t('wait')
+  $('jobForm').inert = $('keys').inert = true
+  let next
+  try {
+    const {keys,...made} = await request('/api/keys',data)
+    $('keys').replaceChildren(...keys.map(keyRow))
+    $('jobNote').textContent = data?.action === 'end' ? t('keyEnded') : keys.length ? '' : t('noKeys')
+    if (made.key) {
+      showKey(made,data.name.trim())
+      $('jobForm').reset()
+      $('jobPower').onchange()
+      next = $('copyKey')
+    } else if (data) next = $('jobName')
+    if (!keys.some(one => one.id === $('made').dataset.id)) showKey()
+  } catch (error) {
+    $('jobNote').textContent = error.constructor === Error ? error.message : t('offline')
+    if (data) next = $('jobName')
+  } finally {
+    $('jobs').setAttribute('aria-busy','false')
+    $('jobForm').inert = $('keys').inert = false
+    next?.focus()
+  }
+}
+async function copyValue(value,button,input,done = 'copied') {
   try {
     await navigator.clipboard.writeText(value)
     if (!button) return notice(t('copied'))
-    button.textContent = t('copied')
+    button.textContent = t(done)
   } catch {
     if (!input) { $('check').textContent = value; return }
     input.hidden = false
@@ -500,12 +557,16 @@ function element(tag,text) {
   el.textContent = text
   return el
 }
+// Who made a change. A named key is said to be one, so that its name never reads as a person's.
+function whose({person,agent}) {
+  const holder = {key:'keyHolder','editor-key':'editorKey','agent-key':'agentKey'}[person]
+  if (person === 'agent-key' && agent) return t('namedKey').replace('{name}',() => agent)
+  return (holder ? t(holder) : person)+(agent ? ' '+t('through')+' '+agent : '')
+}
 function describe(change) {
   const el = element('div','')
   el.className = 'change'
-  const holder = {key:'keyHolder','editor-key':'editorKey','agent-key':'agentKey'}[change.person]
-  const who = holder ? t(holder) : change.person
-  el.append(element('strong',t(change.action+'By')+' '+who+(change.agent ? ' '+t('through')+' '+change.agent : '')),
+  el.append(element('strong',t(change.action+'By')+' '+whose(change)),
     element('small',new Date(change.time).toLocaleString(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short'})))
   if (change.reason) el.append(element('p',t('reason')+' · '+change.reason))
   if (change.sources.length) {
@@ -891,13 +952,13 @@ async function showPictures(change) {
   try {
     const {pictures} = await request('/api/pictures',change)
     $('galleryNote').textContent = change ? t('pictureRemoved') : pictures.length ? '' : t('noPictures')
-    $('shown').replaceChildren(...pictures.map(({path,person,time,guides}) => {
+    $('shown').replaceChildren(...pictures.map(({path,person,agent,time,guides}) => {
       const row = element('section',''), image = element('img',''), about = element('div','')
       image.src = path
       image.alt = ''
       image.loading = 'lazy'
       const shows = guides.length ? t('shownIn')+guides.join(' · ') : t('shownNowhere')
-      const added = t('addedBy')+(person === 'editor-key' ? t('editorKey') : person)+' · '+new Date(time).toLocaleString(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short'})
+      const added = t('addedBy')+whose({person,agent})+' · '+new Date(time).toLocaleString(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short'})
       about.append(element('strong',shows),element('small',added))
       row.append(image,about)
       if (!writer()) {

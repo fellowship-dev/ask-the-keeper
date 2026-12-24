@@ -251,14 +251,39 @@
 </dialog>
 <dialog class="panel" id="agents" aria-labelledby="agentsTitle">
   <div class="row"><h1 id="agentsTitle" data-t="agent"></h1><button data-close data-t="close"></button></div>
-  <p data-t="agentHelp"></p>
+  <p id="agentHelp" data-t="agentHelp"></p>
   <button type="button" autofocus class="primary" id="copyAgent" data-t="copyAgent"></button>
   <input id="manual" readonly hidden aria-label="MCP">
   <p class="hint" id="agentRights" data-t="agentRights"></p>
-  <h2 id="connectedTitle" data-t="connected"></h2>
-  <p role="status" id="connectedNote"></p>
-  <div id="connected" aria-labelledby="connectedTitle" role="group"></div>
-  <p class="hint" data-t="connectedHelp"></p>
+  <div id="approvals">
+    <h2 id="connectedTitle" data-t="connected"></h2>
+    <p role="status" id="connectedNote"></p>
+    <div id="connected" aria-labelledby="connectedTitle" role="group"></div>
+    <p class="hint" data-t="connectedHelp"></p>
+  </div>
+  <div id="jobs" hidden>
+    <h2 id="jobsTitle" data-t="jobKeys"></h2>
+    <p class="hint" data-t="jobKeysHelp"></p>
+    <form id="jobForm">
+      <label for="jobName" data-t="jobName"></label>
+      <input id="jobName" required maxlength="80" autocomplete="off">
+      <label for="jobPower" data-t="jobPower"></label>
+      <select id="jobPower" aria-describedby="powerHelp">
+        <option value="sources" data-t="sourcesPower"></option>
+        <option value="all" data-t="allPower"></option>
+      </select>
+      <p class="hint" id="powerHelp"></p>
+      <button data-t="createKey"></button>
+    </form>
+    <p role="status" id="jobNote"></p>
+    <div id="made" hidden>
+      <label for="madeKey" id="madeName"></label>
+      <input id="madeKey" readonly autocomplete="off" spellcheck="false" aria-describedby="madeHelp">
+      <p class="hint" id="madeHelp" data-t="newKeyHelp"></p>
+      <button type="button" class="primary" id="copyKey" data-t="copyKey"></button>
+    </div>
+    <div id="keys" aria-labelledby="jobsTitle" role="group"></div>
+  </div>
 </dialog>
 </body>
 </html>
