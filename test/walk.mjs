@@ -128,6 +128,39 @@ async function reader(page, device) {
   assert.equal(await page.locator('.group').count(),1)
   await page.locator('.topics a').first().click()
   await page.locator('.group').nth(2).waitFor()
+  await searchHistory(page)
+}
+
+// Back and Forward show the search or the guide of that moment, never another one.
+async function searchHistory(page) {
+  const input = page.locator('#query'), first = page.locator('#results a').first()
+  const shows = query => page.waitForFunction(query => document.querySelector('#query').value === query, query)
+  await page.goto('/')
+  await input.fill('change my sailing')
+  await first.click()
+  await page.waitForURL('**/a/change-sailing')
+  // A reload keeps the browser history and forgets the searches.
+  await page.reload()
+  await input.fill('bicycle')
+  await first.click()
+  await page.waitForURL('**/a/bikes')
+  await page.goBack()
+  await page.waitForURL('**/a/change-sailing')
+  await shows('bicycle')
+  await page.goBack()
+  await page.waitForURL(url => url.pathname === '/')
+  await page.locator('#content .group').first().waitFor()
+  assert.equal(await input.inputValue(),'')
+  // A guide opened from a search on that same guide.
+  await page.goto('/a/bikes')
+  await input.fill('bicycle')
+  await first.click()
+  await shows('')
+  await page.goBack()
+  await shows('bicycle')
+  await page.goForward()
+  await page.locator('article h1').waitFor()
+  assert.equal(await input.inputValue(),'')
 }
 
 async function studio(editor, visitor, device) {

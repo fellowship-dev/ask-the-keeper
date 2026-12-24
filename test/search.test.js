@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { rank, suggest } from '../public/search.js'
+import { rank, suggest, words } from '../public/search.js'
 
 const articles = [
   {id: 'tax', title: 'Facturación y pagos', category: 'Cuenta', keywords: 'facturas, cobro', body: 'Tu recibo incluye impuestos.', updated: 1},
@@ -159,6 +159,67 @@ test('the reader is offered guides for one word of a title or search term, a tic
   const two = 'dog leash rules and a refund'
   assert.deepEqual(suggest({articles: guides.en}, two, undefined, 'en', {oneWord: true}).map(a => a.id), ['pets'])
   assert.deepEqual(suggest({articles: guides.en}, two, undefined, 'en').map(a => a.id), ['pets'])
+})
+
+test('a plural finds the singular a guide uses, as the whole word', () => {
+  const guides = {
+    en: [
+      {id: 'pets', title: 'Can I bring my dog?', keywords: 'pet', body: 'Show the pass at the gate.', updated: 1},
+      {id: 'photo', title: 'Add a picture to your pass', keywords: 'photo', body: 'Use a light background.', updated: 2},
+      {id: 'group', title: 'Travel with a school', keywords: 'bus', body: 'Send the pictures of all pupils. Every teacher rides free.', updated: 3}
+    ],
+    es: [
+      {id: 'paint', title: '¿De qué color es la entrada?', keywords: 'red', body: 'Cada muelle tiene un cartel.', updated: 1},
+      {id: 'photo', title: 'Agrega una imagen a tu pase', keywords: 'foto', body: 'Usa un fondo claro.', updated: 2},
+      {id: 'group', title: 'Viaja con un colegio', keywords: 'votos', body: 'Envía las imágenes de los alumnos.', updated: 3}
+    ],
+    de: [{id: 'left', title: 'Der Link zur Bordkarte', keywords: '', body: 'Das Auto steht im Hafen.', updated: 1}]
+  }
+  const found = (lang, query) => rank(guides[lang], query, undefined, lang).map(article => article.id)
+  for (const [lang, query, expected] of [
+    // The title comes before a text that has the plural itself.
+    ['en','pictures',['photo','group']], ['es','imágenes',['photo','group']],
+    ['en','dogs',['pets']], ['en','buses',['group']], ['es','colores',['paint']], ['es','redes',['paint']],
+    // In the text of an answer too.
+    ['en','teachers',['group']], ['es','carteles',['paint']],
+    // Not a guide one typo away before the one with the singular.
+    ['es','fotos',['photo','group']],
+    // Two letters are no word to go back to. German has no such rule.
+    ['en','ats',[]], ['de','Autos',[]]
+  ]) assert.deepEqual(found(lang, query), expected, query)
+  // One word is enough for the reader's page in the plural too.
+  assert.deepEqual(suggest({articles: guides.es}, 'colores fosforescentes', undefined, 'es', {oneWord: true}).map(a => a.id), ['paint'])
+})
+
+test('words of a whole sentence that say nothing about a guide are not required', () => {
+  const guides = [
+    {id: 'pass', title: 'How do I change my pass?', keywords: 'pase, cambiar', body: 'Open My trips.', updated: 1},
+    {id: 'rules', title: 'Conditions of carriage', body: 'There is a pass. You should have it. Why? It can\'t change. Hay un pase, lo tiene cada persona y lo tienen los grupos. Puedes cambiar.', updated: 2}
+  ]
+  for (const query of ['Why should I have a pass?', 'Is there a pass?', "Why can't I change my pass?", 'Why can’t I change my pass?', '¿Hay un pase?', '¿Lo puedo cambiar?', '¿Tiene pase?', '¿Tienen un pase?']) {
+    for (const lang of ['en', 'es']) assert.equal(rank(guides, query, undefined, lang)[0]?.id, 'pass', query)
+  }
+  // Alone they are still a search.
+  assert.deepEqual(rank(guides, 'why').map(article => article.id), ['rules'])
+})
+
+test('e-mail and email are one word, and mail still finds the one with a hyphen', () => {
+  const guides = [
+    {id: 'one', title: 'Change my email', body: 'Open your account.', updated: 1},
+    {id: 'two', title: 'The pass did not arrive', body: 'Look for our E-Mail or for two e-mails.', updated: 2}
+  ]
+  for (const lang of ['en', 'es', 'de']) {
+    const found = query => rank(guides, query, undefined, lang).map(article => article.id)
+    for (const query of ['email', 'e-mail', 'E-Mail', 'e\u2011mail']) assert.deepEqual(found(query), ['one', 'two'], lang+' '+query)
+    for (const query of ['mail', 'mails', 'emails', 'e-mails']) assert(found(query).includes('two'), lang+' '+query)
+    assert.equal(rank(guides, 'Change my e-mail', undefined, lang)[0].id, 'one')
+  }
+  assert.deepEqual(words('The one-mail boat'), ['the', 'one', 'mail', 'boat'])
+})
+
+test('a typo never leads to a word with a digit', () => {
+  assert.deepEqual(rank([{title: 'Gate harbour1'}], 'harbours'), [])
+  assert.equal(rank([{title: 'Gate harbour'}], 'harbuor').length, 1)
 })
 
 // Fictional ferry guides in German.
