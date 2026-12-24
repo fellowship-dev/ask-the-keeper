@@ -462,6 +462,7 @@ async function table(editor, visitor, device) {
 // An old article is longer than an answer can be. Nothing of a paste is lost, and saving says what is too long.
 async function long(editor, visitor, device) {
   const area = editor.locator('#body'), title = editor.locator('#title'), message = editor.locator('#message')
+  await editor.context().grantPermissions(['clipboard-read','clipboard-write'])
   const paste = async (field,text) => {
     await field.fill('')
     await editor.evaluate(value => navigator.clipboard.writeText(value),text)
