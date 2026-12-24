@@ -329,8 +329,10 @@ export async function recordCheck(db, id, by, days, languages, lang, list) {
   if (relies) await unmoved(db,relies)
   const named = JSON.stringify(relies?.map(item => item.source) ?? [])
   if (relies?.length) {
-    const {total} = await db.prepare(`SELECT COUNT(*) AS total FROM (SELECT source FROM relies WHERE article=? UNION SELECT value FROM json_each(?))`).bind(id,named).first()
-    if (total > 20) throw new Problem(400,'A guide names up to 20 sources, those of its waiting draft included.')
+    // A source this check adds goes to a waiting draft that has a list of its own too.
+    const {drafted,added} = await db.prepare(`SELECT (SELECT COUNT(*) FROM relies WHERE article=? AND drafted IS NOT NULL) AS drafted,
+      (SELECT COUNT(*) FROM json_each(?) WHERE value NOT IN (SELECT source FROM relies WHERE article=?)) AS added`).bind(id,named,id).first()
+    if (drafted && added && drafted+added > 20) throw new Problem(400,'The waiting draft of this guide names '+drafted+' sources and can have 20. Add fewer, or have the draft published first.')
   }
   // Only the revisions someone compared settle a changed source, never whatever is recorded by now.
   if (!relies && (await db.prepare(current+' WHERE a.id=?').bind(id).all()).results.some(row => described(row,days,languages).sourceChanges)) {
