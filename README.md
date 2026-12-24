@@ -34,7 +34,7 @@ Choose **Publish**. Studio checks the public page and its contents without your 
 
 The demo also has an agent key, a draft an agent saved for review and a check interval of one minute instead of 90 days.
 
-- **An agent’s draft.** In **Articles**, open **Can I bring a bicycle?** Under the editor it says **Draft saved by the agent key**, with the agent’s reason and sources. **History** lists every change. **Review & publish** shows the reason again beside **Publish**.
+- **An agent’s draft.** In **Articles**, open **Can I bring a bicycle?** Under the editor it says **Draft saved by the agent key**, with the agent’s reason and sources. **History** lists every change. **Review & publish** marks what changes for readers word by word, and shows the reason again beside **Publish**.
 - **A guide that came due.** A minute after its last publish or check, a guide is due. In Studio, select **Reload** above the question to see **Check due** in **Articles**. Reloading the browser page instead signs you out, because Studio does not store the key. Open one, compare it with the product and choose **Still correct**.
 - **Your own agent.** The terminal prints a `curl` call that searches the guides over MCP with the demo’s agent key.
 
