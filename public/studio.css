@@ -123,6 +123,8 @@ article pre{white-space:pre-wrap}
 #members section,.changes>li{padding:var(--md) 0;border-top:1px solid var(--edge)}
 #members section div,#feedback,#agents p,#agents input,#copyAgent,#correctForm button{margin-top:var(--md)}
 #members a{padding-block:var(--sm)}
+#used,#shown,#usageNote:not(:empty),#galleryNote:not(:empty){margin-top:var(--md)}
+#changes button{margin-top:var(--sm)}
 #used section{padding:var(--md) 0;border-top:1px solid var(--edge)}
 #used button{border-color:transparent;padding:0;text-align:left;text-decoration:underline;text-underline-offset:.21em}
 #used small{display:block;margin-top:var(--xs)}
