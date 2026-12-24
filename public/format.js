@@ -83,7 +83,19 @@ export function withTables(lines) {
   return items
 }
 
-// A short row ends in one empty cell as wide as what is missing. A long one widens the table and has no heading there.
+// Where a new picture or table goes: after the line this place is in, or after the whole table. It never cuts one in two.
+export function blockEnd(text, at) {
+  const lines = text.split('\n')
+  let end = -1
+  for (const {head,rows} of withTables(lines)) {
+    end += lines.splice(0,head ? rows.length+2 : 1).join('\n').length+1
+    if (end >= at) break
+  }
+  return end
+}
+
+// The first cell of a row names the row, unless it is empty. A short row ends in one empty cell as wide as what is
+// missing. A long one widens the table and has no heading there.
 // The box scrolls when its table is wider than the text, so the keyboard can reach it. Its first words are its label.
 function tableBlock({head,rows}) {
   const width = Math.max(head.length,...rows.map(row => row.length))
@@ -92,7 +104,7 @@ function tableBlock({head,rows}) {
   const label = [head,...rows].map(row => row.filter(Boolean).map(cell => inline(cell,true)).join(', ')).find(Boolean) ?? ''
   return {tag:'div',attr:' class="table" role="group" tabindex="0" aria-label="'+label+'"',lines:['<table><thead>'+
     line(head,cell => cell ? '<th scope="col">'+inline(cell)+'</th>' : '<td></td>')+'</thead><tbody>'+
-    rows.map(row => line(row,cell => '<td>'+inline(cell)+'</td>')).join('')+'</tbody></table>']}
+    rows.map(row => line(row,(cell,i) => i || !cell ? '<td>'+inline(cell)+'</td>' : '<th scope="row">'+inline(cell)+'</th>')).join('')+'</tbody></table>']}
 }
 
 // The first paragraph in the words the page shows, cut at a word.

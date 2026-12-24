@@ -15,7 +15,7 @@ Use separate headings for numbered phases. Plain numbered lines do not become or
 !flow Change your booking | Open My trips | Pick a departure | Check the new boarding pass
 ```
 
-Use a table only for values that need a row and a column, such as prices, limits or times. Name every column, keep the cells short and put the unit in the header or in each cell. [The rules for a table](../../../../docs/setup.md#add-a-table) say what a cell can hold.
+Use a table only for values that need a row and a column, such as prices, limits or times. Name every column, start each row with what it is about, keep the cells short and put the unit in the header or in each cell. [The rules for a table](../../../../docs/setup.md#add-a-table) say what a cell can hold.
 
 ```text
 | Route | Adult | Child |

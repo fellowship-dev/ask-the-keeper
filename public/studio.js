@@ -1,5 +1,5 @@
 import {previewReader} from './preview.js'
-import { render, articlePath, compared, languageBase, slugAt, topicList } from './format.js'
+import { blockEnd, render, articlePath, compared, languageBase, slugAt, topicList } from './format.js'
 import {rank} from './search.js'
 import {strings, text, shipped} from './strings.js'
 import {copy, column} from './copy.js'
@@ -961,11 +961,6 @@ async function fitted(file) {
     if (blob.size <= 500000) { bitmap.close(); return blob }
   }
 }
-// Where the line ends that the cursor is in: a picture or a table never cuts a step in two and replaces nothing.
-function lineEnd(area) {
-  const end = area.value.indexOf('\n',area.selectionEnd)
-  return end < 0 ? area.value.length : end
-}
 // A block on lines of its own, with a blank line on each side. Returns where it starts.
 function insertBlock(area,block,at) {
   const before = area.value.slice(0,at), after = area.value.slice(at)
@@ -979,14 +974,14 @@ function insertBlock(area,block,at) {
 $('addTable').onclick = () => {
   const area = $('body'), example = t('tableExample')
   try {
-    const start = insertBlock(area,example,lineEnd(area))
+    const start = insertBlock(area,example,blockEnd(area.value,area.selectionEnd))
     area.focus()
     // The first heading is selected, ready to be typed over.
     area.setSelectionRange(start+2,start+example.indexOf(' |',2))
   } catch (error) { notice(error.message,true) }
 }
 async function addPicture(file) {
-  const area = $('body'), at = lineEnd(area)
+  const area = $('body'), at = blockEnd(area.value,area.selectionEnd)
   let ready
   await run(async () => { ready = await fitted(file); return '' })
   const answer = ready && prompt(t('pictureAlt'))
