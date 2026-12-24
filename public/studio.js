@@ -532,6 +532,7 @@ $('out').onclick = async () => {
   $('appearance').hidden = $('workspace').hidden = $('out').hidden = true
   $('login').hidden = false
   $('filter').value = ''
+  only = null
   openArticle(null)
   $('reviewBody').replaceChildren()
   $('reviewTitle').textContent = $('reviewCategory').textContent = $('reviewTerms').textContent = $('check').textContent = ''
@@ -546,6 +547,8 @@ $('reload').onclick = () => { if (canLeave()) run(load) }
 
 // With several languages a change to one text can move another's standing, so the list is read again.
 async function accept(article, front = true) {
+  // A guide saved for the first time has to appear in the list.
+  if (!articles.some(a => a.id === article.id)) only = null
   articles = several() ? (await request('/api/manage')).articles :
     front ? [article,...articles.filter(a => a.id !== article.id)] : articles.map(a => a.id === article.id ? article : a)
   if (front) $('filter').value = ''
