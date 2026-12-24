@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createServer} from 'node:http'
 import {execFile} from 'node:child_process'
-import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises'
+import {mkdir, mkdtemp, readFile, rm, symlink, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {basename, join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -410,6 +410,37 @@ test('on GitHub a changed source puts a notice on its file, and the workflow to 
   assert.equal((await due()).length,2)
   assert.equal((await job()).stderr,'','a second run has nothing to say')
   await assert.rejects(run(process.execPath,[script,'ferry'],{cwd:repo,env:{...connected,GITHUB_ACTIONS:'true',AGENT_TOKEN:''}}),/Secrets and variables/)
+})
+
+test('a job without an MCP client calls any tool with one command', async t => {
+  const {env, call, read} = site(t)
+  const {repo, connected} = await checkout(t,{call,env})
+  const client = fileURLToPath(new URL('../.agents/skills/keep-current/scripts/keeper.mjs',import.meta.url))
+  const use = (args, input = '', env = connected) => new Promise(resolve => {
+    const child = execFile(process.execPath,[client,...args],{cwd:repo,env},(error,stdout,stderr) => resolve({code:error?.code ?? 0,stdout,stderr}))
+    child.stdin.on('error',() => {}).end(input)
+  })
+  const draft = {...pets,reason}
+  await writeFile(join(repo,'draft.json'),JSON.stringify(draft))
+  const saved = JSON.parse((await use(['save_draft','draft.json'])).stdout)
+  assert.deepEqual([saved.title,saved.version],[pets.title,1])
+  const next = await use(['save_draft','-'],JSON.stringify({...draft,id:saved.id,version:1}))
+  assert.equal(JSON.parse(next.stdout).version,2)
+  assert.deepEqual(JSON.parse((await use(['list_drafts'])).stdout),await read('list_drafts'))
+  const stale = await use(['save_draft','-'],JSON.stringify({...draft,id:saved.id,version:1}))
+  assert.deepEqual([stale.code,stale.stdout],[1,''])
+  assert.match(stale.stderr,/^save_draft: The article changed\./)
+  const listed = JSON.parse((await use([])).stdout)
+  assert.deepEqual([listed.length,Object.keys(listed[0]),listed.some(tool => tool.name === 'record_source')],[9,['name','description'],true])
+  assert.match((await use(['list_due','-','more'])).stderr,/^Usage/)
+  await read('save_draft',{...draft,title:'##[error]dogs'})
+  const drafts = (await use(['list_drafts'])).stdout
+  assert.ok(!drafts.includes('##['))
+  assert.ok(JSON.parse(drafts).some(guide => guide.title === '##[error]dogs'))
+  assert.match((await use(['list_due'],'',{...connected,AGENT_TOKEN:''})).stderr,/^Set KEEPER_URL and AGENT_TOKEN\./)
+  await symlink(client,join(repo,'linked.mjs'))
+  const linked = await promisify(execFile)(process.execPath,[join(repo,'linked.mjs'),'list_due'],{env:connected})
+  assert.equal(linked.stdout.trim(),'[]')
 })
 
 test('a source can be one part of a file, and a change elsewhere in the file leaves its guide alone', async t => {
