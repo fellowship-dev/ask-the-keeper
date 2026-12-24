@@ -327,24 +327,30 @@ export async function recordCheck(db, id, by, days, languages, lang, list) {
   await guard(db,id,lang,null,languages)
   if (relies) await originalOnly(db,id)
   if (relies) await unmoved(db,relies)
-  // A page or an agent that read the guide before a source was added must not take that source away.
+  const named = JSON.stringify(relies?.map(item => item.source) ?? [])
   if (relies?.length) {
-    const kept = await db.prepare('SELECT source FROM relies WHERE article=? AND follows IS NOT NULL AND source NOT IN (SELECT value FROM json_each(?)) ORDER BY source')
-      .bind(id,JSON.stringify(relies.map(item => item.source))).first()
-    if (kept) throw new Problem(409,'This guide also names '+kept.source+'. Add it at the revision you compared. To remove a source, record a check with an empty list first.','sourceMoved')
+    // A source this check adds goes to a waiting draft that has a list of its own too.
+    const {drafted,added} = await db.prepare(`SELECT (SELECT COUNT(*) FROM relies WHERE article=? AND drafted IS NOT NULL) AS drafted,
+      (SELECT COUNT(*) FROM json_each(?) WHERE value NOT IN (SELECT source FROM relies WHERE article=?)) AS added`).bind(id,named,id).first()
+    if (drafted && added && drafted+added > 20) throw new Problem(400,'The waiting draft of this guide names '+drafted+' sources and can have 20. Add fewer, or have the draft published first.')
   }
   // Only the revisions someone compared settle a changed source, never whatever is recorded by now.
   if (!relies && (await db.prepare(current+' WHERE a.id=?').bind(id).all()).results.some(row => described(row,days,languages).sourceChanges)) {
     throw new Problem(409,'A source of this guide changed. Give relies: every source it rests on, each at the revision you compared.','sourceMoved')
   }
-  const live = 'EXISTS (SELECT 1 FROM answers WHERE id=? AND live IS NOT NULL)'
+  // A page or an agent that read the guide before a source was added must not take that source away. An empty list says so on purpose.
+  const left = 'SELECT source FROM relies WHERE article=? AND follows IS NOT NULL AND source NOT IN (SELECT value FROM json_each(?))'
+  const [complete,...rests] = relies?.length ? [' AND NOT EXISTS ('+left+')',id,named] : ['']
+  const live = 'EXISTS (SELECT 1 FROM answers WHERE id=? AND live IS NOT NULL)'+complete
   const results = await db.batch([
-    log(db,'check',cited(by,relies),null,'liveVersion','live IS NOT NULL',id),
-    ...(relies ? rest(db,id,relies,'follows',by,live,id) : []),
+    log(db,'check',cited(by,relies),null,'liveVersion','live IS NOT NULL'+complete,id,...rests),
+    ...(relies ? rest(db,id,relies,'follows',by,live,id,...rests) : []),
     db.prepare(current+' WHERE a.id=?').bind(id)
   ])
   const written = results[0].results[0], row = results.at(-1).results[0]
   if (row?.publishedVersion == null) throw new Problem(409,'Only a published article can be checked.')
+  const kept = !written && relies?.length && await db.prepare(left+' ORDER BY source').bind(id,named).first()
+  if (kept) throw new Problem(409,'This guide also names '+kept.source+'. Add it at the revision you compared. To remove a source, record a check with an empty list first.','sourceMoved')
   if (!written) throw new Problem(500,'The check was not recorded. Try again.')
   return described(row,days,languages)
 }
