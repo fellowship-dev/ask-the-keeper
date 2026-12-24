@@ -9,3 +9,9 @@ figure li:last-child {font-weight:700;color:var(--sea)}
   :is(.prose,#reviewBody) figure ol {flex-direction:column}
   figure li+li:before {content:"↓";left:50%;top:-28px;line-height:28px;transform:translateX(-50%)}
 }
+.table {overflow-x:auto;margin:24px 0;border:1px solid var(--edge);border-radius:var(--radius);background:var(--surface);font-size:1rem;line-height:1.4}
+.table table {width:100%;border-collapse:collapse;overflow-wrap:break-word}
+.table :is(th,td) {padding:10px 14px;text-align:start;vertical-align:top;font-variant-numeric:tabular-nums}
+.table thead {background:var(--mist)}
+.table tbody tr {border-top:1px solid var(--edge)}
+:is(article,#reviewBody) .table :is(img,video) {max-width:12rem;margin:0}

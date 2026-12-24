@@ -196,6 +196,27 @@ To show a short sequence, write this on its own line, with a space on each side 
 
 The first field captions an ordered list. The steps stack on phones. Write a concrete example and explain how the reader can tell the change worked. Place screenshots beside the relevant step. For a safe interactive example see [the Flowchad preview](../.flowchad/README.md).
 
+## Add a table
+
+Use a table for values that need a row and a column, such as prices per route. In Studio select **Table** above the answer. It puts a small example under the line the cursor is in. Type over it. The usual Markdown works too: a header, a line of dashes with as many cells, then one line per row.
+
+```text
+| Route | Adult | Child |
+| --- | --- | --- |
+| North Cove | 12 | 6 |
+| South Cove | 9 | 4 |
+```
+
+- The table ends at a blank line, a line without a pipe, a heading, a list item or a `!flow` line.
+- Without the header and the line of dashes, a line with pipes is ordinary text.
+- Write `\|` for a pipe inside a cell, also in code.
+- A row with too few cells ends in an empty one. A row with too many keeps them all, and the extra ones have no heading.
+- **Bold**, `code` and links work inside a cell.
+- A picture works inside a cell too and is shown small. Put one that people need to read on a line of its own.
+- Colons in the line of dashes are accepted, and the text stays aligned to the start.
+
+On a narrow screen a wide table scrolls sideways in its own box. Keep it to a few columns with short values, and put the most important ones first.
+
 ## Add pictures
 
 In Studio select **Picture** above the answer, or paste a screenshot into it, and say what it shows. The picture goes under the line the cursor is in. Studio makes the picture smaller where needed and leaves out the place and device a camera writes into a file. Crop a very long screenshot to the part that matters. It is uploaded at once and stored in D1, so a backup includes it. PNG, JPEG and WebP up to 5 MB each are accepted, and what is stored is at most 500 KB.

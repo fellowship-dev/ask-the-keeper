@@ -58,13 +58,52 @@ export function headingText(line) {
   return line.startsWith('## ') ? line.slice(3) : null
 }
 
+const listItem = line => /^[-*] /.test(line)
+
+// The cells of a line with a pipe. `\|` is a pipe inside a cell. A flow, a heading or a list item is never a row.
+function cells(raw) {
+  const line = raw?.trim().replaceAll('\\|','\0')
+  if (!line?.includes('|') || listItem(line) || headingText(line) !== null || flow(line)) return null
+  return line.replace(/^\||\|$/g,'').split('|').map(cell => cell.replaceAll('\0','|').trim())
+}
+
+// The lines of a text, with each table as one {head,rows} of cells. A table is a header, a line of dashes with as many
+// cells, then every line with a pipe. Without the header and the dashes a line stays ordinary text.
+export function withTables(lines) {
+  const items = []
+  for (let i = 0; i < lines.length; i++) {
+    const head = cells(lines[i]), dashes = head && cells(lines[i+1])
+    if (dashes?.length === head?.length && dashes?.every(cell => /^:?-+:?$/.test(cell))) {
+      const rows = []
+      for (i += 2; cells(lines[i]); i++) rows.push(cells(lines[i]))
+      i--
+      items.push({head,rows})
+    } else items.push(lines[i])
+  }
+  return items
+}
+
+// A short row ends in one empty cell as wide as what is missing. A long one widens the table and has no heading there.
+// The box scrolls when its table is wider than the text, so the keyboard can reach it. Its first words are its label.
+function tableBlock({head,rows}) {
+  const width = Math.max(head.length,...rows.map(row => row.length))
+  const line = (row,cell) => '<tr>'+row.map(cell).join('')+
+    (row.length < width ? '<td colspan="'+(width-row.length)+'"></td>' : '')+'</tr>'
+  const label = [head,...rows].map(row => row.filter(Boolean).map(cell => inline(cell,true)).join(', ')).find(Boolean) ?? ''
+  return {tag:'div',attr:' class="table" role="group" tabindex="0" aria-label="'+label+'"',lines:['<table><thead>'+
+    line(head,cell => cell ? '<th scope="col">'+inline(cell)+'</th>' : '<td></td>')+'</thead><tbody>'+
+    rows.map(row => line(row,cell => '<td>'+inline(cell)+'</td>')).join('')+'</tbody></table>']}
+}
+
 // The first paragraph in the words the page shows, cut at a word.
 export function excerpt(body, max) {
-  const lines = body.trim().split(/\n\s*\n/)[0].split('\n').map(raw => {
+  const lines = body.trim().split(/\n\s*\n/)[0].split('\n')
+  const words = withTables(lines).map(raw => {
+    if (raw.head) return [raw.head,...raw.rows].map(row => row.filter(Boolean).join(', ')).filter(Boolean).join('; ')
     const line = raw.trim(), steps = flow(line)
     return steps ? steps.caption+': '+steps.list.map(step => step.trim()).join(', ') : headingText(line) ?? line.replace(/^[-*] /, '')
   })
-  const plain = lines.join('\n').replace(pattern, (_, bold, code, media, label) => bold || code || label).replace(/\s+/g, ' ').trim()
+  const plain = words.join('\n').replace(pattern, (_, bold, code, media, label) => bold || code || label).replace(/\s+/g, ' ').trim()
   return plain.length > max ? plain.slice(0, max - 1).replace(/\s+\S*$/, '') + '…' : plain
 }
 
@@ -72,7 +111,8 @@ export function markup(body, sectionIds, onHeading) {
   let index = 0
   const blocks = []
   let group
-  for (const raw of body.split(/\r?\n/)) {
+  for (const raw of withTables(body.split(/\r?\n/))) {
+    if (raw.head) { blocks.push(tableBlock(raw)); group = null; continue }
     const line = raw.trim()
     if (!line) { group = null; continue }
     const steps = flow(line)
@@ -82,7 +122,7 @@ export function markup(body, sectionIds, onHeading) {
       group = null
       continue
     }
-    const tag = headingText(line) !== null ? 'h2' : /^[-*] /.test(line) ? 'ul' : 'p'
+    const tag = headingText(line) !== null ? 'h2' : listItem(line) ? 'ul' : 'p'
     if (group?.tag !== tag || tag === 'h2') {
       let attr = ''
       if (tag === 'h2') {
