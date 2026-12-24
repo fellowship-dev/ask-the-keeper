@@ -17,8 +17,10 @@ let language = 0, token = '', articles = [], current = null, initial = '', busy 
 let langs = [], pending = null
 // The published version whose text was put into the editor, until it is saved.
 let taken = null
-// After a publish, the draft to read next and how many wait: {article,count}.
+// After a publish, the draft to read next: {article,count}, with the list before the publish and the published guide's id.
 let next = null
+// The check of the open guide's public page.
+let checking
 const t = key => copy[key][language]
 const fields = { title:160, body:24000, product:64, category:64, keywords:300 }
 for (const [id, limit] of Object.entries(fields)) $(id).maxLength = limit
@@ -176,7 +178,7 @@ function list() {
   const tagged = groups.some(([a]) => a.translates)
   const open = pending?.guide ?? guideOf(current)
   waiting(groups)
-  for (const rows of find(groups,$('filter').value)) {
+  for (const rows of find(groups,$('filter').value,brand.locale)) {
     const [a] = rows
     if (only && !needs[only](rows)) continue
     const b = document.createElement('button')
@@ -323,7 +325,7 @@ function openArticle(article, start = null) {
   $('lastChange').replaceChildren(...latest ? [describe(latest)] : [])
   if (hasLive(article)) {
     $('live').href = addressOf(article)
-    verify(article)
+    checking = verify(article)
   }
   $('products').replaceChildren(...Array.from(products).filter(Boolean).map(x => new Option(x,x)))
   $('groups').replaceChildren(...Array.from(new Set(peers.map(a => a.category)), x => new Option(x,x)))
@@ -716,12 +718,16 @@ $('new').onclick = () => {
 }
 $('reload').onclick = () => { if (canLeave()) run(load) }
 
-// With several languages a change to one text can move another's standing, so the list is read again.
-async function accept(article, front = true) {
+const reread = async () => { articles = (await request('/api/manage')).articles }
+// With several languages a change to one text can move another's standing, so the list is read again. After a publish it
+// is read again on every site, because somebody else may have published the draft offered next.
+async function accept(article, front = true, fresh = false) {
   // A guide saved for the first time has to appear in the list.
   if (!articles.some(a => a.id === article.id)) only = null
-  articles = several() ? (await request('/api/manage')).articles :
-    front ? [article,...articles.filter(a => a.id !== article.id)] : articles.map(a => a.id === article.id ? article : a)
+  const known = front ? [article,...articles.filter(a => a.id !== article.id)] : articles.map(a => a.id === article.id ? article : a)
+  if (several()) await reread()
+  // The change is made whether or not the list can be read again.
+  else if (!fresh || !await reread().then(() => true,() => false)) articles = known
   if (front) $('filter').value = ''
   openArticle(articles.find(a => a.id === article.id) ?? article)
 }
@@ -819,26 +825,48 @@ $('preview').onclick = () => {
   $('review').scrollTop = 0
 }
 $('back').onclick = () => $('review').close()
+// Offers the next waiting draft. One that is gone by the time the reviewer selects it is passed over then.
+function offer(before, id) {
+  const found = following(before,entries(articles),id)
+  next = found && {...found,before,id}
+  if (next) $('next').textContent = t('nextDraft').replace('{count}',next.count)
+  changed()
+  $('sharing').scrollIntoView({block:'nearest'})
+}
+// The page takes no focus while it works. Then the keyboard goes to the next draft or, when none waits, to the link once the
+// public page is checked, unless the person went on meanwhile.
+async function settle() {
+  if (!$('onward').hidden) return $('next').focus({preventScroll:true})
+  const article = current
+  await checking
+  if (current === article && document.activeElement === document.body) $($('copy').disabled ? 'live' : 'copy').focus({preventScroll:true})
+}
 function transition(action) {
   const before = entries(articles), guide = pending?.guide ?? guideOf(current)
   let done = false
   run(async () => {
     if (action === 'publish') await save()
     const {id,version} = current
-    await accept((await request('/api/manage',{action,id,version,...named()})).article)
+    await accept((await request('/api/manage',{action,id,version,...named()})).article,true,action === 'publish')
     if (action === 'publish') {
-      next = following(before,entries(articles),guide?.id)
-      if (next) $('next').textContent = t('nextDraft').replace('{count}',next.count)
-      changed()
-      $('sharing').scrollIntoView({block:'nearest'})
-      done = !$('onward').hidden
+      offer(before,guide?.id)
+      done = true
     }
     // An edit by hand does not say which revision of a changed source it follows.
     return t(action !== 'publish' ? 'removed' : current.sourceChanges ? 'publishedDue' : 'published')
-  // The page takes no focus while it works.
-  }).then(() => { if (done) $('next').focus({preventScroll:true}) })
+  }).then(() => { if (done) settle() })
 }
-$('next').onclick = () => visit(next.article)
+$('next').onclick = () => {
+  const {before,id} = next, {id:open} = current
+  run(async () => {
+    await reread()
+    const found = following(before,entries(articles),id)
+    openArticle(found?.article ?? articles.find(a => a.id === open) ?? null)
+    if (found) return ''
+    $('sharing').scrollIntoView({block:'nearest'})
+    return t('noDrafts')
+  }).then(() => { if (current?.id === open) settle(); else $('title').focus({preventScroll:true}) })
+}
 $('publish').onclick = () => { $('review').close(); transition('publish') }
 $('withdraw').onclick = () => { if (confirm(t('withdraw'))) transition('unpublish') }
 // An agent's proposal nobody wants, or a guide started by mistake. The original of a deleted translation stays open.
@@ -877,12 +905,15 @@ $('correctForm').onsubmit = event => {
   const relies = action === 'check' && current.sourceChanges ? compared(current.relies,current.sourceChanges) : undefined
   const reason = $('correctReason').value
   const sources = $('correctSources').value.split('\n').map(line => line.trim()).filter(Boolean)
+  const offered = next
   $('correctDialog').close()
   run(async () => {
     const {article} = await request('/api/manage',{action,id,version,reason,sources,relies,...named()})
     await accept(article,false)
+    // Studio itself asks for a check after a publish that follows a changed source, so the offer stays.
+    if (offered) offer(offered.before,offered.id)
     return t(action === 'match' ? 'matchSaved' : 'checkSaved')
-  })
+  }).then(() => { if (offered) settle() })
 }
 $('copy').onclick = async () => {
   const url = $('live').href

@@ -386,8 +386,16 @@ async function queue(editor, device) {
     return response.json()
   }
   const drafts = [['Do I need a passport?','Bring a photo card.','Before you travel'],
+    ['Is there a café?','Yes, on the main deck.','On board'],
     ['How do I pay for a group?','Pay by card or by cheque at the pier.','Tickets & changes'],
-    ['Is a cheque accepted on board?','No. Pay by card.','On board']].map(([title,body,category]) => ({title:title+' '+device,body,category}))
+    ['Where are the lifts?','Beside the car deck.','On board'],
+    ['Is a cheque accepted on board?','No. Pay by card.','On board'],
+    ['Can I bring a picnic?','Yes.','On board']].map(([title,body,category]) => ({title:title+' '+device,body,category}))
+  // Another reviewer, in a session of their own.
+  const elsewhere = async ({title}) => {
+    const {id,version} = (await manage()).articles.find(a => a.title === title)
+    await manage({action:'publish',id,version})
+  }
   for (const article of drafts.toReversed()) await manage({action:'save',article})
   await editor.locator('#reload').click()
   await editor.locator('main:not([inert])').waitFor()
@@ -398,8 +406,13 @@ async function queue(editor, device) {
   await capture(editor,device+'-queue-list')
   // A word of the text finds the guide, after the one that has it in the title.
   await editor.locator('#filter').fill('cheque')
-  assert.deepEqual((await rows.allInnerTexts()).map(text => text.split('\n')[0]).filter(text => text.endsWith(device)),[drafts[2].title,drafts[1].title])
+  const listed = async () => (await rows.allInnerTexts()).map(text => text.split('\n')[0]).filter(text => text.endsWith(device))
+  assert.deepEqual(await listed(),[drafts[4].title,drafts[2].title])
   await capture(editor,device+'-queue-search')
+  await editor.locator('#filter').fill('pier cheque')
+  assert.deepEqual(await listed(),[drafts[2].title])
+  await editor.locator('#filter').fill('cafe')
+  assert.deepEqual(await listed(),[drafts[1].title])
   await editor.locator('#filter').fill('')
   const waiting = Number((await editor.locator('#waiting [data-need=draft]').innerText()).split(' · ')[1])
   let clicks = 0
@@ -414,31 +427,76 @@ async function queue(editor, device) {
     clicks++
   }
   await rows.filter({hasText:drafts[0].title}).click()
-  for (const [i,{title}] of drafts.slice(0,2).entries()) {
+  const title = editor.locator('#title')
+  // Reviews and publishes the open guide. It stays, with its check and its link.
+  const publishes = async draft => {
     await editor.locator('#title:focus').waitFor()
-    assert.equal(await editor.locator('#title').inputValue(),title)
-    if (i) await capture(editor,device+'-queue-next')
+    assert.equal(await title.inputValue(),draft.title)
     await press('preview')
     await press('publish')
-    // The finished guide stays, with its check and its link. The next one is offered and has the keyboard.
-    await editor.locator('#next:focus').waitFor()
+    await editor.locator('#message',{hasText:/^Published$/}).waitFor()
     await editor.locator('#copy:enabled').waitFor()
-    assert.equal(await editor.locator('#title').inputValue(),title)
-    assert.equal(await editor.locator('#next').innerText(),'Next draft · '+(waiting-1-i)+' left')
-    assert.equal(await editor.locator('#edit .primary:visible,#sharing .primary:visible').count(),1)
-    if (!i) await capture(editor,device+'-queue-published')
-    // An edit to the published guide comes first.
-    await editor.locator('#keywords').fill('group')
-    assert(await editor.locator('#next').isHidden())
-    await editor.locator('#keywords').fill('')
-    await press('next')
+    assert.equal(await title.inputValue(),draft.title)
   }
+  // The next one is offered and has the keyboard.
+  const offers = async left => {
+    await editor.locator('#next:focus').waitFor()
+    assert.equal(await editor.locator('#next').innerText(),'Next draft · '+left+' left')
+    assert.equal(await editor.locator('#edit .primary:visible,#sharing .primary:visible').count(),1)
+  }
+  // Somebody else published the next draft after this page read the list, so it is neither offered nor counted.
+  await elsewhere(drafts[1])
+  await publishes(drafts[0])
+  await offers(waiting-2)
+  await capture(editor,device+'-queue-published')
+  // An edit to the published guide comes first, and a check of it keeps the offer.
+  await editor.locator('#keywords').fill('group')
+  assert(await editor.locator('#next').isHidden())
+  await editor.locator('#keywords').fill('')
+  await editor.locator('#correct').click()
+  await editor.locator('#correctReason').fill('Compared with the notice at the pier')
+  await editor.locator('#correctForm button').click()
+  await editor.locator('#message',{hasText:'Check recorded'}).waitFor()
+  await offers(waiting-2)
+  await press('next')
   await editor.locator('#title:focus').waitFor()
-  assert.equal(await editor.locator('#title').inputValue(),drafts[2].title)
+  await capture(editor,device+'-queue-next')
+  await publishes(drafts[2])
+  await offers(waiting-3)
+  // Here somebody else publishes the one that is offered. The one after it opens.
+  await elsewhere(drafts[3])
+  await press('next')
+  await editor.locator('#title:focus').waitFor()
+  assert.equal(await title.inputValue(),drafts[4].title)
   assert(await editor.locator('#next').isHidden())
   assert.equal(clicks,6)
   console.log(device+': 3 clicks for each guide in a row, none after a scroll')
-  // Nothing of this stays public. The two published ones stay as drafts, like every guide readers have seen.
+  // Everything else was published meanwhile: Studio says so, and the finished guide stays.
+  await publishes(drafts[4])
+  await offers(waiting-5)
+  const settled = async route => {
+    const response = await route.fetch(), json = await response.json()
+    for (const article of json.articles ?? []) article.publishedVersion = article.version
+    await route.fulfill({response,json})
+  }
+  await editor.route('**/api/manage',settled)
+  await press('next')
+  await editor.locator('#message',{hasText:'No more drafts are waiting.'}).waitFor()
+  await editor.locator('#copy:focus').waitFor()
+  assert.equal(await title.inputValue(),drafts[4].title)
+  await capture(editor,device+'-queue-empty')
+  await editor.unroute('**/api/manage',settled)
+  // The last one has no next, and the keyboard goes to its link.
+  await editor.locator('#reload').click()
+  await editor.locator('main:not([inert])').waitFor()
+  await library()
+  await rows.filter({hasText:drafts[5].title}).click()
+  await editor.route('**/api/manage',settled)
+  await publishes(drafts[5])
+  await editor.locator('#copy:focus').waitFor()
+  assert(await editor.locator('#next').isHidden())
+  await editor.unroute('**/api/manage',settled)
+  // Nothing of this stays public. The published ones stay as drafts, like every guide readers have seen.
   for (const {id,version,title,publishedVersion} of (await manage()).articles) {
     if (drafts.some(draft => draft.title === title)) await manage({action:publishedVersion ? 'unpublish' : 'delete',id,version})
   }

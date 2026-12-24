@@ -1,4 +1,5 @@
 // The list of articles in Studio: its entries, the search in it and the order in which waiting drafts are offered.
+import {fields, words} from './search.js'
 
 // One entry per guide, with its original first. A translation outside a guide's summary keeps an entry of its own.
 export function entries(articles) {
@@ -8,24 +9,28 @@ export function entries(articles) {
 
 export const waits = row => row.version !== row.publishedVersion
 
-// The guides that have the words in a title come first, then in a topic or product, then in the text or the search terms.
-export function find(guides, words) {
-  const query = words.trim().toLowerCase()
-  if (!query) return guides
-  const places = [['title'],['category','product'],['body','keywords']]
-  const found = places.map(() => [])
+// Every word has to be in one text of the guide, whole or as a part of a word, read as the reader's search reads it.
+// All of them in the title comes first, then in the title, topic or product, then anywhere in the guide.
+export function find(guides, query, locale) {
+  if (!query.trim()) return guides
+  const found = [[],[],[]]
   for (const rows of guides) {
-    const place = places.findIndex(keys => rows.some(row => keys.some(key => row[key]?.toLowerCase().includes(query))))
-    if (place >= 0) found[place].push(rows)
+    const place = Math.min(...rows.map(row => {
+      const lang = row.lang ?? locale, asked = words(query,lang)
+      const {headings:[title,terms,topic,product],body} = fields(row,lang)
+      const has = (word, ...places) => places.some(place => [...place].some(one => one.includes(word)))
+      return !asked.length ? 3 : Math.max(...asked.map(word => has(word,title) ? 0 : has(word,topic,product) ? 1 : has(word,terms,body) ? 2 : 3))
+    }))
+    found[place]?.push(rows)
   }
   return found.flat()
 }
 
 // After a publish: the next waiting draft and how many guides have one. The order is the list as it was before the publish,
-// from the published guide on and round, so a draft left for later is not offered again at once.
+// from the published guide on and round, so a draft left for later is not offered again at once. One that was not in the list yet comes last.
 export function following(before, after, id) {
   const order = before.map(([guide]) => guide.id), at = Math.max(0,order.indexOf(id))
-  const turn = [...order.slice(at),...order.slice(0,at)]
-  const left = after.filter(rows => rows.some(waits)).sort(([a],[b]) => turn.indexOf(a.id)-turn.indexOf(b.id))
+  const turn = [...order.slice(at),...order.slice(0,at)], place = ([guide]) => (turn.indexOf(guide.id)+1 || turn.length+1)
+  const left = after.filter(rows => rows.some(waits)).sort((a,b) => place(a)-place(b))
   return left.length ? {article:left[0].find(waits),count:left.length} : null
 }
