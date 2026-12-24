@@ -1,0 +1,44 @@
+# Know which guides a change makes stale
+
+A guide rests on something: the file that sets a limit, the page that states a policy, a decision. Name those sources with the guide, each at the revision you read. When one changes, the guides that name it become [due](../../docs/setup.md#check-published-articles). The others are left alone.
+
+A source has a name and a revision, both plain text. For a file or folder in a Git repository use `NAME:path` and its Git hash, for example `ferry:src/fares.js`. For anything else use a name your team recognizes and a version or date, such as `Fares policy` and `2026-04`. Name what decides the text, not everything you opened. A folder as a source makes the guide due for any change inside it.
+
+## Name the sources of a guide
+
+- **While writing.** Pass `relies` to `save_draft`: `[{"source":"ferry:src/fares.js","revision":"HASH"}]`. They take effect when a reviewer publishes that draft. In a checkout, `git rev-parse HEAD:src/fares.js` prints the hash.
+- **For a guide that is already right.** Compare it with its sources and pass `relies` to `record_check`. The text, its version and its translations stay as they are.
+
+The list replaces the one before. Without `relies` a saved draft leaves the sources alone. A guide takes up to 20. Only an original names sources. Its translations [follow the original](../../docs/setup.md#when-the-original-changes).
+
+## Notice a change
+
+In a checkout of your product, at the revision your users have, run [the source check](../../.agents/skills/keep-current/scripts/sources.mjs) from the keep-current skill. Give it the name your sources start with.
+
+```sh
+KEEPER_URL=https://YOUR-WORKER node sources.mjs ferry --dry-run
+```
+
+It reads AGENT_TOKEN from the environment. It compares every source that starts with `ferry:` with the files at HEAD, and prints which ones changed and which guides rely on them. Without `--dry-run` it records each change with the last commit as the reason. It calls no model, saves no draft and publishes nothing. Run it after a merge or a release, or from a scheduler. A second run records nothing new. It needs the history of the branch to name the right commit, so give a CI checkout its full depth.
+
+For a source outside a repository, a person's agent calls `record_source` with its name, the new revision and what changed.
+
+## Settle it
+
+`list_due` puts these guides first and lists what changed under `sourceChanges`. Studio marks them **Check due** and names the source and the reason under the title. For each guide, one of two things is true.
+
+- **The text is still right.** Record a check, or choose **Still correct** in Studio. The guide now follows the latest revision of all its sources.
+- **The text is wrong.** Save a draft with `relies` at the new revisions. The guide stays due, with `draftWaiting` true, until a reviewer publishes it. An edit published without `relies` does not settle a change.
+
+If the source goes back to the revision the guide follows, the guide is no longer due.
+
+## What is kept
+
+Every recorded revision stays, with who recorded it, when and why. The history of a guide shows the sources and revisions each draft and check rested on. Sources are private to the team. They never appear on the public page, in search or in the public catalog.
+
+## Limits
+
+- The help center does not read your repository or any other source. It knows what your script or agent records.
+- A change is noticed for the whole file or folder, not for a line in it. A guide can come due for an edit that does not touch it. A check settles that.
+- A change that no named source covers is not noticed. The [other jobs](keep-current.md) and REVIEW_DAYS still find it.
+- Studio shows changed sources and settles them. Naming them takes an agent.

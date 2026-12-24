@@ -7,6 +7,7 @@ The help center stores what the agent sends. It has no scheduler, never reads yo
 ## The jobs
 
 - **After a change ships.** When a pull request merges into your product repository, the agent reads the merged change and decides whether a user would notice it. It searches the help center for the affected guides and saves one draft per guide, with a reason and the pull request as a source. If no guide covers a new feature, it proposes a new one and says so. It skips changes a user cannot see, and says in its own output that nothing was needed and why. A revert of a visible change is handled like any other change.
+- **When a source changes.** A script compares the files your guides name with your repository, without a model, and marks exactly the guides that rely on a changed one. The agent then works through those. See [Know which guides a change makes stale](sources.md).
 - **On a schedule.** The agent calls `list_due` and follows each [due](../../docs/setup.md#check-published-articles) guide in your real product. If every step still matches, it records a check. If a step, label or screen changed, it saves a draft with the correction. If it could not verify a guide, it records nothing and reports the step where it got stuck. [The periodic check guide](check.md) covers this job alone.
 - **Translate what changed.** On a site with [several languages](../../docs/setup.md#offer-more-than-one-language), the agent calls `list_behind`. For a translation that is behind its original it translates again only the sections that changed and leaves a person's wording elsewhere alone. For a missing one it translates the whole guide. Each is saved as a draft with a reason and the original as its source. It never publishes and cannot use **Matches the original**. This job was added after the trial run below and has not been tried by an agent.
 
@@ -34,7 +35,7 @@ Open the guide. Under it, the latest change reads **Draft saved by** with the pe
 
 On a site with several languages, **Articles** shows a chip per language. A translation the agent updated reads **Update waiting** until a reviewer publishes it, and a new one reads **Draft**. Open the language to read the draft beside the published original. [When the original changes](../../docs/setup.md#when-the-original-changes) covers what the reviewer can do.
 
-A due guide carries **Check due** in **Articles** and beside its status. When the agent records a check, the mark goes and **History** shows **Checked by** with the reason and sources. A draft does not clear the mark. Publishing does.
+A due guide carries **Check due** in **Articles** and beside its status. When the agent records a check, the mark goes and **History** shows **Checked by** with the reason and sources. A draft does not clear the mark. Publishing does, unless a source changed and the draft did not name its new revision.
 
 These are the English labels. In Spanish, Studio shows **Borrador · versión anterior publicada**, **Borrador**, **Borrador guardado por**, **mediante**, **la clave del agente**, **Motivo**, **Fuentes**, **Historial**, **Comprobación pendiente** and **Comprobado por**. In German it shows **Entwurf · vorherige Version veröffentlicht**, **Entwurf**, **Entwurf gespeichert durch**, **über**, **den Agentenschlüssel**, **Begründung**, **Quellen**, **Verlauf**, **Prüfung fällig** and **Geprüft durch**. A site with one language uses that language. On a site with several, each person chooses under **Settings → Interface language**.
 
@@ -46,4 +47,4 @@ The agent replaces the waiting draft of a guide instead of adding a second one. 
 - MCP uploads no media. When a screenshot is outdated, the agent names it. A person deploys the new file.
 - Reasons and sources are private to the team. Keep customer names, secrets and customer or account identifiers out of them anyway. Keep screenshots and recordings in the tenant's private storage, as [the evidence decision](../decisions/evidence.md) describes.
 - Nothing notifies a reviewer of a new draft. Read the agent's own report, or look for **Draft** in **Articles**.
-- With REVIEW_DAYS set to 0, nothing is due and the scheduled job finds nothing.
+- With REVIEW_DAYS set to 0, the scheduled job finds only guides with a changed source.

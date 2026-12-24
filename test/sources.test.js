@@ -1,5 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {createServer} from 'node:http'
+import {execFile} from 'node:child_process'
+import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {promisify} from 'node:util'
 import {agentOf, bilingual, fixture} from './fixture.js'
 
 const day = 86400000
@@ -160,4 +167,58 @@ test('only an original names sources, and naming them leaves its translations cu
   await read('record_source', {source:fares, revision:'a2', reason})
   assert.deepEqual((await read('list_due')).map(a => a.id), [original.id])
   assert.deepEqual(await read('list_behind'), [])
+})
+
+test('the source check compares a checkout with the recorded revisions and names only the guides that changed', async t => {
+  const {env, call, read, due, written} = site(t)
+  const run = promisify(execFile)
+  const repo = await mkdtemp(join(tmpdir(),'ferry-'))
+  t.after(() => rm(repo,{recursive:true,force:true}))
+  const git = async (...args) => (await run('git',['-c','user.name=Ferry','-c','user.email=ferry@example.org',...args],{cwd:repo})).stdout.trim()
+  const commit = async message => { await git('add','-A'); await git('commit','-qm',message) }
+  await mkdir(join(repo,'src'))
+  await writeFile(join(repo,'src/fares.js'),'export const days = 7\n')
+  await writeFile(join(repo,'desk.md'),'Dogs travel on deck.\n')
+  await git('init','-q')
+  await commit('Start')
+  const hash = path => git('rev-parse','HEAD:'+path)
+  const server = createServer(async (req,res) => {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    const response = await call(req.url,JSON.parse(body),req.headers.authorization.slice(7))
+    res.writeHead(response.status,{'content-type':'application/json'}).end(await response.text())
+  })
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve))
+  t.after(() => server.close())
+  const script = fileURLToPath(new URL('../.agents/skills/keep-current/scripts/sources.mjs',import.meta.url))
+  // From a folder inside the checkout: paths are always from its root.
+  const check = async (...args) => JSON.parse((await run(process.execPath,[script,...args],{cwd:join(repo,'src'),
+    env:{...process.env,KEEPER_URL:'http://127.0.0.1:'+server.address().port,AGENT_TOKEN:env.AGENT_TOKEN}})).stdout)
+
+  await written(refund,[at(fares,await hash('src/fares.js'))])
+  await written(pets,[at('ferry:desk.md',await hash('desk.md'))])
+  await written(luggage,[at('ferry:src',await hash('src')), at('harbour:rules.md','r1')])
+  assert.deepEqual(await check('ferry'),{compared:3,otherSources:1,recorded:true,changed:[]})
+
+  await writeFile(join(repo,'src/fares.js'),'export const days = 14\n')
+  assert.deepEqual((await check('ferry')).changed,[],'an uncommitted edit is not a change')
+  await commit('Refund within 14 days')
+  const names = result => result.changed.map(({source,guides}) => [source,guides.map(guide => guide.title)])
+  const expected = [['ferry:src',[luggage.title]],[fares,[refund.title]]]
+  const plan = await check('ferry','--dry-run')
+  assert.deepEqual([plan.recorded,names(plan)],[false,expected])
+  assert.deepEqual(await due(),[])
+  const result = await check('ferry')
+  assert.deepEqual(names(result),expected)
+  assert.match(result.changed[1].reason,/^Source check: [0-9a-f]+ Refund within 14 days$/)
+  assert.equal(result.changed[1].revision,await hash('src/fares.js'))
+  assert.deepEqual((await due()).sort(),[luggage.title,refund.title].sort())
+  assert.deepEqual((await check('ferry')).changed,[])
+
+  await rm(join(repo,'desk.md'))
+  await commit('Drop the desk notes')
+  assert.equal((await check('ferry')).changed[0].revision,'removed')
+  await assert.rejects(check('fery'),/No guide names a source that starts with fery:/)
+  await assert.rejects(check(),/Usage/)
+  assert.equal((await read('list_sources')).length,4)
 })
