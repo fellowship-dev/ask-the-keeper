@@ -143,6 +143,11 @@
 </main>
 <dialog id="review" aria-labelledby="reviewTitle">
   <div class="row"><strong data-t="review"></strong><button autofocus id="back" data-t="back"></button></div>
+  <ol class="changes" id="reviewChanges"></ol>
+  <details id="earlier" hidden>
+    <summary data-t="earlier"></summary>
+    <ol class="changes" id="earlierChanges"></ol>
+  </details>
   <details id="difference" hidden>
     <summary data-t="differs"></summary>
     <div id="differences"></div>
@@ -153,7 +158,6 @@
     <div id="reviewBody"></div>
     <p class="hint" id="reviewTerms"></p>
   </article>
-  <ol class="changes" id="reviewChanges"></ol>
   <div class="confirm">
     <p id="publicNote"></p>
     <button id="publish" class="primary" data-t="publish"></button>

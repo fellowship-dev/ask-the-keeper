@@ -30,6 +30,14 @@ export async function ferry(port) {
   return {base,token,manage,save,publish,catalog}
 }
 
+// In the review, a text such as the agent's reason is in sight at the top while Publish or its note is, without scrolling.
+export const inSight = async found => assert(await found.evaluate(el => {
+  const {top,bottom} = el.getBoundingClientRect(), review = document.getElementById('review')
+  const [row,confirm] = ['.row','.confirm'].map(name => review.querySelector(name).getBoundingClientRect())
+  const article = review.querySelector('article').getBoundingClientRect()
+  return review.scrollTop === 0 && top >= row.bottom && bottom <= Math.min(confirm.top,article.top)
+}),'The reason is out of sight')
+
 export const devices = [['desktop',1280,800],['mobile',390,844]]
 export const capture = (page,name,fullPage) => screenshot(page,'test-results/'+name+'.jpg',fullPage)
 // Count replacements of the reader's content after the Worker's HTML arrived.

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import {setTimeout as delay} from 'node:timers/promises'
 import {agent, agentDraft, guides, keys} from '../scripts/demo.mjs'
 import {capture} from '../scripts/capture.mjs'
+import {inSight} from './ferry.mjs'
 
 const baseURL = 'http://127.0.0.1:8787'
 const catalog = await (await fetch(baseURL+'/api/public',{redirect:'error'})).json()
@@ -58,13 +59,25 @@ try {
   await editor.locator('#lastChange').waitFor({state:'hidden'})
   await editor.locator('#past').scrollIntoViewIfNeeded()
   await shot(editor,'desktop-agent-draft')
+  // Publish waits for the history, which may hold the reason not to publish.
+  let release
+  const held = new Promise(done => { release = done })
+  await editor.route('**/api/manage?history=*',async route => { await held; await route.continue() })
   await editor.locator('#preview').click()
-  await editor.locator('#reviewChanges>li',{hasText:agentDraft.reason}).waitFor()
-  await editor.locator('#reviewChanges').scrollIntoViewIfNeeded()
+  const reason = editor.locator('#reviewChanges>li',{hasText:agentDraft.reason})
+  await reason.waitFor()
+  await editor.locator('#differences ins').waitFor()
+  assert(await editor.locator('#publish').isDisabled())
+  assert(await editor.locator('#back').evaluate(el => el === document.activeElement))
+  release()
+  await editor.locator('#publish:enabled').waitFor()
+  await editor.unroute('**/api/manage?history=*')
+  await inSight(reason)
   await shot(editor,'desktop-agent-review')
   await editor.setViewportSize(mobile)
   await editor.locator('#review').evaluate(el => { el.scrollTop = 0 })
   assert.deepEqual(await editor.locator('#differences :is(del,ins)').allTextContents(),['removed: six','added: eight'])
+  await inSight(reason)
   await shot(editor,'mobile-agent-review')
   await editor.setViewportSize(desktop)
   await editor.locator('#back').click()
@@ -249,6 +262,39 @@ try {
   await editor.locator('#preview').click()
   await editor.locator('#differences ins').first().waitFor()
   assert(!(await editor.locator('#differences').innerText()).includes('General'))
+  await editor.locator('#back').click()
+  // Several saves later, the last one by hand: that edit, then the latest reason. The rest is folded, and open because the first save gave a reason too.
+  const {slug} = (await tool('list_drafts')).find(a=>a.title==='Is there a lost and found?')
+  const linked = 'Only a folding one. Left something? See [lost and found](/a/'+slug+'), [bicycles](/a/bikes) or [canoes](/a/canoes).'
+  const warned = 'Confirm the size limit at the gate before publishing'
+  await tool('save_draft',{...kayak,id:saved.id,version:saved.version+2,body:linked,reason:warned,sources:['Fleet notice 15']})
+  await editor.locator('#reload').click()
+  await row.click()
+  await editor.locator('#body').fill(linked+' Ask the crew.')
+  await editor.locator('#save').click()
+  await editor.locator('#save:disabled').waitFor()
+  await editor.locator('#lastChange',{hasText:'editor key'}).waitFor()
+  for (const [device,size] of [['desktop',desktop],['mobile',mobile]]) {
+    await editor.setViewportSize(size)
+    await editor.locator('#preview').click()
+    await editor.locator('#publish:enabled').waitFor()
+    assert.equal(await editor.locator('#reviewChanges>li').count(),2)
+    await inSight(editor.locator('#reviewChanges>li').last().filter({hasText:warned}))
+    assert.equal(await editor.locator('#earlierChanges>li').count(),1)
+    assert(await editor.locator('#earlierChanges>li',{hasText:kayak.reason}).isVisible())
+    assert.equal(await editor.locator('#publicNote strong').innerText(),'Readers cannot open these linked guides: “Is there a lost and found?”, “/a/canoes”.')
+    await shot(editor,device+'-closed-links')
+    await editor.locator('#back').click()
+  }
+  await editor.setViewportSize(desktop)
+  // A warning does not block. A guide without a draft or a reason leaves nothing at the top.
+  await editor.locator('#preview').click()
+  await editor.locator('#publish').click()
+  await editor.locator('#message',{hasText:/^Published$/}).waitFor()
+  await editor.locator('#preview').click()
+  await editor.locator('#review[open]').waitFor()
+  assert.equal(await editor.locator('#reviewChanges').evaluate(el => el.offsetHeight),0)
+  assert(await editor.locator('#earlier').isHidden())
   await editor.locator('#back').click()
   console.log('An agent draft with its reason, a guide that came due and its recorded check.')
 } finally {

@@ -1,5 +1,6 @@
 // The list of articles in Studio: its entries, the search in it and the order in which waiting drafts are offered.
 import {fields, words} from './search.js'
+import {articlePath, languageBase} from './format.js'
 
 // One entry per guide, with its original first. A translation outside a guide's summary keeps an entry of its own.
 export function entries(articles) {
@@ -33,4 +34,27 @@ export function following(before, after, id) {
   const turn = [...order.slice(at),...order.slice(0,at)], place = ([guide]) => (turn.indexOf(guide.id)+1 || turn.length+1)
   const left = after.filter(rows => rows.some(waits)).sort((a,b) => place(a)-place(b))
   return left.length ? {article:left[0].find(waits),count:left.length} : null
+}
+
+// The guides of this help center that these links lead to and no reader could open once guide `id` is published.
+// Each by its title, or by its address when no guide has it. Where a reader's language swaps a link for a published
+// translation, the original is published too, so the address as written decides.
+export function closedLinks(hrefs, articles, {id, langs = [], origin}) {
+  const [first] = langs, guides = new Map(articles.map(a => [a.id,a])), at = new Map()
+  const live = a => !!a && (a.id === id || a.publishedVersion != null)
+  for (const a of articles) {
+    const guide = {title:a.title,open:live(a) && (!a.translates || langs.includes(a.lang) && live(guides.get(a.translates)))}
+    at.set(articlePath(a.slug,a.translates ? languageBase(a.lang,first) : ''),guide)
+    // With several languages the Worker sends these two on to the guide's own address.
+    if (langs.length > 1) for (const base of ['','/'+first]) at.set(articlePath(a.slug,base),guide)
+  }
+  const closed = new Set()
+  for (const href of hrefs) {
+    if (!URL.canParse(href,origin)) continue
+    const url = new URL(href,origin), path = url.pathname.replace(/\.md$/,'')
+    if (url.origin !== origin || !/^(\/[a-z]{2})?\/a\//.test(path)) continue
+    const guide = at.get(path)
+    if (!guide?.open) closed.add(guide?.title || url.pathname)
+  }
+  return [...closed]
 }

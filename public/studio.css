@@ -99,7 +99,7 @@ body:has(dialog[open]){overflow:hidden}
 dialog .row,.confirm{position:sticky;background:var(--surface);padding:var(--md) 0;z-index:1}
 dialog .row{top:0;border-bottom:1px solid var(--edge)}
 .confirm{bottom:0;border-top:1px solid var(--edge);margin-top:var(--lg)}
-.confirm p{flex:1 1 220px;color:var(--muted)}
+.confirm p{flex:1 1 220px;color:var(--muted);max-height:30dvh;overflow:auto}
 article{padding-top:var(--lg)}
 #difference{margin-block:var(--md);padding:var(--md);background:var(--paper);border:1px solid var(--edge);border-radius:var(--small)}
 #difference summary{font:var(--label)}
@@ -138,6 +138,9 @@ article pre{white-space:pre-wrap}
 #agents h2{font-size:1rem}
 #used,#shown,#usageNote:not(:empty),#galleryNote:not(:empty){margin-top:var(--md)}
 #changes button{margin-top:var(--sm)}
+#reviewChanges>li,#earlier{border-top:0;border-bottom:1px solid var(--edge)}
+#earlier summary{padding:var(--md) 0;font:var(--label)}
+.confirm strong{color:var(--ink)}
 #used section{padding:var(--md) 0;border-top:1px solid var(--edge)}
 #used button{border-color:transparent;padding:0;text-align:left;text-decoration:underline;text-underline-offset:.21em}
 #used small{display:block;margin-top:var(--xs)}
