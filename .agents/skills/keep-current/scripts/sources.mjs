@@ -34,7 +34,10 @@ const html = /^<\/?(address|article|aside|blockquote|center|dd|details|dialog|di
 function headings(lines) {
   const found = [], seen = new Map()
   let until = null, fence = null, tag = false
-  lines.forEach((line, index) => {
+  lines.forEach((text, index) => {
+    // Markdown counts a tab as up to four columns.
+    let line = text
+    while (line.includes('\t')) line = line.replace('\t', (_, at) => ' '.repeat(4-at%4))
     if (until) { if (until.test(line)) until = null; return }
     const indent = line.search(/\S/)
     if (fence) {

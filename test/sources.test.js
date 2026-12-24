@@ -443,7 +443,7 @@ test('a # line that Markdown does not read as a heading never ends a section', a
   const inside = [
     '<!-- was:\n## Old\n-->', '- <!-- was:\n## Old\n-->', '<pre>\n\n# note\n</pre>', '<style>\n\n# note\n</style>', '<div>\n# note\n</div>', '{/* was:\n\n## Old\n*/}',
     f+'sh\n# note\n'+f, '~~~\n'+f+'\n# note\n~~~', '- '+f+'sh\n  # note\n  '+f, '1. '+f+'\n   # note\n   '+f, '> '+f+'\n> # note\n> '+f,
-    f+'md\n- '+f+'\n# note\n'+f, f+'md\n> '+f+'\n# note\n'+f, f+'diff\n+ '+f+'\n# note\n'+f, f+'yaml\n    '+f+'\n# note\n'+f, f+f[0]+'\n'+f+'\n# note\n'+f+f[0],
+    f+'md\n- '+f+'\n# note\n'+f, f+'md\n> '+f+'\n# note\n'+f, f+'diff\n+ '+f+'\n# note\n'+f, f+'yaml\n    '+f+'\n# note\n'+f, f+'make\n\t'+f+'\n# note\n'+f, '- '+f+'\n\n  # note\n  '+f, f+f[0]+'\n'+f+'\n# note\n'+f+f[0],
     f+'\n'+f+'sh\n# note\n'+f, f+'npm i'+f+'\n\n'+f+'\n# note\n'+f, 'Write `<!--` here.\n\n'+f+'\n-->\n# note\n'+f, '- '+f+'\n  left open\n\n'+f+'\n# note\n'+f
   ]
   const headings = ['<a id="old"></a>\n## Next', 'Inline <!-- note --> text\n## Next', '- '+f+'\n  code\n## Next', 'Uses `'+f+'` here\n## Next', '<div>\n</div>\n\n## Next', '> '+f+'\n> code\n\n## Next']

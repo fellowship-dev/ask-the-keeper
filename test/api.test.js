@@ -1060,7 +1060,7 @@ test('an agent chooses the address of a new guide, so guides drafted together ca
   const dog = await read('save_draft', pets)
   assert.equal(dog.slug, 'mascotas')
   assert.equal(await refused('save_draft', pets), 'The address mascotas is taken. Choose another, or edit the guide that has it.')
-  assert.match(await refused('save_draft', {...pets, slug:'Mis Mascotas'}), /^Invalid slug\./)
+  for (const slug of ['Mis Mascotas','']) assert.match(await refused('save_draft', {...pets, slug}), /^Invalid slug\./)
   assert.equal(await refused('save_draft', {...pets, id:dog.id, version:dog.version, slug:'perros'}), 'The address of a guide never changes. Leave out slug.')
   assert.deepEqual((await read('list_drafts')).filter(a => a.title === pets.title).map(a => [a.slug,a.version]), [['mascotas',1]])
 })
