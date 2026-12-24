@@ -188,6 +188,8 @@ test('every Studio and consent string exists in each shipped language and every 
     publicNote:['Anyone will be able to read this answer and its search terms.','Cualquier persona podrá ver esta respuesta y sus términos de búsqueda.','Jeder kann diese Antwort und ihre Suchbegriffe lesen.'],
     publish:['Publish','Publicar','Veröffentlichen'],
     live:['Open public article ↗','Ver artículo público ↗','Öffentliche Anleitung öffnen ↗'],
+    nextDraft:['Next draft · {count} left','Siguiente borrador · {count} por revisar','Nächster Entwurf · noch {count}'],
+    noDrafts:['No more drafts are waiting.','No quedan borradores por revisar.','Es warten keine weiteren Entwürfe.'],
     unpublish:['Unpublish','Retirar','Zurückziehen'],
     withdraw:['Remove the public article? Your saved draft will remain.','¿Retirar el artículo público? Conservarás el borrador guardado.','Öffentliche Anleitung zurückziehen? Ihr gespeicherter Entwurf bleibt erhalten.'],
     deleteDraft:['Delete draft','Eliminar borrador','Entwurf löschen'],
