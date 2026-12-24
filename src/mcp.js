@@ -34,7 +34,7 @@ const tools = [
   tool('record_source','Record that a source changed: its name as list_sources gives it, its new revision and what changed as the reason. Returns the guides that are now due because of it and no others. Recording the same revision again changes nothing. A source no guide relies on is not recorded. Going back to an earlier revision is a change, and settles the guides that still follow it. This edits and publishes nothing.',
     {source,revision,reason},['source','revision','reason'])
 ]
-export async function rpc(db,msg,origin,by,days,languages) {
+export async function rpc(db,msg,origin,by,days,languages,tell) {
   const {id,method,params={}} = msg
   const reply = data => Response.json({jsonrpc:'2.0',id:id??null,...data})
   const fail = (code,message) => reply({error:{code,message}})
@@ -91,11 +91,15 @@ export async function rpc(db,msg,origin,by,days,languages) {
       try { actor = {...by,...evidence(reason,sources)} } catch (error) { return fail(-32602,error.message) }
       if (spec.name==='record_source') {
         value = await recordSource(db,article,actor,days,languages)
+        await tell({source:value},actor.reason)
         value.guides = value.guides.map(listed)
       } else if (article.id!==undefined && article.slug!==undefined) {
         throw new Problem(400,'The address of a guide never changes. Leave out slug.')
-      } else value = spec.name==='record_check' ? await recordCheck(db,article.id,actor,days,languages,article.lang,relies) :
-        await mutate(db,{action:'save',article,relies},actor,days,languages)
+      } else if (spec.name==='record_check') value = await recordCheck(db,article.id,actor,days,languages,article.lang,relies)
+      else {
+        value = await mutate(db,{action:'save',article,relies},actor,days,languages)
+        await tell({draft:value},actor.reason)
+      }
     }
     return content(JSON.stringify(value))
   } catch (error) {
