@@ -83,6 +83,9 @@ test('headings of one level say what they belong to when nothing else does', () 
   const result = from('<h1>Tickets</h1><h1>Port Merrin</h1><h4>By bus</h4><p>Line 14.</p><h1>Gull Island</h1><p>Small.</p><h4>By bus</h4><p>None.</p><h5>Night</h5><p>Closed.</p>', {title:'Tickets'})
   assert.equal(result.body, '## Port Merrin: By bus\n\nLine 14.\n\n## Gull Island\n\nSmall.\n\n## Gull Island: By bus\n\nNone.\n\n## Night\n\nClosed.')
   assert.deepEqual(kinds(result), ['heading','heading','heading','heading'])
+  const numbered = from('<h2>1. Tickets</h2><h4>1.1 Scope</h4><p>All.</p><h2>2. Bags</h2><h4>1.1 Scope</h4><p>Two.</p><h4>2026 rules</h4><p>None.</p>')
+  assert.deepEqual(numbered.body.match(/^## .*/gm), ['## 1.1 Scope','## 2. Bags: 1.1 Scope','## 2. Bags: 2026 rules'])
+  assert.match(text(numbered,'heading'), /“1\.1 Scope” stood under “1\. Tickets” and is now a section without it/)
   const folded = from('<details><summary>Can I bring a pushchair?</summary><p>Yes.</p></details>')
   assert.deepEqual([folded.body, kinds(folded)], ['## Can I bring a pushchair?\n\nYes.', ['foldout']])
 })
@@ -185,6 +188,10 @@ test('the reason fits a draft, with the note and the age of the text first', () 
   const full = from(html, {note:'x'.repeat(200)}).reason
   assert.match(full, /something missing and more\.$|Not compared with the product\.$/)
   assert.equal(evidence(full).reason, full)
+  const settled = from(html, {settled:['table','points']})
+  assert.match(settled.reason, /Check: 1 picture left out\.$/)
+  assert.equal(settled.warnings.length, 3)
+  assert.throws(() => from(html, {settled:['tables']}), /`settled` holds kinds of warnings, not tables: long, points/)
   assert.throws(() => evidence('x'.repeat(maximum.reason+1)))
   assert.throws(() => from(html, {note:'x'.repeat(300)}), /`note` is \d+ characters too long/)
   assert.equal(maximum.body, limits.body)
@@ -198,6 +205,83 @@ test('an address of the wrong kind stops the script, and the command prints JSON
   const run = input => new Promise(resolve => execFile(process.execPath, [script,'-'], (error, stdout, stderr) => resolve({code:error?.code ?? 0, stdout, stderr})).stdin.end(input))
   const {code, stdout} = await run(JSON.stringify({html:'<p>Boats leave hourly.</p>'}))
   assert.deepEqual([code, JSON.parse(stdout).body], [0, 'Boats leave hourly.'])
+  const both = await run(JSON.stringify({links:{'/b':'/a/boats'}, articles:[{html:'<a href="/b">Boats</a>', url}, {html:'<p>Two</p>', url}]}))
+  assert.deepEqual(JSON.parse(both.stdout).map(one => [one.url, one.body]), [[url, '[Boats](/a/boats)'], [url, 'Two']])
+  assert.match((await run(JSON.stringify({articles:[{html:'<p>One</p>'}, {title:'Two'}]}))).stderr, /^Article 2 \(Two\): Give the HTML/)
   const refused = await run('{}')
   assert.deepEqual([refused.code, refused.stderr], [1, 'Give the HTML of the article as `html`.\n'])
+})
+
+test('what leaves the guide is named in a warning, wherever it stands', async t => {
+  // [name, HTML, kind of the warning, what it names, what the guide says]
+  for (const [name, html, kind, named, body] of [
+    ['a hidden bullet','<ul><li>Open</li><li style="display:none">Code 4471</li></ul>','hidden','4471','- Open'],
+    ['a hidden row','<table><tr><td>Sat</td><td>8</td></tr><tr hidden><td>Code</td><td>4471</td></tr></table>','hidden','4471','- **Sat:** 8'],
+    ['a hidden cell','<table><tr><td>Sat</td><td>8</td><td style="visibility: hidden">4471</td></tr></table>','hidden','4471','- **Sat:** 8'],
+    ['a hidden head','<table><thead hidden><tr><th>4471</th><th>x</th></tr></thead><tr><td>Sat</td><td>8</td></tr></table>','hidden','4471','- **Sat:** 8'],
+    ['a hidden definition','<dl><dt>Bikes</dt><dd>Free</dd><div hidden><dt>Code</dt><dd>4471</dd></div></dl>','hidden','4471','- **Bikes:** Free'],
+    ['hidden in code','<p><code>abc<span hidden>4471</span></code></p>','hidden','4471','`abc`'],
+    ['hidden in a code block','<pre>abc<span hidden>4471</span></pre>','hidden','4471','`abc`'],
+    ['a hidden heading','<h2>Fares</h2><h3 hidden>Staff 4471</h3><p>One.</p>','hidden','4471','## Fares\n\nOne.'],
+    ['a style block that hides','<style>.staff{display:none}</style><p class="staff">One.</p>','style','.staff{display:none}','One.'],
+    ['a line through a style','<p>Now <span style="text-decoration:line-through">€25</span> €20</p>','struck','€25','Now €20'],
+    ['a line through a longer style','<p>Now <span style="text-decoration-line: line-through">€25</span> €20</p>','struck','€25','Now €20'],
+    ['struck out in code','<p><code><s>OLD</s>NEW</code></p>','struck','OLD','`NEW`'],
+    ['struck out in a code block','<pre><del>OLD</del>NEW</pre>','struck','OLD','`NEW`'],
+    ['a struck-out picture','<p>One.</p><del><img src="/a.png"></del>','struck','/a.png','One.'],
+    ['a script in code','<p><code>abc<script>show()</script></code></p>','script','show()','`abc`'],
+    ['text inside a video','<video src="https://v.example/a.mp4"><p>Bring your ticket.</p></video>','embed','Bring your ticket.','[v.example](https://v.example/a.mp4)'],
+    ['a link inside an object','<object data="/a.swf"><a href="/a.pdf">Read it</a></object>','embed','/a.pdf',''],
+    ['a quote that is missing','<p title="x>Bring a "photo" card</p>','broken','Bring a "photo" card',''],
+    ['a quote that is missing before a word','<p title="x>Bring a "photo card>One</p>','broken','Bring a','One'],
+    ['the links of an image map','<map><area href="https://ferry.example/merrin" alt="Merrin"></map><p>One.</p>','link','“Merrin” led to https://ferry.example/merrin','One.'],
+    ['a power that is not a number','<p>10<sup>n</sup></p>','raised','“n”','10n'],
+    ['a footnote with a link','<p>Free<sup><a href="#n1">1</a></sup></p>','raised','“1”','Free1'],
+    ['a lazy picture','<p>One.</p><img src="data:image/gif;base64,R0" data-src="/real.png">','picture','https://help.ferry.example/real.png','One.']
+  ]) await t.test(name, () => {
+    const result = from(html)
+    assert.ok(text(result, kind).includes(named), JSON.stringify(result))
+    assert.equal(result.body, body)
+  })
+  await t.test('nothing after a video, a picture or a list of choices without an end is lost', () => {
+    for (const tag of ['video src="https://v.example/a.mp4"','audio','object','svg','canvas','select','button']) {
+      assert.match(from('<'+tag+'><p>Bring your ticket.</p><p>And a coat.</p>').body, /Bring your ticket\.\s+And a coat\./)
+    }
+  })
+  await t.test('an ordinary quote, style, power or empty comment is not reported', () => {
+    const plain = from('<style>p{color:red}</style><p title="a > b" class="x">1<sup>st</sup> 10<sup>-3</sup> 5m<sup>2</sup></p><!--><p>Two</p><!-- > -->')
+    assert.deepEqual([plain.body, plain.warnings], ['1st 10⁻³ 5m²\n\nTwo', []])
+  })
+})
+
+test('an address with a query leads to its own guide or to none', () => {
+  const html = '<p><a href="/faq.php?id=12">A</a> <a href="/faq.php?id=13">B</a> <a href="/faq.php?id=14">C</a> <a href="/tickets?from=mail#fees">D</a></p>'
+  const table = {'https://help.ferry.example/faq.php?id=12':'/a/first', '/faq.php?id=13':'/a/second', '/tickets/':'/a/tickets'}
+  const result = from(html, {links:table})
+  assert.equal(result.body, '[A](/a/first) [B](/a/second) C [D](/a/tickets)')
+  assert.match(text(result,'link'), /id=14/)
+  // Another article of the same script is not a place on this page.
+  assert.equal(from('<a href="/faq.php?id=13#top">B</a>', {url:'https://help.ferry.example/faq.php?id=12', links:table}).body, '[B](/a/second)')
+  assert.equal(from('<a href="/faq?x#a">B</a>', {url:undefined, links:{'/faq':'/a/faq'}}).body, '[B](/a/faq)')
+  assert.throws(() => from('<p>x</p>', {links:{'/articles/360010000003-Pay':'/a/one', '/articles/360010000003-Ways-to-pay#cards':'/a/two'}}),
+    /`links` names one address twice, with different targets: .*360010000003.* leads to \/a\/one and \/a\/two/)
+  assert.doesNotThrow(() => from('<p>x</p>', {links:{'/faq':'/a/faq', '/faq/':'/a/faq'}}))
+})
+
+test('no mark of the format comes from text that was typed', () => {
+  const words = body => markup(body).replaceAll('\u2060', '').replaceAll('`', '&#39;')
+  for (const mark of ['## Heading','- Bullet','* Not on Sundays','**bold**','`code`','[a](https://ferry.example)','[a](/a/ferry)',
+    '![a](/media/a.png)','![a](/media/a.webm)','!flow A | B | C']) {
+    // It is a mark when the format shows it as something else than a paragraph with these signs.
+    const paragraph = '<p>'+mark.replaceAll('`', '&#39;')+'</p>'
+    assert.notEqual(words(mark), paragraph, mark)
+    const result = from('<p>'+mark+'</p>')
+    assert.equal(words(result.body), paragraph, mark)
+    assert.deepEqual(kinds(result), ['sign'], mark)
+  }
+})
+
+test('an odd tag name is text and a very long article is refused with its size', () => {
+  assert.equal(from('<p>One <constructor>two</constructor></p>').body, 'One two')
+  assert.throws(() => from('x'.repeat(1000001)), /The article has 1000001 characters and the script reads up to 1000000/)
 })

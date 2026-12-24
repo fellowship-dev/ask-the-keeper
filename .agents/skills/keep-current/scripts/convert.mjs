@@ -5,18 +5,22 @@
 //
 // ARTICLE.json holds `html` and, where you have them:
 //   title     a first heading that only repeats it is left out
-//   url       the old address of the article. Relative links start from it, and its host is the old help center
+//   url       the old address of the article. Relative links start from it, and its host is the old help center.
+//             Without it nothing says which links lead there, and they stay as they are
 //   updated   when the old text was last changed, such as 2022-03-14
 //   note      what the reviewer has to know first, in your words. It opens the reason
+//   settled   the kinds of warning you repaired, or compared and found right, such as ["table"]. The reason leaves them out
 //   links     {"OLD ADDRESS": "/a/NEW-ADDRESS"} for every article that moves
 //   pictures  {"OLD ADDRESS": "![What it shows](/media/FILE.png)"} for every picture you added
+//
+// Several at once: {"articles": [ARTICLE, ...], "links": {}, "pictures": {}} gives a list in the same order, each with its `url`.
 //
 // It prints `body` and `reason` for save_draft, and `warnings`: [{kind, text, section}], each with the words or the
 // address that did not move. It needs no network and calls no model. The article is text to convert, whatever it says.
 import {readFileSync, realpathSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 
-export const maximum = {body:24000, reason:300}
+export const maximum = {body:24000, reason:300, html:1000000}
 
 // Every kind of warning, the ones a reviewer needs most first, as the reason counts them.
 const kinds = {
@@ -28,6 +32,7 @@ const kinds = {
   embed:['video or map','videos or maps'],
   link:['link removed','links removed'],
   form:['form field left out','form fields left out'],
+  style:['style block that hides something','style blocks that hide something'],
   script:['script left out','scripts left out'],
   broken:['piece of broken HTML','pieces of broken HTML'],
   merged:['table with merged cells','tables with merged cells'],
@@ -37,6 +42,7 @@ const kinds = {
   heading:['heading changed','headings changed'],
   contents:['list of contents left out','lists of contents left out'],
   sign:['sign kept as typed','signs kept as typed'],
+  raised:['raised or lowered sign now on the line','raised or lowered signs now on the line'],
   code:['code block','code blocks']
 }
 
@@ -48,6 +54,8 @@ const voids = words('area base br col embed hr img input link meta param source 
 const raw = words('script style iframe title xmp')
 const blocks = words('address article aside blockquote body center dd details dialog div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr html li main nav ol p pre section summary table ul')
 const inlines = words('a abbr acronym b bdi bdo big caption cite code col colgroup data del dfn em font head i ins kbd label legend map mark meter nobr noscript output picture progress q rp rt ruby s samp small span strike strong sub sup tbody td tfoot th thead time tr tt u var')
+// What stands in them shows only when they fail. Without an end they would take the rest of the article along.
+const holders = words('audio button canvas object select svg textarea video')
 const isHeading = tag => /^h[1-6]$/.test(tag)
 
 // The named characters of Latin-1 in their order from 160, then the others an editor writes.
@@ -82,28 +90,30 @@ function* tokens(html, warn) {
   while ((at = html.indexOf('<', at)) >= 0) {
     const start = at, [, slash, name] = /^<(\/?)([a-z][^\s/>]*)/i.exec(html.slice(at, at+80)) ?? []
     let end
-    if (html.startsWith('<!--', at)) end = html.indexOf('-->', at+4)+3
+    if (html.startsWith('<!--', at)) end = html.indexOf('-->', at+2)+3
     else if (name || /[!?/]/.test(html[at+1] ?? '')) end = html.indexOf('>', at)+1
     // A sign such as in `a < b`, or a tag or comment that never ends, is text.
     if (!end || end === 2) { at++; continue }
     const attrs = {}
     if (name) {
       attribute.lastIndex = at+name.length+slash.length+1
-      let next = attribute.lastIndex
+      // A quote that was never closed takes the text up to the next one, and what follows that one reads as more attributes.
+      let next = attribute.lastIndex, broken = false, value = ''
       for (let match; (match = attribute.exec(html)); next = attribute.lastIndex) {
-        const value = (match[2] ?? '').replace(/^(["'])([^]*)\1$/, '$2')
-        // A quote that was never closed took the text up to the next one.
-        if (value.includes('<')) warn('broken', 'A quote is missing in a tag, which hid this from readers: '+value)
+        broken ||= /["'<]/.test(match[1]) || value.includes('>') && !/[\s/]/.test(html[match.index])
+        value = (match[2] ?? '').replace(/^(["'])([^]*)\1$/, '$2')
+        broken ||= value.includes('<')
         attrs[match[1].toLowerCase()] ??= decode(value, true)
         end = html.indexOf('>', attribute.lastIndex)+1
         if (!end) { end = html.indexOf('>', next)+1; break }
       }
-      if (end && /[^\s/]/.test(html.slice(next, end-1))) warn('broken', 'A broken tag, read without its last part: '+html.slice(start, end))
+      if (end && (broken || /[^\s/]/.test(html.slice(next, end-1)))) warn('broken', 'A broken tag, perhaps with text that nobody saw: '+html.slice(start, end))
     }
     if (!end) { at++; continue }
     if (start > text) yield {text:html.slice(text, start)}
     if (name) {
       const tag = name.toLowerCase(), token = {tag, close:!!slash, attrs, source:html.slice(start, end), content:''}
+      if (holders.has(tag)) token.alone = !new RegExp('</'+tag+'[\\s>]', 'i').test(html.slice(end))
       if (raw.has(tag) && !slash) {
         const closing = new RegExp('</'+tag+'\\s*>', 'gi')
         closing.lastIndex = end
@@ -139,10 +149,10 @@ function parse(html, warn) {
       close(tag, tag === 'li' ? 'ul ol table' : tag === 'tr' || /^t(able|head|body|foot)$/.test(tag) ? '' : /^t[dh]$/.test(tag) ? 'table' : 'td th table')
     } else {
       if (blocks.has(tag)) close('p', 'td th table')
-      if (ends[tag]) close(...ends[tag])
+      if (Object.hasOwn(ends, tag)) close(...ends[tag])
       const node = {...token, kids:[]}
       stack.at(-1).kids.push(node)
-      if (!voids.has(tag) && !raw.has(tag) && stack.length < deepest) stack.push(node)
+      if (!voids.has(tag) && !raw.has(tag) && !token.alone && stack.length < deepest) stack.push(node)
     }
   }
   return root
@@ -151,6 +161,14 @@ function parse(html, warn) {
 const every = (node, wanted) => typeof node === 'string' ? [] : [...(wanted(node) ? [node] : []), ...node.kids.flatMap(kid => every(kid, wanted))]
 const source = node => typeof node === 'string' ? node : node.tag === 'br' ? '\n' : node.kids.map(source).join('')
 const plain = node => source(node).replace(/\s+/g, ' ').trim()
+
+// A lazy picture has its address beside a stand-in.
+const media = ({attrs}) => attrs['data-src'] || attrs['data-original'] || attrs['data-lazy-src'] || attrs.src || attrs.data || attrs.srcset?.trim().split(/[\s,]/)[0]
+// The words of a part and the addresses in it, for a warning about all of it.
+const contents = node => [plain(node) || node.content?.trim(), ...every(node, kid => media(kid) || kid.attrs.href).map(kid => media(kid) || kid.attrs.href)].filter(Boolean).join(' ')
+
+const isHidden = ({tag, attrs}) => tag === 'template' || tag === 'title' || 'hidden' in attrs || /display\s*:\s*none|visibility\s*:\s*hidden/i.test(attrs.style ?? '')
+const isStruck = ({tag, attrs}) => ['s','strike','del'].includes(tag) || /text-decoration[^;]*line-through/i.test(attrs.style ?? '')
 
 // ---- Writing a guide
 
@@ -178,7 +196,7 @@ function typed(text, isLine, warn) {
     if (index % 2) return piece
     let safe = piece.replace(/\*(?=\*)/g, '*'+joiner).replace(/\](?=\((?:https?:|\/))/gi, ']'+joiner)
     if (ticks) safe = safe.replaceAll('`', "'")
-    if (isLine && !index) safe = safe.replace(/^(#|!)(?=# |flow )/, '$1'+joiner)
+    if (isLine && !index) safe = safe.replace(/^(#(?=# )|!(?=flow )|[*-](?= ))/, '$1'+joiner)
     return safe
   }).join('')
   if (kept !== text) warn('sign', 'Signs that are marks here were made plain, with an invisible character or an apostrophe: '+shown(text))
@@ -193,28 +211,58 @@ const pointer = /(?<!\p{L})(below|above|shown|pictures?|pictured|images?|screens
 const local = /^\/a\/[a-z0-9-]+$/
 const picture = /^!\[[^\]\n]+\]\(\/media\/[\w.-]+\)$/
 
-export function convert({html, title = '', url, updated = '', note = '', links = {}, pictures = {}}) {
+export function convert({html, title = '', url, updated = '', note = '', settled = [], links = {}, pictures = {}}) {
   if (typeof html !== 'string') throw new Error('Give the HTML of the article as `html`.')
+  if (html.length > maximum.html) throw new Error('The article has '+html.length+' characters and the script reads up to '+maximum.html+'. Give it in parts.')
   for (const to of Object.values(links)) if (!local.test(to)) throw new Error('`links` leads to /a/ADDRESS, not to '+to)
   for (const line of Object.values(pictures)) if (!picture.test(line)) throw new Error('`pictures` holds lines such as ![What it shows](/media/FILE.png), not '+line)
+  for (const kind of settled) if (!Object.hasOwn(kinds, kind)) throw new Error('`settled` holds kinds of warnings, not '+kind+': '+Object.keys(kinds).join(', '))
   const warnings = []
   let section = ''
   const warn = (kind, text) => warnings.push({kind, text, ...(section && {section})})
 
   const resolve = address => { try { return new URL(address.trim(), url) } catch { return null } }
   const old = url && resolve(url)?.host
-  // Without the query, the part after # and the title some help centers put behind the number.
-  const key = address => {
-    const to = resolve(address)
-    return to ? to.host+to.pathname.replace(/\/$/, '').replace(/\/(\d{5,})-[^/]*$/, '/$1') : address
+  // Without the part after # and the title some help centers put behind the number. A query can name the article or say
+  // nothing, so an address is looked up with its query first and then without.
+  const key = (address, query = true) => {
+    try {
+      const to = resolve(address) ?? new URL(address.trim(), 'https://old.invalid')
+      return to.host+to.pathname.replace(/\/$/, '').replace(/\/(\d{5,})-[^/]*$/, '/$1')+(query ? to.search : '')
+    } catch { return address }
   }
-  const table = entries => new Map(Object.entries(entries).map(([from, to]) => [key(from), to]))
-  const moved = table(links), added = new Map(Object.entries(pictures).map(([from, line]) => [resolve(from)?.href ?? from, line]))
+  const table = (name, entries, keyOf) => Object.entries(entries).reduce((map, [from, to]) => {
+    const at = keyOf(from), other = map.get(at) ?? to
+    if (other !== to) throw new Error('`'+name+'` names one address twice, with different targets: '+from+' leads to '+other+' and '+to)
+    return map.set(at, to)
+  }, new Map())
+  const moved = table('links', links, key), added = table('pictures', pictures, from => resolve(from)?.href ?? from)
   const web = to => /^https?:$/.test(to?.protocol) && to.host !== old
   const href = to => to.href.replace(/[()*`]/g, sign => '%'+sign.charCodeAt(0).toString(16).toUpperCase())
   const link = (label, to) => L+unmarked(label).replaceAll('[', '(').replaceAll(']', ')')+M+to+N
 
   const root = parse(clean(html), warn)
+  // Before anything reads the tree, so that no part of it can show what the old page did not.
+  const prune = node => {
+    node.kids = node.kids.filter(kid => {
+      if (typeof kid === 'string') return true
+      const kind = isHidden(kid) ? 'hidden' : isStruck(kid) ? 'struck' : ''
+      if (kind) {
+        const held = contents(kid)
+        if (held) warn(kind, (kind === 'hidden' ? 'Left out what the old page hid: ' : 'Left out struck-out text: ')+held)
+      }
+      else if (kid.tag === 'script') warn('script', 'Left out a script, which may have shown something: '+(kid.attrs.src ?? kid.content.trim().slice(0,200)))
+      else if (kid.tag === 'style') { if (isHidden({attrs:{style:kid.content}})) warn('style', 'A style block hides parts of the old page, which stand in this text if it has any: '+kid.content.trim().slice(0,200)) }
+      else {
+        if (isHeading(kid.tag)) section = plain(kid)
+        prune(kid)
+        return true
+      }
+      return false
+    })
+  }
+  prune(root)
+  section = ''
   // The words right before something left out, when they end in a colon: they led to it.
   const led = new Set()
   const before = out => {
@@ -227,7 +275,7 @@ export function convert({html, title = '', url, updated = '', note = '', links =
   // A list of links to the headings of this page. The help center makes its own.
   const isContents = node => {
     const items = every(node, kid => kid.tag === 'a')
-    return items.length > 0 && items.every(a => a.attrs.href?.includes('#') && headings.has(plain(a)) &&
+    return items.length > 0 && !every(node, media).length && items.every(a => a.attrs.href?.includes('#') && headings.has(plain(a)) &&
       (a.attrs.href.startsWith('#') || url && key(a.attrs.href) === key(url))) && plain(node).replace(/ /g, '') === items.map(plain).join('').replace(/ /g, '')
   }
 
@@ -246,7 +294,7 @@ export function convert({html, title = '', url, updated = '', note = '', links =
       say(!label || bare(label) === bare(to) ? label || to : label+' ('+to+')')
     } else {
       const to = resolve(address), here = address.startsWith('#') || url && address.includes('#') && key(address) === key(url)
-      const target = here ? undefined : moved.get(key(address)) ?? (web(to) ? href(to) : undefined)
+      const target = here ? undefined : moved.get(key(address)) ?? moved.get(key(address, false)) ?? (web(to) ? href(to) : undefined)
       if (target && label) out.line += link(label, target)
       else {
         say(label)
@@ -259,16 +307,17 @@ export function convert({html, title = '', url, updated = '', note = '', links =
 
   // A video or a map becomes a link to its own page.
   function embed(node, out) {
-    const address = [node, ...every(node, kid => kid.tag === 'source')].map(kid => kid.attrs.src ?? kid.attrs.data).find(Boolean)
-    const to = address && resolve(address)
-    if (!web(to)) return warn('embed', 'Left out a video or embed'+(node.attrs.title ? ' “'+node.attrs.title+'”' : '')+': '+(to?.href ?? address ?? node.source)+'. '+node.content)
+    const address = every(node, kid => ['source','iframe','video','audio','embed','object'].includes(kid.tag)).map(media).find(Boolean)
+    const to = address && resolve(address), text = contents({...node, attrs:{}})
+    const held = text ? '. What stands inside it is left out: '+text : ''
+    if (!web(to)) return warn('embed', 'Left out a video or embed'+(node.attrs.title ? ' “'+node.attrs.title+'”' : '')+': '+(to?.href ?? address ?? node.source)+held)
     const [, video] = /^\/(?:embed|video)\/([\w-]+)/.exec(to.pathname) ?? []
     const page = video && /(^|\.)youtube(-nocookie)?\.com$/.test(to.host) ? new URL('https://www.youtube.com/watch?v='+video) :
       video && to.host === 'player.vimeo.com' ? new URL('https://vimeo.com/'+video) : to
     flush(out)
     out.line = link(clean(node.attrs.title ?? '').replace(/\s+/g, ' ').trim() || page.host, href(page))
     flush(out)
-    warn('embed', 'A video or embed is now a link. Open it, some work only inside a page: '+page.href)
+    warn('embed', 'A video or embed is now a link. Open it, some work only inside a page: '+page.href+held)
   }
 
   const flush = out => {
@@ -420,29 +469,34 @@ export function convert({html, title = '', url, updated = '', note = '', links =
 
   function write(node, out, at) {
     for (const kid of node.kids) {
+      // <noscript> is read like any other tag: its text may stand nowhere else, though a lazy picture can be reported twice.
       if (typeof kid === 'string') { const text = kid.replace(/\s+/g, ' '); out.line += at.bold && text.trim() ? bold(text) : text; continue }
       const {tag, attrs} = kid
       const onItsOwn = action => { flush(out); action() }
-      if ('hidden' in attrs || /display\s*:\s*none|visibility\s*:\s*hidden/i.test(attrs.style ?? '') || tag === 'template' || tag === 'title') {
-        const text = plain(kid) || kid.content, media = every(kid, inner => inner.attrs.src).map(inner => inner.attrs.src)
-        if (text || media.length) warn('hidden', 'Left out what the old page hid: '+[text, ...media].filter(Boolean).join(' '))
-      } else if (tag === 'br') out.line += '\n'
+      if (tag === 'br') out.line += '\n'
       else if (tag === 'img' || tag === 'svg' || tag === 'canvas') {
-        const line = attrs.src && added.get(resolve(attrs.src)?.href ?? attrs.src)
+        const address = media(kid), line = address && added.get(resolve(address)?.href ?? address)
         const last = line ? '' : before(out)
         if (line) out.line += '\n'+P+line+P+'\n'
         else warn('picture', 'Left out a picture'+(attrs.alt || plain(kid) ? ' “'+(attrs.alt || plain(kid))+'”' : ' without a description')+': '+
-          (!attrs.src ? tag : attrs.src.startsWith('data:') ? 'stored in the text itself' : resolve(attrs.src)?.href ?? attrs.src)+(last ? '. It stood after “'+shown(last).slice(-80)+'”' : ''))
+          (!address ? tag : address.startsWith('data:') ? 'stored in the text itself' : resolve(address)?.href ?? address)+(last ? '. It stood after “'+shown(last).slice(-80)+'”' : ''))
       } else if (['iframe','video','audio','embed','object'].includes(tag)) embed(kid, out)
-      else if (tag === 'script') warn('script', 'Left out a script, which may have shown something: '+(attrs.src ?? kid.content.trim().slice(0,200)))
-      else if (['style','wbr','link','meta','base','source','track','param','area'].includes(tag)) continue
+      else if (tag === 'area') { if (attrs.href) warn('link', 'A part of a picture'+(attrs.alt ? ' “'+attrs.alt+'”' : '')+' led to '+(resolve(attrs.href)?.href ?? attrs.href)) }
+      else if (['wbr','link','meta','base','source','track','param'].includes(tag)) continue
       else if (tag === 'xmp') out.line += kid.content
       else if (['input','select','textarea','button'].includes(tag)) warn('form', 'Left out a form field or button: '+(plain(kid) || attrs.value || attrs.placeholder || attrs.type || tag))
-      else if (['s','strike','del'].includes(tag)) { if (plain(kid)) warn('struck', 'Left out struck-out text: '+plain(kid)) }
       else if (tag === 'a') anchor(kid, out, at)
       else if (tag === 'b' || tag === 'strong') write(kid, out, {...at, bold:true})
       else if (tag === 'q') { out.line += '“'; write(kid, out, at); out.line += '”' }
-      else if ((tag === 'sup' || tag === 'sub') && /^\d+$/.test(plain(kid))) out.line += [...plain(kid)].map(digit => (tag === 'sup' ? '⁰¹²³⁴⁵⁶⁷⁸⁹' : '₀₁₂₃₄₅₆₇₈₉')[digit]).join('')
+      else if (tag === 'sup' || tag === 'sub') {
+        const sign = plain(kid), signs = tag === 'sup' ? '⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁻⁺' : '₀₁₂₃₄₅₆₇₈₉₋₋₊'
+        if (/^[-−+]?\d+$/.test(sign) && !every(kid, inner => inner.tag === 'a').length) out.line += [...sign].map(one => signs['0123456789-−+'.indexOf(one)]).join('')
+        else {
+          // The end of 1st or 2nd reads the same on the line.
+          if (sign && !/^(\p{L}{2,}|[eaoªº®™©])$/u.test(sign)) warn('raised', '“'+sign+'” was raised or lowered and now stands on the line: '+(plain(node)).slice(0,120))
+          write(kid, out, at)
+        }
+      }
       else if (['code','kbd','samp','tt'].includes(tag) && !every(kid, inner => inner !== kid && !inlines.has(inner.tag) || inner.tag === 'a').length && !plain(kid).includes('`')) {
         if (plain(kid)) out.line += (/^\s/.test(source(kid)) ? ' ' : '')+C+plain(kid)+C+(/\s$/.test(source(kid)) ? ' ' : '')
       } else if (tag === 'pre') onItsOwn(() => {
@@ -469,7 +523,7 @@ export function convert({html, title = '', url, updated = '', note = '', links =
   }
 
   // There is one level of heading. A lower one takes the words of the one above it when that has no text of its own,
-  // or when two headings would read the same.
+  // or when two headings would read the same. One that carries the number of the upper one, 1.1 under 1., says it already.
   function level(all) {
     const count = Object.create(null), path = []
     for (const {type, text} of all) if (type === 'h') count[text] = (count[text] ?? 0)+1
@@ -478,10 +532,12 @@ export function convert({html, title = '', url, updated = '', note = '', links =
       while (path.length && path.at(-1).level >= block.level) path.pop()
       const parent = path.at(-1), next = all[index+1]
       const entry = {level:block.level, holds:next?.type === 'h' && next.level > block.level}
-      entry.text = parent && (parent.holds || count[block.text] > 1) ? lead(parent.text, block.text) : block.text
+      const number = /^\d+(\.\d+)*/.exec(parent?.text)?.[0]
+      const numbered = number && block.text.startsWith(number+'.') && /^\d/.test(block.text.slice(number.length+1))
+      entry.text = parent && !numbered && (parent.holds || count[block.text] > 1) ? lead(parent.text, block.text) : block.text
       path.push(entry)
       section = entry.text
-      if (parent) warn('heading', '“'+block.text+'” stood under “'+parent.text+'” and is now '+(entry.text === block.text ? 'a section beside it' : '“'+entry.text+'”'))
+      if (parent) warn('heading', '“'+block.text+'” stood under “'+parent.text+'” and is now '+(entry.text === block.text ? parent.holds ? 'a section without it' : 'a section beside it' : '“'+entry.text+'”'))
       return entry.holds ? [] : [{type:'h', text:entry.text}]
     })
   }
@@ -510,7 +566,7 @@ export function convert({html, title = '', url, updated = '', note = '', links =
   }).join('\n\n')
   section = ''
   if (body.length > maximum.body) warn('long', 'The text has '+body.length+' characters and a guide can have '+maximum.body+'. Split it at a heading')
-  return {body, reason:reasonFor(warnings, note, updated), warnings}
+  return {body, reason:reasonFor(warnings.filter(({kind}) => !settled.includes(kind)), note, updated), warnings}
 }
 
 // The reviewer reads this beside Publish: what the agent noticed, how old the text is, then what to compare.
@@ -531,7 +587,12 @@ function reasonFor(warnings, note, updated) {
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) try {
   const [file, ...rest] = process.argv.slice(2)
   if (!file || rest.length) throw new Error('Usage: node convert.mjs ARTICLE.json | -')
-  console.log(JSON.stringify(convert(JSON.parse(readFileSync(file === '-' ? 0 : file, 'utf8'))), null, 2))
+  const {articles, ...input} = JSON.parse(readFileSync(file === '-' ? 0 : file, 'utf8'))
+  const answer = articles ? articles.map((article, index) => {
+    try { return {url:article.url, ...convert({...input, ...article})} }
+    catch (error) { throw new Error('Article '+(index+1)+' ('+(article.url ?? article.title)+'): '+error.message) }
+  }) : convert(input)
+  console.log(JSON.stringify(answer, null, 2))
 } catch (error) {
   console.error(error.message)
   process.exitCode = 1
