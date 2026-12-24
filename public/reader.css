@@ -75,6 +75,7 @@ main {flex:1;padding:var(--lg) 0 var(--xl)}
 .entry strong {font-size:1.18rem}
 #results {max-width:760px}
 #results button {margin-bottom:var(--lg)}
+#results .contact {display:block;width:fit-content;margin:0 0 var(--lg);padding-block:var(--md)}
 #results .entry {padding-block:var(--lg)}
 #results .entry:hover {text-decoration:none}
 #results .entry:hover strong {text-decoration:underline}

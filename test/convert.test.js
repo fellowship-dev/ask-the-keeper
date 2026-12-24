@@ -58,6 +58,12 @@ test('a table keeps every value with its row and column, also under merged headi
   const simple = from('<table><tr><td><b>Fare</b></td><td><b>Changes</b></td></tr><tr><td>Saver</td><td>Free,<br>once</td></tr><tr><td>A|B</td><td><a href="/hc/articles/360010000009">Ask</a> <code>x|y</code></td></tr></table>')
   assert.deepEqual([simple.body, simple.warnings], ['| Fare | Changes |\n| --- | --- |\n| Saver | Free, once |\n| A\\|B | [Ask](/a/cancel-ticket) `x\\|y` |', []])
   assert.match(markup(simple.body), /<th scope="col">Fare<\/th>.*<th scope="row">A\|B<\/th><td><a href="\/a\/cancel-ticket" rel="noreferrer">Ask<\/a> <code>x\|y<\/code><\/td>/)
+  // A row without cells shows nothing. What is hidden in one is still named.
+  const spaced = from('<table><tr></tr><tr><th>Fare</th><th>Price</th></tr><tr> </tr><tr><td>Saver</td><td>€12</td></tr><tr></tr></table>')
+  assert.deepEqual([spaced.body, spaced.warnings], ['| Fare | Price |\n| --- | --- |\n| Saver | €12 |', []])
+  const staff = from('<table><tr><th>Fare</th><th>Price</th></tr><tr><td hidden>Staff</td><td hidden>€1</td></tr><tr><td>Saver</td><td>€12</td></tr></table>')
+  assert.deepEqual([staff.body, kinds(staff)], [spaced.body, ['hidden','hidden']])
+  assert.deepEqual(kinds(from('<table><tr><th>Fare</th><th>Price</th></tr><tr><td rowspan="2">Saver</td><td rowspan="2">€12</td></tr><tr></tr></table>')), ['table','merged'])
   // In a step it is a table too. In a bullet, or with a list in a cell, it stays on lines of its own kind.
   const prices = '<table><tr><th>Fare</th><th>Price</th></tr><tr><td>Saver</td><td>€12</td></tr></table>'
   assert.equal(from('<ol><li>'+prices+'</li></ol>').body, '**1.**\n\n| Fare | Price |\n| --- | --- |\n| Saver | €12 |')
@@ -284,6 +290,10 @@ test('what leaves the guide is named in a warning, wherever it stands', async t 
     ['struck-out text that goes on in the next paragraph','<p>Now €20 <s>was</p><p>€25</s></p>','struck','€25','Now €20'],
     ['a hidden button without an end','<p>Open</p><button hidden>Staff 4471','hidden','4471','Open'],
     ['a hidden frame without an end','<p>Open</p><iframe hidden>Staff 4471','hidden','4471','Open'],
+    ['a list of choices in a hidden block with a stray end','<p>Open</p><div hidden><select><option>Staff</div>4471</select></div>','hidden','4471','Open'],
+    ['a list of choices without an end in a hidden block','<p>Open</p><div hidden><select><option>Staff</div>4471','hidden','4471','Open'],
+    ['a hidden block in an object without an end','<div>Open <object><p hidden>Staff </div>4471','hidden','4471','Open'],
+    ['a list of choices ended by a second start','<p>Open</p><select><option>Merrin<select><p hidden>4471</p>','hidden','4471','Open\n\nMerrin'],
     ['text without opacity','<p>Open <span style="opacity: 0">4471</span></p>','hidden','4471','Open'],
     ['text without a size','<p style="opacity:0.5">Open <span style="font-size:0px">4471</span></p>','hidden','4471','Open'],
     ['a style block that strikes out','<style>.old{text-decoration:line-through}</style><p>One.</p>','style','.old','One.'],

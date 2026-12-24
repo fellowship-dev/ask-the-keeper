@@ -142,6 +142,14 @@ function clearSearch() {
   input.focus()
 }
 
+// The header's own link, last in the list so the arrow keys reach it. Without a support address there is none.
+function offerSupport() {
+  const link = document.querySelector('header .contact')?.cloneNode(true)
+  if (!link) return
+  link.addEventListener('click', settle)
+  results.append(link)
+}
+
 function suggest(restored = null) {
   clearTimeout(settleTimer)
   interaction = restored
@@ -169,10 +177,12 @@ function suggest(restored = null) {
   if (!matches.length) {
     status.textContent = t.noMatches
     add(results, 'button', t.clearSearch).onclick = clearSearch
+    offerSupport()
     return
   }
   status.textContent = !exact.length ? t.closest : matches.length === 1 ? t.oneResult : matches.length + t.results
   for (const match of matches) searchResult(match)
+  if (!exact.length) offerSupport()
 }
 
 function keyboard(event) {

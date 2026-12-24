@@ -60,7 +60,7 @@ const voids = words('area base br col embed hr img input link meta param source 
 const raw = words('script style iframe textarea title xmp')
 const blocks = words('address article aside blockquote body center dd details dialog div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr html li main nav ol p pre section summary table ul')
 const inlines = words('a abbr acronym b bdi bdo big caption cite code col colgroup data del dfn em font head i ins kbd label legend map mark meter nobr noscript output picture progress q rp rt ruby s samp small span strike strong sub sup tbody td tfoot th thead time tr tt u var')
-// What stands in them shows only when they fail. Without an end they would take the rest of the article along.
+// What stands in them shows only when they fail. Without an end they take the rest of the article along, which write() keeps.
 const holders = words('audio button canvas object select svg video')
 const isHeading = tag => /^h[1-6]$/.test(tag)
 
@@ -133,8 +133,7 @@ function* tokens(html, warn) {
     if (name) {
       const tag = name.toLowerCase(), token = {tag, close:!!slash, attrs, source:html.slice(start, end), content:''}
       const gone = isHidden(token) || isStruck(token)
-      // Hidden, it does take the rest along, as in a browser.
-      if (holders.has(tag) && !gone) token.alone = token.source.endsWith('/>') && tag === 'svg' || !new RegExp('</'+tag+'[\\s>]', 'i').test(html.slice(end))
+      if (holders.has(tag)) token.alone = !new RegExp('</'+tag+'[\\s>]', 'i').test(html.slice(end))
       if (raw.has(tag) && !slash) {
         const closing = new RegExp('</'+tag+'\\s*>', 'gi')
         closing.lastIndex = end
@@ -154,7 +153,9 @@ function* tokens(html, warn) {
 const deepest = 200
 const formatting = words('a b big code em font i nobr s small strike strong tt u')
 const special = new Set([...blocks, ...words('button caption iframe noscript object select tbody td template textarea tfoot th thead title tr xmp')])
-const scope = words('caption object table td template th')
+const scope = words('caption object select table td template th')
+// Formatting from outside goes on in the others, and what starts there goes on after them.
+const fresh = words('caption object td template th')
 const buttonScope = new Set([...scope, 'button']), listScope = new Set([...scope, 'ul', 'ol'])
 const implied = words('dd dt li optgroup option p rp rt')
 const rowGroups = words('tbody tfoot thead')
@@ -178,7 +179,7 @@ function parse(html, warn) {
     return 0
   }
   const pop = index => {
-    for (const {tag} of stack.splice(index)) if (scope.has(tag) && tag !== 'table') active.length = Math.max(active.lastIndexOf(null), 0)
+    for (const {tag} of stack.splice(index)) if (fresh.has(tag)) active.length = Math.max(active.lastIndexOf(null), 0)
   }
   const end = (tags, stops) => { const index = find(tags, stops); if (index) pop(index); return index }
   // What does not belong between the cells of a table stands before it.
@@ -194,7 +195,7 @@ function parse(html, warn) {
     place(node)
     stack.push(node)
     if (stack.length > deepest) throw new Error('The article has more than '+deepest+' elements inside each other. Clean up its HTML first.')
-    if (scope.has(node.tag) && node.tag !== 'table') active.push(null)
+    if (fresh.has(node.tag)) active.push(null)
     if (formatting.has(node.tag)) {
       const same = active.slice(active.lastIndexOf(null)+1).filter(other => other.source === node.source)
       if (same.length > 2) active.splice(active.indexOf(same[0]), 1)
@@ -262,7 +263,7 @@ function parse(html, warn) {
       while (implied.has(top().tag)) pop(stack.length-1)
       stack.splice(index, 1)
     } else if (['html','head','body'].includes(tag)) return
-    else if (blocks.has(tag) || tag === 'button' || tag === 'object') end(one, scope)
+    else if (blocks.has(tag) || ['button','object','select'].includes(tag)) end(one, scope)
     else endInline(tag)
   }
   const startTag = node => {
@@ -291,12 +292,14 @@ function parse(html, warn) {
     if (blocks.has(tag)) end(words('p'), buttonScope)
     if (isHeading(tag) && isHeading(top().tag)) pop(stack.length-1)
     if (tag === 'button') end(words('button'), scope)
+    // A second start only ends a list of choices.
+    if (['input','select'].includes(tag) && end(words('select'), scope) && tag === 'select') return
     if (/^opt/.test(tag) && top().tag === 'option') pop(stack.length-1)
     if (tag === 'a' && active.slice(active.lastIndexOf(null)+1).some(other => other.tag === 'a')) endFormatting('a')
     if (!blocks.has(tag) && !['script','style','template','title'].includes(tag)) resume()
     if (tag === 'form') form = node
-    const drawing = node.source.endsWith('/>') && find(words('svg math'), none)
-    if (voids.has(tag) || raw.has(tag) || node.alone || drawing) place(node)
+    const drawing = node.source.endsWith('/>') && (tag === 'svg' || find(words('svg math'), none))
+    if (voids.has(tag) || raw.has(tag) || drawing) place(node)
     else open(node)
   }
   for (const token of tokens(html, warn)) {
@@ -546,7 +549,8 @@ export function convert({html, title = '', url, updated = '', note = '', settled
   }
 
   function tabular(node, out, at) {
-    const rows = [], captions = []
+    const captions = []
+    let rows = []
     const last = kid => kid.tag === 'tfoot'
     const gather = (part, head) => [...part.kids.filter(kid => !last(kid)), ...part.kids.filter(last)].forEach(kid => {
       if (kid.tag === 'tr') rows.push({head, cells:kid.kids.filter(cell => /^t[dh]$/.test(cell.tag))})
@@ -554,6 +558,9 @@ export function convert({html, title = '', url, updated = '', note = '', settled
       else captions.push(kid)
     })
     gather(node, false)
+    // A row without cells shows nothing, unless a cell above reaches into it.
+    const tall = rows.some(row => row.cells.some(cell => parseInt(cell.attrs.rowspan ?? 1) !== 1))
+    if (!tall) rows = rows.filter(row => row.cells.length)
     // parse() has put anything else before the table.
     out.blocks.push(...render({kids:captions}, at))
     // One cell is a frame around ordinary text.
@@ -635,6 +642,7 @@ export function convert({html, title = '', url, updated = '', note = '', settled
     for (const kid of node.kids) {
       if (typeof kid === 'string') { const text = kid.replace(/\s+/g, ' '); out.line += at.bold && text.trim() ? bold(text) : text; continue }
       const {tag, attrs} = kid
+      if (kid.alone && kid.kids.length) { write({kids:[{...kid, kids:[]}, ...kid.kids]}, out, at); continue }
       const onItsOwn = action => { flush(out); action() }
       if (tag === 'br') out.line += '\n'
       else if (tag === 'img' || tag === 'svg' || tag === 'canvas') {
