@@ -73,7 +73,7 @@ Use `"method":"tools/list"` without `params` for the tool list. A tool’s resul
 - **usefulness_report** accepts an optional integer days from 1 through 90 (default 7). It returns daily totals in UTC, misses by topic, result opens, views, reads, copies and helpful votes by guide. Ask your agent “Which guides received negative votes this week, and which topics had unsuccessful searches?”
 - **search** takes a query and returns up to five published answers with links.
 - **list_drafts** returns every draft including IDs, versions and the latest change under `change`.
-- **save_draft** takes title, body, category, keywords and a required `reason` of 1 to 300 characters. Add `sources` as up to 10 strings of at most 300 characters each, such as a decision ID or a link. Pass both id and version for a complete replacement. Read again on a conflict. Omitted category or keywords become empty. `relies` names [what the guide rests on](../openwiki/guides/sources.md), each source at the revision read.
+- **save_draft** takes title, body, category, keywords and a required `reason` of 1 to 300 characters. Add `sources` as up to 10 strings of at most 300 characters each, such as a decision ID or a link. For a new guide `slug` chooses its address, which never changes. Pass both id and version for a complete replacement. Read again on a conflict. Omitted category or keywords become empty. `relies` names [what the guide rests on](../openwiki/guides/sources.md), each source at the revision read.
 - **list_due** returns the published articles that are [due](#check-published-articles), those with a changed source first, then the longest wait. Each has id, slug, title, the public `url`, the `published` time and the last check under `checked` with its person, agent, reason, sources and time, or null. A changed source is listed under `sourceChanges`.
 - **record_check** takes the article id, a required `reason` of 1 to 300 characters and the same optional `sources`. It records that the published article was compared with the product and is still correct. It also accepts `relies`, and needs it when a source of the article changed. Use save_draft instead when the article is wrong.
 - **list_sources** returns every source a guide names, its latest recorded revision and the guides that name it.
@@ -150,6 +150,10 @@ To show a short sequence, write this on its own line, with a space on each side 
 ```
 
 The first field captions an ordered list. The steps stack on phones. Write a concrete example and explain how the reader can tell the change worked. Place screenshots beside the relevant step. For a safe interactive example see [the Flowchad preview](../.flowchad/README.md).
+
+## Bring guides from another help center
+
+Your own agent can turn an export into private drafts that keep their links to each other. A reviewer publishes them. Follow [Move your guides in](../openwiki/guides/move-in.md).
 
 ## Move a help center
 

@@ -13,6 +13,7 @@ const source = {type:'string',minLength:1,maxLength:200}
 const revision = {type:'string',minLength:1,maxLength:100}
 const relies = {type:'array',maxItems:20,items:{type:'object',properties:{source,revision},required:['source','revision'],additionalProperties:false},
   description:'Every source the text rests on, each at the revision you read: for a file, `app:src/tickets.js` and its Git blob hash. When a source is later recorded at another revision, this guide is due and no guide that leaves the source out is. In save_draft the list replaces the earlier one. In record_check it includes every source the article names. Originals only.'}
+const slug = {type:'string',minLength:1,maxLength:80,description:'For a new guide only: its address, such as `change-sailing` for /a/change-sailing. Choose it when guides you draft together link to each other. It never changes. Without it the address is made from the title.'}
 // A site with one language never needs `lang`. A site with several requires it with every `id`.
 const lang = {type:'string',description:'A language code of this site. On a site with several languages it is required with `id`: the language of the text you hold.'}
 const tools = [
@@ -22,7 +23,7 @@ const tools = [
     {days:{type:'integer',minimum:1,maximum:90}}),
   tool('list_drafts','Read internal drafts, including IDs, versions and the latest change to each. On a site with several languages each has its `lang`, a translation names its original under `translates` and says whether it is `behind`, and `lang` filters the list.',{lang}),
   tool('save_draft','Create a private draft or replace it with all fields using id and version. Give the reason for the change and the sources it rests on. Both are recorded with the person who connected you, or as the agent key when you use it. Name what the text rests on in `relies`; without it the sources stay as they were. A reviewer publishes in Studio. To create a translation give `translates` (the id of the original), `lang` and `basis` (the published version of the original you translated), without id and version. To update one give its id and version, `lang`, and `basis` when the text now follows the live original. An id in another language than `lang` is refused and the error names the right id. The id of an original with the language of the original as `lang` edits the original itself, so a translation is never saved that way: pass the `save` arguments list_behind gives for it.',
-    {id:string,version:{type:'integer'},title:string,body:string,product:string,category:string,keywords:string,
+    {id:string,version:{type:'integer'},slug,title:string,body:string,product:string,category:string,keywords:string,
       translates:string,lang,basis:{type:'integer'},reason,sources,relies},
     ['title','body','reason']),
   tool('list_due','Published articles due for a check, the longest wait first. An article is due when a source it relies on has changed, or when the newer of its last publish and its last check is older than REVIEW_DAYS days. Those with a changed source come first and list them under `sourceChanges`: the `source`, the revision the text `follows`, the latest `revision`, why it changed, and `draftWaiting`, true when a saved draft already follows it and only needs a reviewer. They also have `check`: the id and the `relies` to give record_check, or save_draft with the correction, once you have compared the article with every source in it. Each has its public URL, when it was published and its last check under `checked`. Compare each with the real product, then call record_check or save_draft. `lang` filters the list.',{lang}),
@@ -91,6 +92,8 @@ export async function rpc(db,msg,origin,by,days,languages) {
       if (spec.name==='record_source') {
         value = await recordSource(db,article,actor,days,languages)
         value.guides = value.guides.map(listed)
+      } else if (article.id!==undefined && article.slug!==undefined) {
+        throw new Problem(400,'The address of a guide never changes. Leave out slug.')
       } else value = spec.name==='record_check' ? await recordCheck(db,article.id,actor,days,languages,article.lang,relies) :
         await mutate(db,{action:'save',article,relies},actor,days,languages)
     }
