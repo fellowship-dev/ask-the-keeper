@@ -1,6 +1,7 @@
 import {guides, seedFerry} from '../scripts/demo.mjs'
 import {capture as screenshot} from '../scripts/capture.mjs'
 import {strings} from '../public/strings.js'
+import {copy} from '../public/copy.js'
 // Run against an isolated Wrangler local database. The guides remain available for visual review.
 import assert from 'node:assert/strict'
 import {mkdir} from 'node:fs/promises'
@@ -373,9 +374,69 @@ async function studio(editor, visitor, device) {
   assert.deepEqual(['topics' in unchanged,'guides' in unchanged],[false,false])
   await editor.locator('#branding').waitFor({state:'hidden'})
   await queue(editor,device)
+  await table(editor,visitor,device)
   await editor.locator('#options').click()
   await editor.locator('#out').click()
   await editor.locator('#login').waitFor()
+}
+
+// A guide with a table: found with the button, read at this width, and one price changed.
+async function table(editor, visitor, device) {
+  const title = 'What does a crossing cost? '+device, area = editor.locator('#body')
+  if (!await editor.locator('#new').isVisible()) await editor.locator('#library summary').click()
+  await editor.locator('#new').click()
+  await editor.locator('#title').fill(title)
+  await editor.locator('#category').fill('Tickets & changes')
+  await area.fill('Prices are per person.\n\nDogs travel free.')
+  await area.evaluate(el => el.setSelectionRange(3,3))
+  await editor.locator('#addTable').click()
+  const intro = 'Prices are per person.\n\n', example = copy.tableExample[0]
+  assert.equal(await area.inputValue(),intro+example+'\n\nDogs travel free.')
+  assert.equal(await area.evaluate(el => el.value.slice(el.selectionStart,el.selectionEnd)),'Option')
+  await area.scrollIntoViewIfNeeded()
+  await capture(editor,device+'-table-button')
+  // A full answer refuses the example and keeps its text.
+  const full = 'a'.repeat(23990)
+  await area.fill(full)
+  await editor.locator('#addTable').click()
+  await editor.locator('#message',{hasText:copy.answerFull[0]}).waitFor()
+  assert.equal(await area.inputValue(),full)
+  const body = intro+'| Route | Adult | Child | Bicycle | First sailing | Last sailing |\n| --- | --- | --- | --- | --- | --- |\n'+
+    '| Harbor to North Cove | €12 | €6 | €4 | 07:30 | 21:00 |\n| Harbor to South Cove | €9 | €4 | €4 | 08:15 | 19:45 |\n'+
+    '| North Cove to [South Cove](/a/change-sailing) | €7 | **free** | €3 | 10:00 | 17:30 |\n\nDogs travel free.'
+  await area.fill(body)
+  await editor.locator('#save').click()
+  await editor.locator('#save:disabled').waitFor()
+  await editor.locator('#preview').click()
+  await editor.locator('#reviewBody .table').scrollIntoViewIfNeeded()
+  assert.equal(await editor.locator('#reviewBody th[scope=col]').count(),6)
+  await capture(editor,device+'-table-preview')
+  await editor.locator('#publish').click()
+  await editor.locator('#copy:enabled').waitFor()
+  await visitor.goto(await editor.locator('#live').getAttribute('href'))
+  await visitor.locator('.vote').waitFor()
+  const box = visitor.getByRole('group',{name:'Route, Adult, Child, Bicycle, First sailing, Last sailing'})
+  assert.equal(await box.locator('tbody tr').count(),3)
+  await capture(visitor,device+'-table')
+  // On a phone the box scrolls with the keyboard and the page stays where it is.
+  const wider = await box.evaluate(el => el.scrollWidth > el.clientWidth)
+  assert.equal(wider,device === 'mobile')
+  await box.focus()
+  await visitor.keyboard.press('ArrowRight')
+  if (wider) await visitor.waitForFunction(() => document.querySelector('.table').scrollLeft > 0)
+  await box.evaluate(el => { el.scrollLeft = el.scrollWidth })
+  assert.equal(await visitor.evaluate(() => scrollX),0)
+  await capture(visitor,device+'-table-end')
+  await area.fill(body.replace('€6','€7').replace('19:45','20:15'))
+  await editor.locator('#preview').click()
+  await editor.locator('#differences ins').first().waitFor()
+  assert.deepEqual(await editor.locator('#differences :is(del,ins)').allTextContents(),['removed: 6','added: 7','removed: 19:45','added: 20:15'])
+  await capture(editor,device+'-table-review')
+  await editor.locator('#back').click()
+  await area.fill(body)
+  editor.once('dialog',dialog => dialog.accept())
+  await editor.locator('#withdraw').click()
+  await editor.locator('#sharing').waitFor({state:'hidden'})
 }
 
 // Several drafts wait for a reviewer. Each is found, read and published in turn, without a scroll or the list in between.

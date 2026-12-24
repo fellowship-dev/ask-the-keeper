@@ -961,9 +961,32 @@ async function fitted(file) {
     if (blob.size <= 500000) { bitmap.close(); return blob }
   }
 }
+// Where the line ends that the cursor is in: a picture or a table never cuts a step in two and replaces nothing.
+function lineEnd(area) {
+  const end = area.value.indexOf('\n',area.selectionEnd)
+  return end < 0 ? area.value.length : end
+}
+// A block on lines of its own, with a blank line on each side. Returns where it starts.
+function insertBlock(area,block,at) {
+  const before = area.value.slice(0,at), after = area.value.slice(at)
+  const gap = (text,edge) => !text || edge.test(text) ? '' : /^\n|\n$/.test(text) ? '\n' : '\n\n'
+  const start = gap(before,/\n\n$/), whole = start+block+gap(after,/^\n\n/)
+  if (area.value.length+whole.length > fields.body) throw Error(t('answerFull'))
+  area.setRangeText(whole,at,at,'end')
+  changed()
+  return at+start.length
+}
+$('addTable').onclick = () => {
+  const area = $('body'), example = t('tableExample')
+  try {
+    const start = insertBlock(area,example,lineEnd(area))
+    area.focus()
+    // The first heading is selected, ready to be typed over.
+    area.setSelectionRange(start+2,start+example.indexOf(' |',2))
+  } catch (error) { notice(error.message,true) }
+}
 async function addPicture(file) {
-  // Under the line the cursor is in: a picture never cuts a step in two and replaces nothing.
-  const area = $('body'), end = area.value.indexOf('\n',area.selectionEnd), at = end < 0 ? area.value.length : end
+  const area = $('body'), at = lineEnd(area)
   let ready
   await run(async () => { ready = await fitted(file); return '' })
   const answer = ready && prompt(t('pictureAlt'))
@@ -973,11 +996,7 @@ async function addPicture(file) {
     // The line is the description and an address of 44 characters, with its marks and the blank lines around it.
     if (area.value.length+said.length+53 > fields.body) throw Error(t('answerFull'))
     const {path} = await request('/api/pictures',ready)
-    const before = area.value.slice(0,at), after = area.value.slice(at)
-    // On a line of its own, with a blank line on each side.
-    const gap = (text,edge) => !text || edge.test(text) ? '' : /^\n|\n$/.test(text) ? '\n' : '\n\n'
-    area.setRangeText(gap(before,/\n\n$/)+'!['+said+']('+path+')'+gap(after,/^\n\n/),at,at,'end')
-    changed()
+    insertBlock(area,'!['+said+']('+path+')',at)
     return t('pictureAdded')
   })
   area.focus()

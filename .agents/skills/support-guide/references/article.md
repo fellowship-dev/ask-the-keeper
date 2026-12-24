@@ -7,12 +7,20 @@ Use only the sections a reader needs. The structure below describes decisions, n
 | title | Up to 160 characters. One task in the reader's words. |
 | product, category | Up to 64 characters each. Product is optional, category is the topic. Match existing spelling. |
 | keywords | Up to 300 characters. Use searchable, safe terms that the title misses. |
-| body | Up to 24,000 characters. Put the answer in the first 150 plain characters for search. Use blank lines, `##` headings, `- ` bullets, **bold** labels, inline code and links. |
+| body | Up to 24,000 characters. Put the answer in the first 150 plain characters for search. Use blank lines, `##` headings, `- ` bullets, **bold** labels, inline code, links and tables. |
 
-Use separate headings for numbered phases. Plain numbered lines do not become ordered lists. The renderer does not support Markdown tables, nested lists, fenced code or raw HTML. Keep API fields copyable and use an example response the reader can recognize. Use one short line for a simple ordered diagram:
+Use separate headings for numbered phases. Plain numbered lines do not become ordered lists. The renderer does not support nested lists, fenced code or raw HTML. Keep API fields copyable and use an example response the reader can recognize. Use one short line for a simple ordered diagram:
 
 ```text
 !flow Change your booking | Open My trips | Pick a departure | Check the new boarding pass
+```
+
+Use a table only for values that need a row and a column, such as prices, limits or times. Name every column, keep the cells short and put the unit in the header or in each cell. [The rules for a table](../../../../docs/setup.md#add-a-table) say what a cell can hold.
+
+```text
+| Route | Adult | Child |
+| --- | --- | --- |
+| North Cove | €12 | €6 |
 ```
 
 Write choices as separate **If…** paragraphs. Never draw alternatives as sequential steps. Link related answers with `[title](/a/slug)`. Avoid relying on numbered section anchors if headings may move.
