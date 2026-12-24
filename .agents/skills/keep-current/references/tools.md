@@ -10,7 +10,7 @@ The address is `https://YOUR-WORKER/mcp` over Streamable HTTP. [The setup guide]
 | Who starts it | A writer or reviewer signed in with Google chooses **Settings → Connect an agent → Copy MCP address**, then approves the client in a browser. | The owner sets the secret and gives it to the job. |
 | Recorded as | That person's Google address and the client's name, as the client registered it. The first 120 characters are kept. The name is unverified. | `agent-key`, with no client name. Studio shows **the agent key**, in the reviewer's interface language (**la clave del agente**, **den Agentenschlüssel**). A change the key made before the two keys were told apart reads `key`, and Studio shows **an access key**. Name the automation at the start of every `reason`. |
 | Ends | 30 days after approval at the latest. Earlier when the member is removed. A person approves again. | When the owner changes or removes the secret. |
-| Limits | A person must be at a browser to approve. A job can reuse the approval only while its client keeps the grant between runs. | One key per installation. It identifies no person and no job. Whoever holds it can read and replace every draft, read reports and record a check of any published article. |
+| Limits | A person must be at a browser to approve. A job can reuse the approval only while its client keeps the grant between runs. | One key per installation. It identifies no person and no job. Whoever holds it can read and replace every draft, read reports, record a check of any published article and put pictures on the web at your address, up to 50 a day. |
 
 The Worker accepts the key only when AGENT_TOKEN has at least 32 characters, differs from EDITOR_TOKEN and matches the bearer token exactly. Otherwise it refuses the request. Never put the key in source, a prompt, a log, a URL, a `reason` or a guide.
 
@@ -28,6 +28,17 @@ The Worker accepts the key only when AGENT_TOKEN has at least 32 characters, dif
 | `record_source` | `source`, `revision`, `reason` of 1 to 300 characters | | `recorded`, false when that revision was already the latest or no guide names the source, and `guides`: those due because of this source, in the shape of `list_due`. |
 
 `sources` is a list of up to 10 strings of 1 to 300 characters each. `relies` is a list of up to 20 objects with a `source` of 1 to 200 characters and a `revision` of 1 to 100, no source twice. Pass only those two fields. The history adds them to your `sources`, so do not repeat them there. In `save_draft` it replaces the list the article had and cannot be empty. In `record_check` it has to include every source the article names, or be empty to remove them all. Pass `save_draft` only the arguments in this table. Other fields of a `list_drafts` entry are refused, and so is `slug` with an `id`. `usefulness_report` is not part of these jobs.
+
+## Pictures
+
+A tool call cannot carry a picture. With the key, `node scripts/keeper.mjs picture FILE` in this skill's folder adds a PNG, JPEG or WebP image of up to 500 KB and prints its `path`. Write that in the draft on a line of its own: `![What it shows](PATH)`. The description cannot be empty or hold a `]`. Anyone who has the address can open the picture at once, before a reviewer publishes, and only a person can remove it. The same file gets the same address again. Photos keep the place and device a camera wrote into them, so send only screenshots you made for this. A client a person connected cannot do this: name the picture and its step in your output instead. Name in your output too a picture you added and no draft shows.
+
+| Message | Cause |
+| --- | --- |
+| Send a PNG, JPEG or WebP image. | Another kind of file. |
+| Request too large. | Over 500 KB. Crop it to the part that matters, or save it as JPEG or WebP. |
+| The agent key added 50 pictures in one day. Add this one in Studio, or wait. | The limit for the key. Look for a job that takes the same screenshot again and again. |
+| Check your access key. | The key is wrong, or the installation is older and takes pictures only in Studio. |
 
 ## The version rule
 

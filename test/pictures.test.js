@@ -47,9 +47,35 @@ test('a writer adds a picture, readers can open it and only a reviewer removes i
   assert.equal((await as('reviewer',{remove:7})).status,400)
 })
 
+test('the agent key adds a picture and can neither list nor remove one', async t => {
+  const {env, call, json, send, as} = site(t)
+  const {path} = await json(send(png,{token:env.AGENT_TOKEN}))
+  assert.equal((await call(path)).status,200)
+  assert.equal((await json(as('reviewer'))).pictures[0].person,'agent-key')
+  assert.equal((await call('/api/pictures',undefined,env.AGENT_TOKEN)).status,403)
+  assert.equal((await call('/api/pictures',{remove:path},env.AGENT_TOKEN)).status,403)
+  assert.equal((await call('/api/manage',undefined,env.AGENT_TOKEN)).status,401)
+  assert.equal((await call(path)).status,200)
+  // Fifty a day, so a job in a loop cannot fill the database. A person can go on, and so can the key a day later.
+  const other = n => Buffer.concat([png.subarray(0,8),Buffer.from('picture '+n)])
+  for (let n = 1; n < 50; n++) assert.equal((await send(other(n),{token:env.AGENT_TOKEN})).status,200)
+  const large = Buffer.concat([png,Buffer.from('large')])
+  assert.equal((await send(large,{token:env.AGENT_TOKEN})).status,429)
+  assert.equal((await env.DB.prepare('SELECT COUNT(DISTINCT name) AS kept FROM pictures').first()).kept,50,'nothing of a refused picture stays')
+  assert.deepEqual(await json(send(png,{token:env.AGENT_TOKEN})),{path},'one that is there already adds nothing')
+  assert.equal((await send(other(50),{access:person('writer')})).status,200)
+  await env.DB.prepare('UPDATE pictures SET time=time-86400000').run()
+  assert.equal((await send(other(51),{token:env.AGENT_TOKEN})).status,200)
+  for (const weak of ['short',env.EDITOR_TOKEN]) {
+    env.AGENT_TOKEN = weak
+    if (weak === 'short') assert.equal((await send(png,{token:weak})).status,401)
+    else assert.equal((await call('/api/pictures',undefined,weak)).status,401,'one key for both roles opens neither')
+  }
+})
+
 test('a picture needs a member, an image and a size that fits', async t => {
   const {env, call, send, json, as} = site(t)
-  for (const options of [{},{token:env.AGENT_TOKEN},{access:person('reviewer',true)}]) assert.equal((await send(png,options)).status,401)
+  for (const options of [{},{token:'a'.repeat(33)},{access:person('reviewer',true)}]) assert.equal((await send(png,options)).status,401)
   assert.equal((await call('/api/pictures')).status,401)
   assert.equal((await send(png,{access:person('writer'),origin:'https://other.example'})).status,403)
   for (const other of ['<svg xmlns="http://www.w3.org/2000/svg"/>','GIF89a','<!doctype html>']) {

@@ -32,7 +32,8 @@ function align(was, now) {
 // One text as parts to show: kept, gone or new. A space or a comma alone between two changes joins them, so a
 // rewritten sentence reads as one sentence and not as a row of single words.
 function words(was, now) {
-  const split = text => text.match(/[\p{L}\p{M}\p{N}]+|\s+|[^\p{L}\p{M}\p{N}\s]/gu) ?? []
+  // A picture is one piece: its address means nothing to a person, and half of one shows nothing.
+  const split = text => text.match(/!\[[^\]\n]*\]\(\/media\/[\w.-]+\)|[\p{L}\p{M}\p{N}]+|\s+|[^\p{L}\p{M}\p{N}\s]/gu) ?? []
   const runs = align(split(was),split(now)).map(run => ({same:run.same,was:run.was.join(''),now:run.now.join('')}))
   const joined = []
   runs.forEach((run,i) => {
@@ -44,7 +45,14 @@ function words(was, now) {
   return joined.flatMap(({same,was,now}) => same ? [{kind:'same',text:now}] :
     // A changed space or line end alone would be an empty mark.
     [{kind:'del',text:was},{kind:'ins',text:now}].filter(part => part.text)
-      .map(({kind,text}) => ({kind,text:text.trim() ? text : text.includes('\n') ? '¶' : '␣'})))
+      .map(({kind,text}) => ({kind,text:text.trim() ? text : text.includes('\n') ? '¶' : '␣'})).flatMap(illustrated))
+}
+// A changed picture as a part of its own, with its address under `picture` and what it shows as the text.
+function illustrated({kind,text}) {
+  return text.split(/(!\[[^\]\n]+\]\(\/media\/[\w.-]+\.(?:png|jpe?g|webp|avif|gif)\))/i).map(piece => {
+    const [,shows,picture] = piece.match(/^!\[([^\]\n]+)\]\((\/media\/[\w.-]+\.(?:png|jpe?g|webp|avif|gif))\)$/i) ?? []
+    return picture ? {kind,text:shows,picture} : {kind,text:piece}
+  }).filter((part,_,all) => part.picture || (all.length > 1 ? part.text.trim() : part.text))
 }
 
 const lines = body => body.trim().split(/\r?\n/).map(line => line.trimEnd()).filter((line,i,all) => line || all[i-1])

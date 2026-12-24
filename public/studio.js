@@ -687,11 +687,19 @@ async function showDifference() {
     const name = field === 'body' ? section : t(called[field])
     if (name) entry.append(element('small',name))
     const text = element('p')
-    text.append(...parts.map(({kind,text}) => {
+    text.append(...parts.map(({kind,text,picture}) => {
       if (kind === 'same') return text
       const mark = element(kind), said = element('span',t(kind)+' ')
       said.className = 'sr'
       mark.append(said,text)
+      if (picture) {
+        // Its description is the text beside it.
+        const image = element('img','')
+        image.src = picture
+        image.alt = ''
+        mark.className = 'pictured'
+        mark.append(image)
+      }
       return mark
     }))
     entry.append(text)

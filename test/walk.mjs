@@ -132,7 +132,7 @@ async function studio(editor, visitor, device) {
   await editor.locator('#product').fill('Shuttle')
   await editor.locator('#category').fill('Tickets & changes')
   // A wide screenshot, chosen as a file on a phone and pasted on a computer. It lands under the answer.
-  const picture = await editor.evaluate(() => {
+  const drawn = text => editor.evaluate(text => {
     const canvas = document.createElement('canvas'), pen = canvas.getContext('2d')
     canvas.width = 2000
     canvas.height = 900
@@ -140,9 +140,10 @@ async function studio(editor, visitor, device) {
     pen.fillRect(0,0,2000,900)
     pen.fillStyle = '#155984'
     pen.font = '96px sans-serif'
-    pen.fillText('Ticket · Cove Ferry · 14:00',120,460)
+    pen.fillText(text,120,460)
     return canvas.toDataURL().split(',')[1]
-  })
+  },text)
+  const picture = await drawn('Ticket · Cove Ferry · 14:00')
   // The cursor is inside the last step, which stays whole.
   await editor.locator('#body').evaluate(area => { area.focus(); area.setSelectionRange(area.value.length-4,area.value.length-4) })
   editor.once('dialog',dialog => dialog.accept('A ticket for the 14:00 [ferry]'))
@@ -181,6 +182,19 @@ async function studio(editor, visitor, device) {
   await shown.scrollIntoViewIfNeeded()
   assert.deepEqual(await shown.evaluate(async img => { await img.decode(); return [img.naturalWidth,img.naturalHeight] }),[1600,720])
   await capture(visitor,device+'-picture')
+  // The screen changed. The review shows the picture that goes and the one that comes, not two addresses.
+  const pictures = (type, body) => editor.request.post('/api/pictures',{headers:{authorization:'Bearer '+token,'content-type':type},data:body})
+  const {path:newer} = await (await pictures('image/png',Buffer.from(await drawn('Ticket · Cove Ferry · Gate 2 · 14:00'),'base64'))).json()
+  const body = await editor.locator('#body').inputValue()
+  await editor.locator('#body').fill(body.replace(/\/media\/[\w.]+/,newer))
+  await editor.locator('#preview').click()
+  await editor.locator('#differences ins img').waitFor()
+  assert.deepEqual(await editor.locator('#differences :is(del,ins)').allTextContents(),['removed: A ticket for the 14:00 ferry','added: A ticket for the 14:00 ferry'])
+  for (const image of await editor.locator('#differences img').all()) await image.evaluate(img => img.decode())
+  await capture(editor,device+'-picture-review')
+  await editor.locator('#back').click()
+  await editor.locator('#body').fill(body)
+  assert.equal((await pictures('application/json',{remove:newer})).status(),200)
   assert.equal(await visitor.locator('.related .entry').count(),0)
   await visitor.locator('.crumbs a[href="/#product-Shuttle"]').click()
   await visitor.locator('.products a[href="/#product-Shuttle"][aria-current]').waitFor()

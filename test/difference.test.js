@@ -68,3 +68,15 @@ test('nothing is lost, also in two long texts with nothing in common',() => {
     assert.equal(found.length === 0,was === now)
   }
 })
+
+test('a changed picture is one part with its address, beside the words that changed with it',() => {
+  const old = '![The **old** gate](/media/a1.png)', now = '![The new gate](/media/b2.webp)'
+  const parts = (was, next) => difference({...guide,body:was},{...guide,body:next}).map(entry => entry.parts)
+  assert.deepEqual(parts('Wait here.\n\n'+old,'Wait here.\n\n'+now),
+    [[{kind:'del',text:'The **old** gate',picture:'/media/a1.png'},{kind:'ins',text:'The new gate',picture:'/media/b2.webp'}]])
+  assert.deepEqual(parts('Wait here.','Wait here.\n\n'+now),[[{kind:'ins',text:'The new gate',picture:'/media/b2.webp'}]])
+  // What readers do not see as a picture stays text: without a description, a video, from another site.
+  for (const line of ['![](/media/a1.png)','![Walk](/media/walk.webm)','![Gate](https://example.org/gate.png)']) {
+    assert.deepEqual(parts('Wait.','Wait.\n\n'+line).flat().filter(part => part.picture),[])
+  }
+})
