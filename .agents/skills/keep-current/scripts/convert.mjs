@@ -357,6 +357,7 @@ function parse(html, warn) {
 }
 
 const every = (node, wanted) => typeof node === 'string' ? [] : [...(wanted(node) ? [node] : []), ...node.kids.flatMap(kid => every(kid, wanted))]
+const holds = (node, wanted) => typeof node !== 'string' && (wanted(node) || node.kids.some(kid => holds(kid, wanted)))
 const source = node => typeof node === 'string' ? node : node.tag === 'br' ? '\n' : node.kids.map(source).join('')
 const plain = node => source(node).replace(/\s+/g, ' ').trim()
 
@@ -460,7 +461,7 @@ export function convert(article) {
   const prune = node => {
     node.kids = node.kids.filter(kid => {
       if (typeof kid === 'string') return true
-      const again = !isGone(kid) && outOfSight(kid), shows = again && kid.kids.some(part => every(part, inner => again(declared(inner.attrs.style), inner)).length)
+      const again = !isGone(kid) && outOfSight(kid), shows = again && kid.kids.some(part => holds(part, inner => again(declared(inner.attrs.style), inner)))
       if (shows) warn('style', 'A style moves or cuts off this part, but something inside may show again. It stands in this text: '+contents(kid))
       const kind = !shows && isHidden(kid) ? 'hidden' : isStruck(kid) ? 'struck' : ''
       if (kind) {
@@ -738,7 +739,7 @@ export function convert(article) {
       // The words of a button that is a heading or a link name what follows.
       else if (tag === 'button' && at.heading) write(kid, out, {...at, button:true})
       else if (['input','select','textarea','button'].includes(tag)) warn('form', 'Left out a form field or button: '+(contents(kid) || attrs.value || attrs.placeholder || attrs.type || tag))
-      else if (tag === 'a' && 'href' in attrs) every(kid, isApart).length ? apart(kid, out, at, () => anchor(kid, out, at)) : anchor(kid, out, at)
+      else if (tag === 'a' && 'href' in attrs) holds(kid, isApart) ? apart(kid, out, at, () => anchor(kid, out, at)) : anchor(kid, out, at)
       // Google Docs puts a copied text into a <b> that is not bold.
       else if (tag === 'b' || tag === 'strong') write(kid, out, {...at, bold:!/^(normal|lighter|[1-4]00)/.test(declared(attrs.style)['font-weight'])})
       else if (tag === 'q') { out.line += '“'; write(kid, out, at); out.line += '”' }
@@ -756,8 +757,8 @@ export function convert(article) {
       } else if (tag === 'pre') onItsOwn(() => {
         const lines = lined(kid).split('\n').filter(line => line.trim())
         if (lines.some(line => line.includes('`')) || every(kid, inner => ['a','img'].includes(inner.tag)).length) {
-          if (lines.length) { write(broken(kid), out, at); warn('code', 'A code block with a link, a picture or a backtick became lines of ordinary text') }
-          return
+          if (lines.length) warn('code', 'A code block with a link, a picture or a backtick became lines of ordinary text')
+          return write(broken(kid), out, at)
         }
         if (!lines.length) return
         out.blocks.push({type:'p', text:lines.map(line => C+line.replace(/\s+/g, ' ').trim()+C).join('\n')})
