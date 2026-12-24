@@ -33,6 +33,34 @@ function site(t) {
   return {...all, read, refused, use, due, studio, written, edit, moved, wait:time => { now += time }}
 }
 
+// A repository with two files, the script to test and the help center it talks to.
+async function checkout(t, {call, env}) {
+  const run = promisify(execFile)
+  const repo = await mkdtemp(join(tmpdir(),'ferry-'))
+  t.after(() => rm(repo,{recursive:true,force:true}))
+  const git = async (...args) => (await run('git',['-c','user.name=Ferry','-c','user.email=ferry@example.org',...args],{cwd:repo})).stdout.trim()
+  const commit = async message => { await git('add','-A'); await git('commit','-qm',message) }
+  await mkdir(join(repo,'src'))
+  await writeFile(join(repo,'src/fares.js'),'export const days = 7\n')
+  await writeFile(join(repo,'desk.md'),'Dogs travel on deck.\n')
+  await git('init','-q')
+  await commit('Start')
+  const server = createServer(async (req,res) => {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    const response = await call(req.url,JSON.parse(body),req.headers.authorization.slice(7))
+    res.writeHead(response.status,{'content-type':'application/json'}).end(await response.text())
+  })
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve))
+  t.after(() => server.close())
+  const script = fileURLToPath(new URL('../.agents/skills/keep-current/scripts/sources.mjs',import.meta.url))
+  const connected = {...process.env,KEEPER_URL:'http://127.0.0.1:'+server.address().port,AGENT_TOKEN:env.AGENT_TOKEN}
+  // From a folder inside the checkout: paths are always from its root.
+  const check = async (...args) => JSON.parse((await run(process.execPath,[script,...args],{cwd:join(repo,'src'),
+    env:connected})).stdout)
+  return {run, repo, git, commit, script, check, connected}
+}
+
 test('a changed source makes exactly the guides that rely on it due, and history keeps every step', async t => {
   const {read, due, studio, written, edit, moved, publish, catalog, call, json, env} = site(t)
   const money = await written(refund, [at(fares,'a1'), at(desk,'d1')])
@@ -253,29 +281,8 @@ test('only an original names sources, and naming them leaves its translations cu
 
 test('the source check compares a checkout with the recorded revisions and names only the guides that changed', async t => {
   const {env, call, read, due, written} = site(t)
-  const run = promisify(execFile)
-  const repo = await mkdtemp(join(tmpdir(),'ferry-'))
-  t.after(() => rm(repo,{recursive:true,force:true}))
-  const git = async (...args) => (await run('git',['-c','user.name=Ferry','-c','user.email=ferry@example.org',...args],{cwd:repo})).stdout.trim()
-  const commit = async message => { await git('add','-A'); await git('commit','-qm',message) }
-  await mkdir(join(repo,'src'))
-  await writeFile(join(repo,'src/fares.js'),'export const days = 7\n')
-  await writeFile(join(repo,'desk.md'),'Dogs travel on deck.\n')
-  await git('init','-q')
-  await commit('Start')
+  const {run, repo, git, commit, script, check, connected} = await checkout(t,{call,env})
   const hash = path => git('rev-parse','HEAD:'+path)
-  const server = createServer(async (req,res) => {
-    let body = ''
-    for await (const chunk of req) body += chunk
-    const response = await call(req.url,JSON.parse(body),req.headers.authorization.slice(7))
-    res.writeHead(response.status,{'content-type':'application/json'}).end(await response.text())
-  })
-  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve))
-  t.after(() => server.close())
-  const script = fileURLToPath(new URL('../.agents/skills/keep-current/scripts/sources.mjs',import.meta.url))
-  // From a folder inside the checkout: paths are always from its root.
-  const check = async (...args) => JSON.parse((await run(process.execPath,[script,...args],{cwd:join(repo,'src'),
-    env:{...process.env,KEEPER_URL:'http://127.0.0.1:'+server.address().port,AGENT_TOKEN:env.AGENT_TOKEN}})).stdout)
 
   await written(refund,[at(fares,await hash('src/fares.js'))])
   await written(pets,[at('ferry:desk.md',await hash('desk.md'))])
@@ -303,8 +310,7 @@ test('the source check compares a checkout with the recorded revisions and names
   await git('clone','-q','--depth','1','file://'+repo,join(repo,'../'+basename(repo)+'-shallow'))
   const shallow = join(repo,'../'+basename(repo)+'-shallow')
   t.after(() => rm(shallow,{recursive:true,force:true}))
-  const args = {env:{...process.env,KEEPER_URL:'http://127.0.0.1:'+server.address().port,AGENT_TOKEN:env.AGENT_TOKEN}}
-  const [gone] = JSON.parse((await run(process.execPath,[script,'ferry','--dry-run'],{...args,cwd:shallow})).stdout).changed
+  const [gone] = JSON.parse((await run(process.execPath,[script,'ferry','--dry-run'],{env:connected,cwd:shallow})).stdout).changed
   assert.match(gone.reason,/^Source check: changed at or before [0-9a-f]+$/)
   const [dropped] = (await check('ferry')).changed
   assert.equal(dropped.revision,'removed')
@@ -326,4 +332,102 @@ test('the source check compares a checkout with the recorded revisions and names
     assert.match(error.stderr,/AGENT_TOKEN has a space or a line break/)
     return !error.stderr.includes('secret')
   })
+})
+
+test('a source can be one part of a file, and a change elsewhere in the file leaves its guide alone', async t => {
+  const {env, call, read, due, written} = site(t)
+  const {run, repo, commit, script, check} = await checkout(t,{call,env})
+  // No key and no address: naming a source asks the help center nothing.
+  const ask = (...paths) => run(process.execPath,[script,'ferry',...paths],{cwd:repo,env:{PATH:process.env.PATH}})
+  const name = async (...paths) => JSON.parse((await ask(...paths)).stdout)
+  const terms = {intro:'', days:7, note:'Bring the ticket.', desk:'At the desk.', pets:'On deck.'}
+  const write = async (changes, message) => {
+    Object.assign(terms,changes)
+    await writeFile(join(repo,'terms.md'),['# Terms',terms.intro,'<!--','## Refunds & changes','Within 3 days.','-->','## Refunds & changes','',
+      'Within '+terms.days+' days.','','<!-- An older text:','## Pets','-->','- ```sh','  # a comment','  ```','','```npm run refund```','',
+      '````sh','## Pets','```','# still code','````','',terms.note,'','### How','',terms.desk,'','## Pets ##','',terms.pets,'','## Refunds & changes','','Again.',''].join('\n'))
+    await commit(message)
+  }
+  const limits = (cutoff, bikes) => writeFile(join(repo,'src/limits.js'),`export const CUTOFF = ${cutoff}\nexport const BIKES = ${bikes}\n`)
+  await limits(30,6)
+  await write({},'Terms and limits')
+
+  const paths = ['terms.md#refunds--changes','terms.md#pets','src/limits.js#CUTOFF','src/limits.js#BIKES']
+  const [refunds, dogs, cutoff, bikes] = await name(...paths)
+  assert.deepEqual([refunds,dogs,cutoff,bikes].map(item => item.source),paths.map(path => 'ferry:'+path))
+  assert.equal(new Set([refunds,dogs,cutoff,bikes].map(item => item.revision)).size,4)
+  // It says what each part covers, and which sections there are when one is missing.
+  assert.equal((await ask(...paths)).stderr,`ferry:terms.md#refunds--changes covers lines 7 to 31: ## Refunds & changes
+ferry:terms.md#pets covers lines 32 to 35: ## Pets ##
+ferry:src/limits.js#CUTOFF covers line 1: export const CUTOFF = 30
+ferry:src/limits.js#BIKES covers line 2: export const BIKES = 6
+`)
+  await assert.rejects(name('terms.md#prices','terms.md#pets'),/Not at HEAD: ferry:terms\.md#prices \(its sections: terms, refunds--changes, how, pets, refunds--changes-1\)\n/)
+  await assert.rejects(name('src#CUTOFF'),/Name a file before the #/)
+  await assert.rejects(name('terms.md','--dry-run'),/Usage/)
+
+  await written(refund,[refunds,cutoff])
+  await written(pets,[dogs])
+  await written(luggage,[bikes,at('ferry:desk.md','d1')])
+  await read('record_source',{...(await name('desk.md'))[0],reason})
+  await read('record_check',{...(await read('list_due'))[0].check,reason})
+  assert.deepEqual((await check('ferry')).changed,[])
+
+  // The line numbers move and other parts change. A guide follows only its own part, all of it.
+  const changed = async () => (await check('ferry')).changed.map(({source,reason,guides}) => [source,reason.replace(/[0-9a-f]{7,}/,'HASH'),guides.map(guide => guide.title)])
+  await write({intro:'Read these first.\n'},'Add an introduction')
+  assert.deepEqual(await changed(),[])
+  for (const [change, message] of [[{days:14},'Refund within 14 days'],[{note:'Bring the ticket and a card.'},'Ask for the card'],[{desk:'At gate 2.'},'Move the desk']]) {
+    await write(change,message)
+    await write({intro:terms.intro+'More.\n'},'Longer introduction')
+    assert.deepEqual(await changed(),[['ferry:terms.md#refunds--changes','Source check: HASH '+message,[refund.title]]])
+  }
+  await write({pets:'In the cabin.'},'Pets inside')
+  await limits(30,8)
+  await commit('Room for eight bikes')
+  assert.deepEqual((await changed()).sort(),[
+    ['ferry:src/limits.js#BIKES','Source check: HASH Room for eight bikes',[luggage.title]],
+    ['ferry:terms.md#pets','Source check: HASH Pets inside',[pets.title]]])
+  assert.deepEqual((await due()).sort(),[luggage.title,refund.title,pets.title].sort())
+
+  // Windows line endings are the same text. Anchors are those GitHub gives.
+  await writeFile(join(repo,'anchors.markdown'),'## Año nuevo\r\n\r\nClosed.\r\n\r\n## 🚢 Ferry\r\n## See [fares](fares.md) now\r\n## `npm run` _now_ snake_case\r\n')
+  await writeFile(join(repo,'unix.md'),'## Año nuevo\n\nClosed.\n')
+  await commit('Anchors')
+  const [windows, unix] = await name('anchors.markdown#año-nuevo','unix.md#año-nuevo','anchors.markdown#-ferry','anchors.markdown#see-fares-now','anchors.markdown#npm-run-now-snake_case')
+  assert.equal(windows.revision,unix.revision)
+
+  // A renamed heading is gone, and so is every part of a deleted file.
+  await writeFile(join(repo,'terms.md'),'# Terms\n\n## Animals\n\nOn deck.\n')
+  await rm(join(repo,'src/limits.js'))
+  await commit('Rename the headings')
+  const gone = (await check('ferry')).changed
+  assert.deepEqual(gone.map(item => item.revision),Array(4).fill('removed'))
+  assert.ok(gone.every(item => / Rename the headings$/.test(item.reason)))
+  // A file whose own name has a # in it is still that file.
+  await writeFile(join(repo,'terms.md#pets'),'Not a part\n')
+  await commit('An odd name')
+  assert.notEqual((await name('terms.md#pets'))[0].revision,dogs.revision)
+  assert.equal((await read('list_sources')).length,5)
+})
+
+test('a # line that Markdown does not read as a heading never ends a section', async t => {
+  const {env, call} = site(t)
+  const {run, repo, commit, script} = await checkout(t,{call,env})
+  const f = '```'
+  const inside = [
+    '<!-- was:\n## Old\n-->', '- <!-- was:\n## Old\n-->', '<pre>\n\n# note\n</pre>', '<style>\n\n# note\n</style>', '<div>\n# note\n</div>', '{/* was:\n\n## Old\n*/}',
+    f+'sh\n# note\n'+f, '~~~\n'+f+'\n# note\n~~~', '- '+f+'sh\n  # note\n  '+f, '1. '+f+'\n   # note\n   '+f, '> '+f+'\n> # note\n> '+f,
+    f+'md\n- '+f+'\n# note\n'+f, f+'md\n> '+f+'\n# note\n'+f, f+'diff\n+ '+f+'\n# note\n'+f, f+'yaml\n    '+f+'\n# note\n'+f, f+f[0]+'\n'+f+'\n# note\n'+f+f[0],
+    f+'\n'+f+'sh\n# note\n'+f, f+'npm i'+f+'\n\n'+f+'\n# note\n'+f, 'Write `<!--` here.\n\n'+f+'\n-->\n# note\n'+f, '- '+f+'\n  left open\n\n'+f+'\n# note\n'+f
+  ]
+  const headings = ['<a id="old"></a>\n## Next', 'Inline <!-- note --> text\n## Next', '- '+f+'\n  code\n## Next', 'Uses `'+f+'` here\n## Next', '<div>\n</div>\n\n## Next', '> '+f+'\n> code\n\n## Next']
+  await Promise.all([...inside,...headings].map((text,i) => writeFile(join(repo,i+'.md'),'## Refunds\n\n'+text+'\n\nWithin 7 days.\n')))
+  await commit('Samples')
+  const {stderr} = await run(process.execPath,[script,'ferry',...[...inside,...headings].map((_,i) => i+'.md#refunds')],{cwd:repo,env:{PATH:process.env.PATH}})
+  const last = stderr.trim().split('\n').map(line => Number(line.match(/ to (\d+): ## Refunds$/)[1]))
+  const lines = text => text.split('\n').length
+  // To the end of the file, its last line break included.
+  inside.forEach((text,i) => assert.equal(last[i],lines(text)+5,text))
+  headings.forEach((text,i) => assert.equal(last[inside.length+i],lines(text)+1,text))
 })

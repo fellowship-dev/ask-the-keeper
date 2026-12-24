@@ -3,20 +3,109 @@
 //
 //   KEEPER_URL=https://YOUR-WORKER AGENT_TOKEN=... node sources.mjs NAME [--dry-run]
 //
+// With paths it asks the help center nothing. It prints them as `relies`, each at its revision:
+//
+//   node sources.mjs NAME src/fares.js 'docs/fares.md#refunds' 'src/limits.js#CUTOFF'
+//
 // Run it in a checkout of the product, at the revision your users have. NAME is the prefix of its sources:
 // for `ferry:src/fares.js` it is `ferry`. A revision is the Git hash of the file or folder at HEAD, or `removed`.
+// After a `#` comes a part of a file: in Markdown the section under the heading with that anchor, in any other file
+// every line that contains that text. Its revision is the Git hash of the part.
 // It needs Node.js and git, calls no model, saves no draft and publishes nothing.
 import {execFileSync} from 'node:child_process'
 
-const git = (...args) => execFileSync('git', args, {encoding:'utf8', stdio:['ignore','pipe','pipe']}).trim()
+const run = (args, input = '') => execFileSync('git', args, {encoding:'utf8', input, stdio:['pipe','pipe','pipe'], maxBuffer:64*1024*1024})
+const git = (...args) => run(args).trim()
 
-function revisionOf(path) {
-  // An empty listing is a path HEAD does not have. Any other failure stops the run: it is not a removal.
-  if (!path) return git('rev-parse', 'HEAD:')
-  const entry = git('ls-tree', '--full-tree', 'HEAD', path.replace(/\/+$/, ''))
-  return entry ? entry.split(/\s+/)[2] : 'removed'
+function entryAt(commit, path) {
+  // An empty listing is a path the commit does not have. Any other failure stops the run: it is not a removal.
+  if (!path) return {type:'tree', hash:git('rev-parse', commit+':')}
+  const [, type, hash] = git('ls-tree', '--full-tree', commit, path.replace(/\/+$/, '')).split(/\s+/)
+  return hash && {type, hash}
 }
-const lastChange = path => git('log', '-1', '--format=%h %s', 'HEAD', '--', ':(top,literal)'+path)
+
+// Text that Markdown leaves alone, from its first line to the one that ends it.
+const verbatim = [[/^<!--/, /-->/], [/^\{\/\*/, /\*\/\}/], [/^<(pre|script|style|textarea)\b/i, /<\/(pre|script|style|textarea)>/i]]
+// Other HTML goes on to the next blank line: a tag for a block, or any tag alone on its line.
+const html = /^<\/?(address|article|aside|blockquote|center|dd|details|dialog|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|li|main|nav|ol|p|section|summary|table|tbody|td|tfoot|th|thead|tr|ul)\b|^<\/?[a-z][^<>]*>\s*$/i
+
+// The headings of a Markdown file with the anchors GitHub gives them: [line, level, anchor].
+// A `#` line inside code, a comment or HTML is not one: read as a heading, it would end a section early and hide the rest.
+function headings(lines) {
+  const found = [], seen = new Map()
+  let until = null, fence = null, tag = false
+  lines.forEach((line, index) => {
+    if (until) { if (until.test(line)) until = null; return }
+    const indent = line.search(/\S/)
+    if (fence) {
+      const inside = fence.quote ? line.trimStart().startsWith('>') : indent < 0 || indent >= fence.width
+      if (inside) {
+        const close = line.match(fence.quote ? /^[\s>]*(`{3,}|~{3,})\s*$/ : /^\s*(`{3,}|~{3,})\s*$/)
+        if (close?.[1].startsWith(fence.mark) && (fence.quote || indent-fence.width < 4)) fence = null
+        return
+      }
+      // The bullet or quote that held the code is over, and so is the code.
+      fence = null
+    }
+    if (tag) { tag = indent >= 0; return }
+    // A bullet, a number or a quote can hold a block on its own line.
+    const [prefix] = line.match(/^(?:\s*(?:[-*+]\s|\d+[.)]\s|>\s?))*\s*/), rest = line.slice(prefix.length)
+    const block = verbatim.find(([start]) => start.test(rest))
+    if (block) { if (!block[1].test(rest)) until = block[1]; return }
+    const open = rest.match(/^(`{3,}(?=[^`]*$)|~{3,})/)
+    if (open) {
+      fence = {mark:open[1], quote:prefix.includes('>'), width:prefix.trim() ? prefix.length : prefix.length > 3 ? 2 : 0}
+      return
+    }
+    if (html.test(rest)) { tag = true; return }
+    const heading = line.match(/^ {0,3}(#{1,6})\s+(.*?)(\s+#+)?\s*$/)
+    if (!heading) return
+    const anchor = heading[2].replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/<[^>]*>/g, '').replace(/(?<![\p{L}\p{N}])_([^_]+)_(?![\p{L}\p{N}])/gu, '$1')
+      .toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, '').replaceAll(' ', '-')
+    const times = seen.get(anchor) ?? 0
+    seen.set(anchor, times+1)
+    found.push([index, heading[1].length, times ? anchor+'-'+times : anchor])
+  })
+  return found
+}
+
+const markdown = file => /\.(md|mdx|markdown)$/i.test(file)
+
+// The lines a part covers, as [number, text]: a section, or every line that contains the text.
+function covered(file, lines, part) {
+  const numbered = lines.map((line, index) => [index+1, line])
+  if (!markdown(file)) return numbered.filter(([, line]) => line.includes(part))
+  const all = headings(lines), at = all.findIndex(([,, anchor]) => anchor === part)
+  if (at < 0) return []
+  const next = all.slice(at+1).find(([, level]) => level <= all[at][1])
+  return numbered.slice(all[at][0], next?.[0])
+}
+
+function read(path, commit = 'HEAD') {
+  const whole = entryAt(commit, path)
+  const at = path.indexOf('#')
+  if (whole || at < 0) return {revision:whole?.hash ?? 'removed'}
+  const file = path.slice(0, at), part = path.slice(at+1), entry = entryAt(commit, file)
+  if (!entry) return {revision:'removed'}
+  if (!part || entry.type !== 'blob') throw new Error('Name a file before the # and a part of it after.')
+  const lines = run(['cat-file', 'blob', entry.hash]).split(/\r?\n/)
+  const covers = covered(file, lines, part)
+  if (!covers.length) return {revision:'removed', anchors:markdown(file) && headings(lines).map(([,, anchor]) => anchor)}
+  return {revision:run(['hash-object', '--stdin'], covers.map(([, line]) => line).join('\n').trimEnd()+'\n').trim(), covers, section:markdown(file)}
+}
+const revisionOf = (path, commit) => read(path, commit).revision
+
+function lastChange(path) {
+  const log = (file, ...limit) => git('log', ...limit, '--format=%h %s', 'HEAD', '--', ':(top,literal)'+file)
+  const last = log(path, '-1')
+  if (last || !path.includes('#')) return last
+  // The last commit that changed the file may not have touched the part.
+  return log(path.slice(0, path.indexOf('#'))).split('\n').find(line => {
+    const commit = line.split(' ')[0]
+    const [, parent] = git('rev-list', '--parents', '-1', commit).split(' ')
+    return revisionOf(path, commit) !== (parent ? revisionOf(path, parent) : 'removed')
+  })
+}
 const message = error => String(error.stderr || error.message).trim()
 
 function connect(address, token) {
@@ -36,7 +125,17 @@ function connect(address, token) {
 async function main() {
   const [name, ...rest] = process.argv.slice(2)
   const dry = rest.includes('--dry-run')
-  if (!name || name.startsWith('-') || name.includes(':') || rest.some(arg => arg !== '--dry-run')) throw new Error('Usage: node sources.mjs NAME [--dry-run]')
+  if (!name || name.startsWith('-') || name.includes(':') || rest.some(arg => arg.startsWith('-') && arg !== '--dry-run') || dry && rest.length > 1) throw new Error('Usage: node sources.mjs NAME [--dry-run | PATH...]')
+  if (rest.length && !dry) {
+    const found = rest.map(path => ({source:name+':'+path, ...read(path)}))
+    const missing = found.filter(item => item.revision === 'removed')
+    if (missing.length) throw new Error('Not at HEAD: '+missing.map(({source, anchors}) => source+(anchors ? ' (its sections: '+anchors.join(', ')+')' : '')).join(', '))
+    // What a part covers goes beside the answer, so nobody relies on a line that is not in it.
+    for (const {source, covers, section} of found) if (covers) console.error(source+' covers '+(section ?
+      'lines '+covers[0][0]+' to '+covers.at(-1)[0]+': '+covers[0][1] : covers.slice(0,10).map(([number, line]) => 'line '+number+': '+line.trim().slice(0,160)).join('\n  ')+
+      (covers.length > 10 ? '\n  and '+(covers.length-10)+' more' : '')))
+    return console.log(JSON.stringify(found.map(({source, revision}) => ({source, revision}))))
+  }
   const {KEEPER_URL, AGENT_TOKEN} = process.env
   if (!KEEPER_URL || !AGENT_TOKEN) throw new Error('Set KEEPER_URL and AGENT_TOKEN.')
   if (/\s/.test(AGENT_TOKEN)) throw new Error('AGENT_TOKEN has a space or a line break in it.')
@@ -49,13 +148,13 @@ async function main() {
   // A misspelled name would otherwise report that nothing changed.
   if (all.length && !mine.length) throw new Error('No guide names a source that starts with '+name+':')
   const changed = [], failed = []
-  const read = mine.map(item => {
+  const current = mine.map(item => {
     const path = item.source.slice(name.length+1)
     try { return {...item, path, now:revisionOf(path)} } catch (error) { failed.push({source:item.source, error:message(error)}); return null }
   }).filter(Boolean)
   // Another product's checkout has none of them. Recording that every source was removed would be wrong for every guide.
-  if (read.some(item => item.revision !== 'removed') && read.every(item => item.now === 'removed')) throw new Error('None of the '+name+': sources exists at HEAD. Run this in the checkout of '+name+'. If they are really gone, call record_source with the revision removed.')
-  for (const {source, path, now:revision, revision:before, guides} of read) {
+  if (current.some(item => item.revision !== 'removed') && current.every(item => item.now === 'removed')) throw new Error('None of the '+name+': sources exists at HEAD. Run this in the checkout of '+name+'. If they are really gone, call record_source with the revision removed.')
+  for (const {source, path, now:revision, revision:before, guides} of current) {
     if (revision === before) continue
     try {
       const reason = ('Source check: '+(shallow ? 'changed at or before '+head : lastChange(path) || 'the path changed')).slice(0,300).toWellFormed()
