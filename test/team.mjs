@@ -75,7 +75,8 @@ try {
     assert.equal(await p.inputValue('#madeKey'),key)
     await p.keyboard.press('Escape')
     await p.locator('#agents').waitFor({state:'hidden'})
-    assert.equal(await p.inputValue('#madeKey'),'')
+    // The browser tells the page that the dialog closed a moment after it is gone.
+    await p.waitForFunction(()=>document.getElementById('madeKey').value==='')
     await p.click('#options')
     await p.click('#agent')
     const listed = p.locator('#keys section',{hasText:job})
