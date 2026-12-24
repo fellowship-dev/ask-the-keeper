@@ -274,6 +274,7 @@ function openArticle(article, start = null) {
   initial = JSON.stringify(values())
   $('state').textContent = pending ? t('newTranslation') : state(article)
   $('sharing').hidden = !hasLive(article)
+  $('proposal').hidden = writer() || !article?.neverPublished
   $('due').hidden = !article?.due
   $('sourceChanges').hidden = !article?.sourceChanges
   $('sourceChanges').textContent = article?.sourceChanges ? t('sourceChanged')+article.sourceChanges.map(({source,reason}) => source+(reason ? ' ('+reason+')' : '')).join(' · ') : ''
@@ -684,6 +685,17 @@ function transition(action) {
 }
 $('publish').onclick = () => { $('review').close(); transition('publish') }
 $('withdraw').onclick = () => { if (confirm(t('withdraw'))) transition('unpublish') }
+// An agent's proposal nobody wants, or a guide started by mistake. The original of a deleted translation stays open.
+$('delete').onclick = () => {
+  if (confirm(t('confirmDelete'))) run(async () => {
+    const {id,version} = current, guide = guideOf(current)
+    await request('/api/manage',{action:'delete',id,version})
+    articles = (await request('/api/manage')).articles
+    openArticle(articles.find(a => a.id === guide.id) ?? null)
+    $('title').focus({preventScroll:true})
+    return t('deleted')
+  })
+}
 // One form takes the reason for a check and for a translation that still matches its original.
 function ask(action) {
   const match = action === 'match'
