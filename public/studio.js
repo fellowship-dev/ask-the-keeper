@@ -130,6 +130,8 @@ function changed() {
   $('preview').classList.toggle('primary',$('onward').hidden)
 }
 $('edit').oninput = () => { changed(); notice() }
+// What happens next with the open draft of a writer.
+const writerNote = () => t(current?.sentBack ? 'writerSentBack' : 'writerNote')
 function rights() {
   $('appearance').hidden = $('withdraw').hidden = writer()
   $('writerNote').hidden = !writer()
@@ -322,6 +324,7 @@ function openArticle(article, start = null) {
   $('due').hidden = !article?.due
   $('sourceChanges').hidden = !article?.sourceChanges
   $('sourceChanges').textContent = article?.sourceChanges ? t('sourceChanged')+article.sourceChanges.map(({source,reason}) => source+(reason ? ' ('+reason+')' : '')).join(' · ') : ''
+  $('writerNote').textContent = writerNote()
   $('answer').hidden = !article?.sentBack
   $('answer').textContent = article?.sentBack ? t('reason')+' · '+article.sentBack.reason : ''
   $('title').setAttribute('aria-describedby',['state',article?.due && 'due',article?.sentBack && 'answer'].filter(Boolean).join(' '))
@@ -742,8 +745,8 @@ $('out').onclick = async () => {
   $('filter').value = ''
   only = null
   openArticle(null)
-  $('reviewBody').replaceChildren()
-  $('differences').replaceChildren()
+  for (const id of ['reviewBody','differences','reviewChanges','earlierChanges']) $(id).replaceChildren()
+  $('correctForm').reset()
   $('reviewTitle').textContent = $('reviewCategory').textContent = $('reviewTerms').textContent = $('check').textContent = ''
   $('live').removeAttribute('href')
   notice()
@@ -806,10 +809,10 @@ async function showDifference() {
   if ($('difference').hidden) return
   $('difference').open = true
   $('differences').textContent = t('wait')
-  let live, answered
+  let live, reached
   try {
     live = (await request('/api/public?'+new URLSearchParams(named()))).articles.find(a => a.id === article.id)
-    answered = true
+    reached = true
   } catch { /* The note says so. */ }
   if (current !== article) return
   const found = live ? difference(live,values()) : []
@@ -838,7 +841,7 @@ async function showDifference() {
     return entry
   }))
   // Readers do not see a translation while its original is unpublished, so the catalog leaves it out.
-  if (!found.length) $('differences').textContent = t(live ? 'sameText' : answered && article.translates ? 'originalHidden' : 'noPublished')
+  if (!found.length) $('differences').textContent = t(live ? 'sameText' : reached && article.translates ? 'originalHidden' : 'noPublished')
 }
 $('preview').onclick = () => {
   if (!valid()) return
@@ -853,7 +856,7 @@ $('preview').onclick = () => {
   for (const a of $('reviewBody').querySelectorAll('a')) a.target = '_blank'
   const left = !writer() && current?.languages ? langs.slice(1).filter(code => ['published','behind'].includes(current.languages[code].status)) : []
   const staysBehind = !$('publish').hidden && !$('followsLabel').hidden && !$('follows').checked
-  $('publicNote').textContent = t(writer() ? 'writerNote' : 'publicNote')+
+  $('publicNote').textContent = (writer() ? writerNote() : t('publicNote'))+
     (left.length ? ' '+t('behindNote')+left.map(spoken).join(', ')+'.' : '')+(staysBehind ? ' '+t('staysBehind') : '')
   const closed = closedLinks([...$('reviewBody').querySelectorAll('a')].map(a => a.getAttribute('href')),articles,{id:current?.id,langs,origin:location.origin})
   if (closed.length) $('publicNote').prepend(element('strong',t('closedLinks')+closed.map(name => t('quoted').replace('{name}',() => name)).join(', ')+'.'),' ')
@@ -934,10 +937,11 @@ const asks = {
   match:{title:'matches',help:'matchHelp',submit:'confirmMatch',done:'matchSaved'},
   sendBack:{title:'sendBack',help:'sendBackHelp',submit:'confirmSendBack',done:'sentBackDone'}
 }
-// What was typed for a call that failed, by action and guide, until one succeeds.
+// What was typed for a call that failed, by action and guide, until one succeeds or somebody else moved the text on.
 const typed = new Map()
 function ask(action) {
-  const {title,help,submit} = asks[action], kept = typed.get(action+' '+current.id)
+  const {title,help,submit} = asks[action], found = typed.get(action+' '+current.id)
+  const kept = found?.version === current.version ? found : null
   $('correctForm').dataset.action = action
   $('correctReason').value = kept?.reason ?? (action === 'sendBack' && current.sentBack?.reason || '')
   $('correctSources').value = kept?.sources ?? ''
@@ -961,7 +965,7 @@ $('correctForm').onsubmit = event => {
   const sources = $('correctSources').value.split('\n').map(line => line.trim()).filter(Boolean)
   const back = action === 'sendBack', before = entries(articles), guide = guideOf(current)
   const offered = back ? {before,id:guide.id} : next, key = action+' '+id
-  typed.set(key,{reason,sources:$('correctSources').value})
+  typed.set(key,{version,reason,sources:$('correctSources').value})
   $('correctNote').textContent = t('wait')
   $('correctForm').inert = true
   run(async () => {

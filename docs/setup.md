@@ -116,7 +116,7 @@ The address lets anyone post to your channel, so store it as a secret: `npx wran
 
 ## Send a draft back
 
-A reviewer who does not want to publish a draft as it is can say why. Open the guide, choose **Review & publish** and then **Send back**, next to **Publish**. Give a reason of 1 to 300 characters. If the call fails, the form keeps what you typed.
+A reviewer who does not want to publish a draft as it is can say why. Open the guide, choose **Review & publish** and then **Send back**, next to **Publish**. Give a reason of 1 to 300 characters. If the call fails, the form keeps what you typed until the draft changes or you sign out.
 
 - The draft and its text stay, and readers see no change. The guide reads **Sent back**, with the reason under its status and in **History**. It no longer counts under **Draft** or as a next draft. Select **Sent back** above the list to see these guides.
 - Agents read the reason with `list_drafts`, `list_due` and `list_behind`. An agent that saves the same text again is refused and gets the reason. It can save the same translation once that follows a newer version of its original.
@@ -193,6 +193,8 @@ A Worker version from before roles ignores them: after such a rollback every mem
 3. Before you deploy, delete the keys of jobs that came with the backup: `npx wrangler d1 execute NEW_NAME --remote --command "DELETE FROM keys"`. Otherwise a key you ended since works again from the moment the restored help center answers. If the command says `no such table: keys`, the backup is older than those keys and there is nothing to delete.
 4. To restore, put the name and ID of the new database under the binding `DB` in wrangler.jsonc and deploy.
 5. Create [a new key for each job](#a-key-for-each-job) and put it into the job’s secret storage.
+
+Changes made after the backup are not in it: guides, drafts, publications and the reasons of drafts sent back since then are lost. Have every agent read the drafts again after a restore, because version numbers continue from the backup and an old one can fit a newer draft.
 
 A backup also brings back what you ended after you made it. End it again right after you deploy, before you share the address:
 
