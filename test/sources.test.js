@@ -357,7 +357,9 @@ test('a source can be one part of a file, and a change elsewhere in the file lea
 
   await written(refund,[refunds,cutoff])
   await written(pets,[dogs])
-  await written(luggage,[bikes])
+  await written(luggage,[bikes,at('ferry:desk.md','d1')])
+  await read('record_source',{...(await name('desk.md'))[0],reason})
+  await read('record_check',{...(await read('list_due'))[0].check,reason})
   assert.deepEqual((await check('ferry')).changed,[])
 
   // The line numbers move and the other parts change. A guide follows only its own part.
@@ -387,5 +389,5 @@ test('a source can be one part of a file, and a change elsewhere in the file lea
   await writeFile(join(repo,'terms.md#pets'),'Not a part\n')
   await commit('An odd name')
   assert.notEqual((await name('terms.md#pets'))[0].revision,dogs.revision)
-  assert.equal((await read('list_sources')).length,4)
+  assert.equal((await read('list_sources')).length,5)
 })
