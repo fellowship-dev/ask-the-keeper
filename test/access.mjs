@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 import {randomBytes, createHash} from 'node:crypto'
 import {mkdir} from 'node:fs/promises'
-import {consent} from '../public/copy.js'
+import {consent,copy} from '../public/copy.js'
 import {capture} from '../scripts/capture.mjs'
 
 const base = 'https://127.0.0.1:8791'
@@ -59,34 +59,117 @@ try {
     return id
   }
   const membership = await invite()
-  // On a site whose default language is German the page asks in German, and nothing leaves the screen.
   await mkdir('test-results',{recursive:true})
-  await page.setExtraHTTPHeaders({...guest,'x-test-languages':'de'})
-  for (const [device,width,height] of [['desktop',1280,800],['mobile',390,844]]) {
+  const speak = {en:{'x-test-language':'en'},es:{'x-test-language':'es'},de:{'x-test-languages':'de'}}
+  const sizes = [['desktop',1280,800],['mobile',390,844]]
+  // The page asks in the site's language, in the order a person decides in, and fits a phone with Details closed.
+  const tall = []
+  const fit = async (name,held=true)=>{
+    const bottom = await page.evaluate(()=>document.documentElement.scrollHeight)
+    console.log(name,bottom)
+    if (held && bottom>844) tall.push(name+' '+bottom)
+  }
+  for (const [n,lang] of ['en','es','de'].entries()) for (const [device,width,height] of sizes) {
     await page.setViewportSize({width,height})
+    await page.setExtraHTTPHeaders({...guest,...speak[lang]})
     await page.goto(url)
-    assert.equal(await page.locator('html').getAttribute('lang'),'de')
-    assert.equal(await page.title(),consent.title[2])
-    assert.equal(await page.locator('h1').innerText(),'Ferry verbinden?')
-    const asked = await page.locator('form').innerText()
-    for (const [key,[english,spanish,german]] of Object.entries(consent)) {
-      if (['title','heading','translating'].includes(key)) continue
-      assert(asked.includes(german),key)
-      assert(english===german || !asked.includes(english),key)
-      assert(!asked.includes(spanish),key)
+    assert.equal(await page.locator('html').getAttribute('lang'),lang)
+    assert.equal(await page.title(),consent.title[n])
+    assert.equal(await page.locator('h1').innerText(),consent.heading[n].replace('{site}','Cove Ferry'))
+    assert.equal(await page.locator('.identity').innerText(),consent.account[n]+' '+guest['x-test-user'])
+    assert.equal(await page.locator('form bdi').innerText(),'Ferry')
+    const asked = await page.locator('form').evaluate(form=>form.textContent)
+    for (const [key,texts] of Object.entries(consent)) {
+      if (['title','draftsLanguages','dueLanguages','returns'].includes(key)) continue
+      const [own,...others] = [texts[n],...texts.filter((_,i)=>i!==n)].map(text=>text.split(/\{\w+\}/)[0])
+      assert(asked.includes(own),key)
+      for (const other of others) assert(other===own || own.includes(other) || !asked.includes(other),key)
     }
-    assert.doesNotMatch(asked,/undefined|\{app\}/)
-    assert.deepEqual(await page.locator('button').allInnerTexts(),['Abbrechen','Zugriff erlauben'])
+    assert.doesNotMatch(asked,/undefined|\{\w+\}/)
+    assert.deepEqual(await page.locator('button').allInnerTexts(),[consent.cancel[n],consent.allow[n]])
     assert.equal(await page.locator('.primary:visible').count(),1)
     assert(await page.locator('button').evaluateAll(buttons=>buttons.every(button=>button.scrollWidth<=button.clientWidth)))
-    await capture(page,'test-results/'+device+'-consent-de.jpg')
+    assert(await page.getByText(redirect_uri).isHidden())
+    assert(await page.locator('summary').evaluate(el=>el.getBoundingClientRect().top>document.querySelector('.primary').getBoundingClientRect().bottom))
+    if (device==='mobile') await fit(lang+' device')
+    await capture(page,'test-results/'+device+'-consent-'+lang+'.jpg')
+    await page.click('summary')
+    for (const text of [redirect_uri,consent.loopback[n],consent.audit[n]]) assert(await page.getByText(text).isVisible())
+    await capture(page,'test-results/'+device+'-consent-details-'+lang+'.jpg',true)
   }
+  // An app that returns to another site: the page names the host before the choices. With several languages the list is longer and only measured.
+  const elsewhere = 'https://agents.example.org/callback'
+  const other = await api.post('/oauth/register',{data:{client_name:'Ferry',redirect_uris:[elsewhere],
+    grant_types:['authorization_code','refresh_token'],response_types:['code'],token_endpoint_auth_method:'none'}})
+  assert.equal(other.status(),201)
+  const hosted = '/authorize?'+new URLSearchParams({client_id:(await other.json()).client_id,redirect_uri:elsewhere,response_type:'code',resource,
+    code_challenge,code_challenge_method:'S256',state:'ferry',scope:'mcp'})
+  for (const [n,lang] of ['en','es','de'].entries()) {
+    await page.setExtraHTTPHeaders({...guest,...speak[lang]})
+    await page.goto(hosted)
+    const [before,after] = consent.returns[n].split('{host}')
+    assert.equal(await page.locator('.hint').innerText(),consent.duration[n]+' '+before+'agents.example.org'+after)
+    assert(await page.getByText(elsewhere).isHidden())
+    assert.equal(await page.getByText(consent.loopback[n]).count(),0)
+    await fit(lang+' hosted')
+    await capture(page,'test-results/mobile-consent-hosted-'+lang+'.jpg')
+    for (const [kind,address] of [['device',url],['hosted',hosted]]) {
+      await page.setExtraHTTPHeaders({...guest,'x-test-languages':lang+','+(lang==='en'?'es':'en')})
+      await page.goto(address)
+      assert.deepEqual((await page.locator('form li').allInnerTexts()).slice(2,4),[consent.draftsLanguages[n],consent.dueLanguages[n]])
+      await fit(lang+' several '+kind,false)
+    }
+    await capture(page,'test-results/mobile-consent-several-'+lang+'.jpg')
+  }
+  assert.deepEqual(tall,[])
+  // Signed out, the card says an app wants to connect and what signing in shares. A message never moves the button.
+  let prompts = 0
+  page.on('dialog',dialog=>{ prompts++; dialog.dismiss() })
+  await page.route('https://accounts.google.com/**',route=>route.fulfill({contentType:'text/html',body:'Google'}))
+  const connect = '/studio?'+new URLSearchParams({connect:new URL(url,base).search})
+  for (const [n,lang] of ['en','es','de'].entries()) for (const [device,width,height] of sizes) {
+    await page.setViewportSize({width,height})
+    await page.setExtraHTTPHeaders(speak[lang])
+    await page.goto(connect)
+    await page.locator('#google').waitFor()
+    assert.equal(await page.locator('#welcome').innerText(),copy.connecting[n])
+    assert.equal(await page.locator('#shares').innerText(),copy.shares[n])
+    assert.equal(await page.locator('#login .primary:visible').count(),1)
+    await capture(page,'test-results/'+device+'-connect-signin-'+lang+'.jpg')
+    await page.goto(connect+'&error=google')
+    await page.locator('#google').waitFor()
+    assert.equal(await page.locator('#welcome').innerText(),copy.restricted[n])
+    const place = ()=>page.locator('#google').boundingBox()
+    const before = await place()
+    await page.route('**/api/auth/sign-in/social',route=>route.abort())
+    await page.click('#google')
+    await page.locator('#message.error',{hasText:copy.offline[n]}).waitFor()
+    assert.deepEqual(await place(),before,'The message moved the sign-in button')
+    assert(await page.locator('#message').evaluate(el=>el.getBoundingClientRect().top>=document.querySelector('header').getBoundingClientRect().bottom))
+    await capture(page,'test-results/'+device+'-signin-failed-'+lang+'.jpg')
+    await page.unroute('**/api/auth/sign-in/social')
+    await Promise.race([page.waitForURL(/accounts\.google\.com/),page.waitForEvent('dialog'),page.click('#google').then(()=>new Promise(()=>{}))])
+    assert.equal(prompts,0,'Sign-in asked about unsaved changes')
+  }
+  // The longest message the card can meet stays above it on a small phone.
+  const longest = ['offline','expiredSession','unavailable','denied'].flatMap(key=>copy[key]).sort((a,b)=>b.length-a.length)[0]
+  assert.equal(longest,copy.expiredSession[2])
+  await page.setViewportSize({width:320,height:568})
+  await page.setExtraHTTPHeaders(speak.de)
+  await page.goto(connect)
+  await page.locator('#google').waitFor()
+  await page.route('**/api/auth/sign-in/social',route=>route.fulfill({status:403,json:{error:'Access unavailable. Restart sign-in.'}}))
+  await page.click('#google')
+  await page.locator('#message.error',{hasText:longest}).waitFor()
+  assert(await page.evaluate(()=>document.getElementById('message').getBoundingClientRect().bottom<=document.getElementById('login').getBoundingClientRect().top+.5))
+  await capture(page,'test-results/small-signin-message-de.jpg')
+  await page.unroute('**/api/auth/sign-in/social')
   await page.setViewportSize({width:1280,height:720})
   await page.setExtraHTTPHeaders(guest)
   for (const action of ['Cancel','Allow access']) {
     await page.goto(url)
-    assert.equal(await page.locator('h1').innerText(),'Connect Ferry?')
-    assert((await page.locator('form').innerText()).includes(consent.rights[0]+'\n'))
+    assert.equal(await page.locator('h1').innerText(),'Connect an app to Cove Ferry?')
+    assert.equal(await page.locator('form li').count(),5)
     const returned = page.waitForResponse(r=>r.url()===base+'/authorize' && r.request().method()==='POST')
     await page.getByText(action,{exact:true}).click()
     const res = await returned

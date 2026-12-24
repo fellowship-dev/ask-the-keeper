@@ -1,10 +1,9 @@
-import {branding, languages} from './branding.js'
+import {branding} from './branding.js'
 import {database} from './store.js'
 import {membership,owner,team,pendingInvite} from './team.js'
 import {betterAuth} from 'better-auth/minimal'
 import {OAuthProvider} from '@cloudflare/workers-oauth-provider'
-import {escape} from '../public/format.js'
-import {consent as asking,column} from '../public/copy.js'
+import {page} from './consent.js'
 import app from './app.js'
 
 function google(env) {
@@ -62,24 +61,7 @@ async function consent(req,env,email) {
     const {headers,handle} = await oauth.beginConsent(request)
     headers.set('Content-Type','text/html; charset=utf-8')
     headers.set('Referrer-Policy','same-origin')
-    // The page follows the site's default language. German comes only from LANGUAGES, as LOCALE knows English and Spanish.
-    const [first] = languages(env)
-    const lang = first==='de' ? first : (env.LANGUAGES ? first : env.LOCALE)?.startsWith('es') ? 'es' : 'en'
-    const t = key=>asking[key][column(lang)]
-    return new Response(`<!doctype html><html lang="${lang}"><meta charset="utf-8">
-      <meta name="viewport" content="width=device-width,initial-scale=1">
-      <title>${t('title')}</title>
-      <link rel="stylesheet" href="/system.css"><link rel="stylesheet" href="/studio.css">
-      <main><form id="login" class="consent" method="post" action="/authorize">
-      <h1>${t('heading').replace('{app}',()=>'<bdi>'+escape(d.clientName)+'</bdi>')}</h1>
-      <p class="identity">${escape(email)}</p>
-      <p>${t('rights')+(languages(env).length>1 ? t('translating') : '')}</p>
-      <p>${t('scope')} <strong>mcp</strong>. ${t('unverified')}</p>
-      <p>${t('returnTo')} <strong>${escape(d.redirectHost)}</strong><br><small>${escape(d.redirectUri)}</small></p>
-      ${d.redirectIsLoopback?'<p>'+t('loopback')+'</p>':''}
-      <input type="hidden" name="handle" value="${escape(handle)}">
-      <div class="row"><button name="decision" value="deny">${t('cancel')}</button>
-      <button class="primary" name="decision" value="approve">${t('allow')}</button></div></form></main></html>`,{headers})
+    return new Response(page(env,await branding(await database(env.DB),env),email,d,handle),{headers})
   }
   if (req.method!=='POST' || !member || req.headers.get('origin')!==env.PUBLIC_ORIGIN) return error(403)
   const form = await req.clone().formData()

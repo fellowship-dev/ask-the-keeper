@@ -82,7 +82,7 @@ function values() {
 const dirty = () => !$('workspace').hidden && (initial !== JSON.stringify(values()) || $('follows').checked)
 const canLeave = () => !dirty() || confirm(t('discard'))
 window.addEventListener('beforeunload', event => {
-  if (dirty() || busy || $('branding').open) { event.preventDefault(); event.returnValue = true }
+  if (dirty() || busy && !$('workspace').hidden || $('branding').open) { event.preventDefault(); event.returnValue = true }
 })
 const hasLive = a => a?.publishedVersion != null
 const writer = () => access.role === 'writer'
@@ -298,14 +298,8 @@ $('google').onclick = () => run(async () => {
   location.assign(url)
 })
 $('join').onclick = () => run(async () => {
-  try {
-    await request('/api/team',{action:'accept',id:invite})
-    location.replace('/studio')
-  } catch {
-    $('welcome').textContent = t('unavailable')
-    $('join').hidden = true
-    $('google').textContent = t('switch')
-  }
+  try { await request('/api/team',{action:'accept',id:invite}) } catch { throw Error(t('unavailable')) }
+  location.replace('/studio')
 })
 async function start() {
   const state = await request('/api/access'+(invite?'?invite='+encodeURIComponent(invite):''))
@@ -325,7 +319,7 @@ async function start() {
     note.dataset.t = 'keyNote'
     $('login').append(label,key,enter,note)
   } else {
-    $('google').hidden = false
+    $('google').hidden = $('shares').hidden = false
     if (invite) {
       $('welcome').textContent = state.email ? t('joining')+' '+state.email : t('invited')
       if (state.email) {
@@ -336,7 +330,7 @@ async function start() {
       }
     } else if (state.denied || params.has('error')) {
       $('welcome').textContent = t('restricted')
-    }
+    } else if (params.has('connect')) $('welcome').textContent = t('connecting')
   }
   $('login').hidden = false
   notice()
