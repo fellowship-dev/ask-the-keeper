@@ -124,6 +124,14 @@ test('topics follow the order the owner set, and the others come after as they a
   assert.match(directory(items,{locale:'en',topics:['Start']}),/All guides<\/a><a href="\/#topic-Start"/)
 })
 
+test('the guides the owner lists come first in their topic, and the others follow as they are',async()=>{
+  const {directory}=await import('../public/format.js')
+  const items=['upgrade','fares','install','demo'].map(slug=>({title:slug,slug,category:slug==='fares' ? 'Pay' : 'Start'}))
+  const order=site=>[...directory(items,{locale:'en',...site}).matchAll(/class="entry" href="\/a\/(\w+)"/g)].map(match=>match[1])
+  assert.deepEqual(order({}),['upgrade','install','demo','fares'])
+  assert.deepEqual(order({guides:['install','gone','demo']}),['install','demo','upgrade','fares'])
+})
+
 test('legacy topic links exclude unrelated products and unassigned topics keep their own scope',async()=>{
   const {directory}=await import('../public/format.js')
   const items=[

@@ -12,10 +12,10 @@ globalThis.fetch = async (to,init) => {
 
 export default {
   fetch(req,env,ctx) {
-    // KV can go on serving what was deleted. Asked to, this one always does.
+    // KV can go on serving what was deleted, or fail to delete it. Asked to, this one does both.
     if (req.headers.has('x-test-kv-keeps')) {
       const {OAUTH_KV:kv} = env
-      env = {...env,OAUTH_KV:{get:(...a)=>kv.get(...a),put:(...a)=>kv.put(...a),list:(...a)=>kv.list(...a),delete:async()=>{}}}
+      env = {...env,OAUTH_KV:{get:(...a)=>kv.get(...a),put:(...a)=>kv.put(...a),list:(...a)=>kv.list(...a),delete:async()=>{throw new Error('KV is unavailable')}}}
     }
     if (new URL(req.url).pathname==='/test/said') return Response.json(said)
     return app.fetch(req,{...env,NOTICE_URL:channel,LOCALE:req.headers.get('x-test-language') || 'en',

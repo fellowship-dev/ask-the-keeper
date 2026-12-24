@@ -258,7 +258,7 @@ try {
       await studio.locator('#connected section').nth(1).waitFor()
       await capture(studio,'test-results/'+device+'-connections.jpg')
     }
-    // KV still has the approval and its tokens, as it can for a minute or after a renewal under way. The connection is over all the same.
+    // KV still has the approval and its tokens, as it can for a minute, after a renewal under way or when it fails. The connection is over all the same.
     await studio.setExtraHTTPHeaders({...guest,'x-test-kv-keeps':'yes'})
     await studio.locator('#connected section',{hasText:'Timetable'}).locator('.remove').click()
     await studio.locator('#connectedNote',{hasText:copy.connectionEnded[0]}).waitFor()

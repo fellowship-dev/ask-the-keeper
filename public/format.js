@@ -172,6 +172,12 @@ export function topicList(articles, site) {
   return [...new Set([...site.topics ?? [],...articles.map(a => a.category || text(site.locale).general)])].slice(0,100)
 }
 
+// What the owner listed first, in that order. The rest follows as it comes.
+function inOrder(items, listed = [], name) {
+  const place = item => listed.includes(name(item)) ? listed.indexOf(name(item)) : listed.length
+  return [...items].sort((a,b) => place(a)-place(b))
+}
+
 function topicGrid(articles, site, hash, name, showFilters) {
   const t = text(site.locale)
   const home = (site.base ?? '')+'/'
@@ -181,10 +187,7 @@ function topicGrid(articles, site, hash, name, showFilters) {
     if (!groups.has(category)) groups.set(category,[])
     groups.get(category).push(item)
   }
-  // The owner's order first. Topics it does not name follow as they come.
-  const listed = site.topics ?? []
-  const place = name => listed.includes(name) ? listed.indexOf(name) : listed.length
-  const shown = [...groups].sort(([a],[b]) => place(a)-place(b))
+  const shown = inOrder(groups, site.topics, ([category]) => category)
   const active = shown.map(([c]) => c).find(c => topicPath(c,name)===hash || topicPath(c)===hash)
   const all = name !== undefined ? productPath(name) : ''
   const filters = '<div class="topics"><a href="'+home+escape(all)+'"'+(!active?' aria-current="page"':'')+'>'+
@@ -193,6 +196,6 @@ function topicGrid(articles, site, hash, name, showFilters) {
   return (showFilters && groups.size>1?filters:'')+'<div class="grid">'+shown.map(([c,items])=>{
     if (active && c!==active) return ''
     return '<section class="group" id="'+escape(topicPath(c,name).slice(1))+'"><h2>'+escape(c)+'<small>'+items.length+'</small></h2>'+
-      items.map(item=>'<a class="entry" href="'+escape(articlePath(item.slug,site.base))+'">'+escape(item.title)+'</a>').join('')+'</section>'
+      inOrder(items, site.guides, item => item.slug).map(item=>'<a class="entry" href="'+escape(articlePath(item.slug,site.base))+'">'+escape(item.title)+'</a>').join('')+'</section>'
   }).join('')+'</div>'
 }

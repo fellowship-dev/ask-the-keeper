@@ -424,6 +424,8 @@ async function showConnections() {
         $('connectedNote').textContent = t('wait')
         try {
           await request('/api/connections',{action:'end',id:one.id,person:one.person})
+          // The dialog was opened again meanwhile: its list may be from before the end.
+          if (!row.isConnected) return showConnections()
           listing++
           row.remove()
           $('connectedNote').textContent = t('connectionEnded')
@@ -925,10 +927,11 @@ function previewBrand() {
 
 $('seeBrand').onclick = () => { brandDialog.scrollTop = 0 }
 // From what readers see, never from a draft: the names of this list are public.
-let listed = '', asked = 0
-async function showTopics() {
+let listed = '', leading = '', asked = 0, live = []
+async function showOrder() {
   const turn = ++asked
-  $('topicOrder').hidden = true
+  $('topicOrder').hidden = $('guideOrder').hidden = true
+  $('orderNote').textContent = ''
   try {
     const {site,articles,signals} = await request('/api/public')
     // The dialog was opened again meanwhile: a late answer must not replace what the owner types.
@@ -936,7 +939,20 @@ async function showTopics() {
     const topics = topicList(rank(articles,'',signals,site.locale),site)
     $('topics').value = listed = topics.join('\n')
     $('topicOrder').hidden = topics.length < 2
-  } catch { /* The order stays as it is, and the other settings can be changed. */ }
+    live = articles
+    $('firstGuides').value = leading = (site.guides ?? []).map(slug => location.origin+articlePath(slug)).join('\n')
+    $('guideOrder').hidden = articles.length < 2
+  } catch {
+    // The order stays as it is, and the other settings can be changed.
+    if (turn === asked) $('orderNote').textContent = t('orderFailed')
+  }
+}
+// The guide an address leads to, also when it was copied from another language or has a section at its end.
+// A line that was there before stays, whether its guide is published at the moment or not.
+function addressed(line) {
+  const slug = line.trim().split(/[?#]/)[0].replace(/\/+$/,'').replace(/\.md$/,'').split('/').pop()
+  const guide = live.find(a => a.slug === slug || Object.values(a.alternates ?? {}).some(path => path.split('/').pop() === slug))
+  return guide?.slug ?? (leading.split('\n').includes(line) ? slug : null)
 }
 $('appearance').onclick = () => {
   $('brandForm').reset()
@@ -951,7 +967,7 @@ $('appearance').onclick = () => {
   for (const key of ['description','support','accent']) $(key).value = brand[key]
   $('coast').checked = brand.coast ?? !brand.logo
   $('attribution').checked = brand.attribution
-  showTopics()
+  showOrder()
   // One name and welcome message for each other language of the site. An empty one uses the shared text.
   const hint = element('p',t('sharedHint'))
   hint.className = 'hint'
@@ -1040,13 +1056,22 @@ for (const key of imageKeys) {
 }
 $('brandForm').onsubmit = async event => {
   event.preventDefault()
-  const {i18n,topics,...shared} = brand
+  const {i18n,topics,guides,...shared} = brand
   const site = {...shared,...images,coast:$('coast').checked,name:$('brandName').value.trim(),attribution:$('attribution').checked}
   for (const key of ['description','support','accent']) site[key] = $(key).value.trim()
   if (several()) site.i18n = Object.fromEntries(langs.slice(1).map(code =>
     [code,{name:$('brandName-'+code).value,description:$('description-'+code).value}]))
   // Only an order the owner touched is sent. Without it the home page keeps the one it has.
   if (!$('topicOrder').hidden && $('topics').value !== listed) site.topics = $('topics').value.split('\n')
+  if (!$('guideOrder').hidden && $('firstGuides').value !== leading) {
+    const lines = $('firstGuides').value.split('\n').filter(line => line.trim())
+    const unknown = lines.find(line => !addressed(line))
+    if (unknown) {
+      $('brandError').textContent = t('noSuchGuide')+unknown.trim()
+      return $('firstGuides').focus()
+    }
+    site.guides = lines.map(addressed)
+  }
   lockBrand(true)
   $('brandError').textContent = t('wait')
   try {
