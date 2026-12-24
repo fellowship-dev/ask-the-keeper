@@ -376,12 +376,14 @@ test('a field that is empty or a number is read, and one of the wrong type is na
 test('text that a style moves, cuts off or makes transparent is left out and named', () => {
   for (const style of ['position:absolute;left:-9999px','position:fixed;top:-10000px','position:absolute; left:-999em','margin-left:-9999px','transform:translateX(-9999px)',
     'height:0;overflow:hidden','max-height: 0px; overflow-y: hidden; transition: max-height .2s','overflow:hidden;width:1px;height:1px','position:absolute;clip:rect(0, 0, 0, 0)',
-    'position:absolute;clip:rect(1px 1px 1px 1px)','clip-path:inset(50%)','text-indent:-9999px','color:transparent','color:rgba(0,0,0,0)','opacity:.0','display:/**/none']) {
+    'position:absolute;clip:rect(1px 1px 1px 1px)','clip-path:inset(50%)','display:none!important;display:block','left:-9999px ! important;left:0;position:absolute','text-indent:-9999px','color:transparent','color:rgba(0,0,0,0)','opacity:.0','display:/**/none']) {
     const result = from('<p>Open.</p><div style="'+style+'">Staff <b>4471</b></div>')
     assert.equal(result.body, 'Open.', style)
     assert.match(text(result,'hidden'), /Staff 4471/, style)
     const block = from('<style>p{color:red} .staff{'+style+'}</style><p class="staff">4471</p>')
     assert.deepEqual([block.body, kinds(block)], ['4471', ['style']], style)
+    // The warning quotes the rule that hides, not the start of the block.
+    assert.ok(text(block,'style').endsWith(': .staff{'+style+'}'), text(block,'style'))
   }
   assert.equal(from('<p>Open<span style="position:absolute;width:1px;height:1px;overflow:hidden">4471</span></p>').body, 'Open')
 })
@@ -389,7 +391,7 @@ test('text that a style moves, cuts off or makes transparent is left out and nam
 test('a style that only resembles a hiding one keeps the text', () => {
   for (const style of ['left:-9999px','position:relative;top:-10px','height:0','height:0;min-height:40px;overflow:hidden','max-height:200px;overflow:hidden','opacity:.05','font-size:0.9em',
     'text-indent:-20px','margin-left:36pt;text-indent:-18.0pt','clip-path:none','clip:rect(0,0,0,0)','position:absolute;clip:auto','background-color:transparent','color:rgb(255,0,0)',
-    'color:transparent;-webkit-background-clip:text','margin-left:-9999px;padding-left:9999px','position:relative;left:-9999px;left:0','display:none;display:block']) {
+    'color:transparent;-webkit-background-clip:text','margin-left:-9999px;padding-left:9999px','position:relative;left:-9999px;left:0','display:none;display:block','display:none!important;display:block!important','display:block!important;display:none']) {
     assert.deepEqual(from('<div style="'+style+'">Boats leave hourly.</div>'), {...from('<div>Boats leave hourly.</div>')}, style)
   }
   assert.equal(from('<p><span style="height:0;overflow:hidden">Boats</span> leave.</p>').body, 'Boats leave.')
@@ -401,6 +403,13 @@ test('a style that only resembles a hiding one keeps the text', () => {
     assert.match(result.body, /Staff[^]*Boats/, html)
     assert.match(text(result,'style'), /may show again.*Staff ?Boats/, html)
   }
+})
+
+test('a very long style is read in time', () => {
+  const start = performance.now()
+  const result = from('<div style="position:relative;left:-9999px">Staff<p style="transform:'+'translate'.repeat(100000)+'">4471</p></div>')
+  assert.deepEqual([result.body, kinds(result)], ['', ['hidden']])
+  assert.ok(performance.now()-start < 5000)
 })
 
 test('parts out of sight inside each other are named once', () => {

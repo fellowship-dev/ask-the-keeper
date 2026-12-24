@@ -91,12 +91,15 @@ function decode(text, inAddress) {
 }
 
 // What the old page did not show, or showed as no longer true.
-// The declarations of a style, where the last one of a name counts.
+// The declarations of a style, where the last one of a name counts, or the last with !important.
+const isImportant = value => /!\s*important$/.test(value ?? '')
 function declared(style = '') {
   const set = Object.create(null)
   for (const part of style.replace(/\/\*[^]*?(?:\*\/|$)/g, ' ').split(';')) {
     const at = part.indexOf(':')
-    if (at > 0) set[part.slice(0, at).trim().toLowerCase()] = part.slice(at+1).trim().toLowerCase()
+    if (at < 1) continue
+    const name = part.slice(0, at).trim().toLowerCase(), value = part.slice(at+1).trim().toLowerCase()
+    if (isImportant(value) || !isImportant(set[name])) set[name] = value
   }
   return set
 }
@@ -113,7 +116,7 @@ function outOfSight({tag, attrs}) {
   const edge = !padded && isFar(set['margin-left'])
   if (moves && sides.some(side => isFar(set[side])) || edge || /^translate(x|y|3d)?\(\s*-(999px|\d{4,})/.test(set.transform)) {
     // The margin of an inline part does not move a block inside it.
-    return (inner, node) => edge && !box && blocks.has(node.tag) || /^fixed/.test(inner.position) || [...sides,'margin-left'].some(side => parseFloat(inner[side]) >= 500) || /translate[^(]*\(\s*\d{3,}/.test(inner.transform)
+    return (inner, node) => edge && !box && blocks.has(node.tag) || /^fixed/.test(inner.position) || [...sides,'margin-left'].some(side => parseFloat(inner[side]) >= 500) || /translate(x|y|3d)?\(\s*\d{3,}/.test(inner.transform)
   }
   // Only the first line moves out.
   if (box && isFar(set['text-indent'])) return (inner, node) => node.tag === 'br' || blocks.has(node.tag) || 'text-indent' in inner
@@ -474,7 +477,10 @@ export function convert(article) {
         if (/^t[dh]$/.test(kid.tag) && !isGone(kid)) { kid.kids = []; return true }
       }
       else if (kid.tag === 'script') warn('script', 'Left out a script, which may have shown something: '+(kid.attrs.src ?? kid.content.trim().slice(0,200)))
-      else if (kid.tag === 'style') { if (kid.content.split(/[{}]/).some(style => isHidden({attrs:{style}}) || isStruck({attrs:{style}}))) warn('style', 'A style block hides or strikes out parts of the old page, which stand in this text if it has any: '+kid.content.trim().slice(0,200)) }
+      else if (kid.tag === 'style') {
+        const rules = kid.content.split(/[{}]/).flatMap((style, i, parts) => isHidden({attrs:{style}}) || isStruck({attrs:{style}}) ? [(parts[i-1] ?? '').trim()+'{'+style.trim()+'}'] : [])
+        if (rules.length) warn('style', 'A style block hides or strikes out parts of the old page, which stand in this text if it has any: '+rules.join(' ').slice(0,1000))
+      }
       else {
         if (isHeading(kid.tag)) section = plain(kid)
         prune(kid, named || shows)

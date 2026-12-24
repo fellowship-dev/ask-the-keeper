@@ -11,13 +11,14 @@ const local = String.raw`\/(?![\/\\])[^\s)\\]*`
 // Bold and code come first, as in `pattern`: a link written inside them is text.
 const address = new RegExp(String.raw`\*\*[^*\n]+\*\*|\`[^\`\n]+\`|\]\((https?:\/\/[^\s)]+|${local})\)`, 'gi')
 // The label of a link holds no bracket, so in `[see [prices](…)]` only the inner one is a link. The words of a picture may.
-const pattern = new RegExp(String.raw`\*\*([^*\n]+)\*\*|\`([^\`\n]+)\`|(!?)\[((?<=!\[)[^\]\n]+|[^\[\]\n]+)\]\((https?:\/\/[^\s)]+|${local})\)`, 'gi')
+// They are two groups, because Safari before 16.4 cannot load a file that looks behind in a pattern.
+const pattern = new RegExp(String.raw`\*\*([^*\n]+)\*\*|\`([^\`\n]+)\`|(?:(!)\[([^\]\n]+)|\[([^\[\]\n]+))\]\((https?:\/\/[^\s)]+|${local})\)`, 'gi')
 
 function inline(line, textOnly = false) {
   let offset = 0, html = ''
   for (const match of line.matchAll(pattern)) {
     html += escape(line.slice(offset, match.index))
-    const [, bold, code, media, label, href] = match
+    const [, bold, code, media, words, linked, href] = match, label = words ?? linked
     if (textOnly) html += escape(bold || code || label)
     else if (bold) html += '<strong>'+escape(bold)+'</strong>'
     else if (code) html += '<code>'+escape(code)+'</code>'
@@ -116,7 +117,7 @@ export function excerpt(body, max) {
     const line = raw.trim(), steps = flow(line)
     return steps ? steps.caption+': '+steps.list.map(step => step.trim()).join(', ') : headingText(line) ?? line.replace(/^[-*] /, '')
   })
-  const plain = words.join('\n').replace(pattern, (_, bold, code, media, label) => bold || code || label).replace(/\s+/g, ' ').trim()
+  const plain = words.join('\n').replace(pattern, (_, bold, code, media, words, label) => bold || code || words || label).replace(/\s+/g, ' ').trim()
   return plain.length > max ? plain.slice(0, max - 1).replace(/\s+\S*$/, '') + '…' : plain
 }
 

@@ -75,7 +75,7 @@ It works on the HTML of any help center. For Markdown, change it by hand into wh
 | Video or map | A link, or left out when the file is on the old host |
 | Mail or phone link | The address or number as plain text |
 | Picture | Left out, unless you give its new address |
-| Hidden, struck-out or scripted parts | Left out, also when a style moved them off the page, cut them off or made them transparent. A closed fold-out made that way counts as hidden: the warning has its words, and a person decides whether they belong in the guide. Text that a class or a style sheet hid or struck out comes through: look for it on the old page |
+| Hidden, struck-out or scripted parts | Left out, also when a style moved them off the page, cut them off or made them transparent. A closed fold-out made that way counts as hidden: the warning has its words, and a person decides whether they belong in the guide. A row of slides moved with `translate3d` is left out whole, with the slide a reader saw. Text that a class hid or struck out comes through. When the rule is in a style block of the article, a warning quotes it. When it is in a style sheet of the old site, nothing warns you: look for it on the old page |
 | Code block | One line of code per line. With a link or a backtick in it, ordinary lines |
 | Button | Left out. One that is a heading or a link keeps its words |
 
