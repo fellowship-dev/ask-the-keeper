@@ -161,6 +161,36 @@ test('the reader is offered guides for one word of a title or search term, a tic
   assert.deepEqual(suggest({articles: guides.en}, two, undefined, 'en').map(a => a.id), ['pets'])
 })
 
+test('a plural finds the singular a guide uses, as the whole word', () => {
+  const guides = {
+    en: [
+      {id: 'pets', title: 'Can I bring my dog?', keywords: 'pet', body: 'Show the pass at the gate.', updated: 1},
+      {id: 'photo', title: 'Add a picture to your pass', keywords: 'photo', body: 'Use a light background.', updated: 2},
+      {id: 'group', title: 'Travel with a school', keywords: 'bus', body: 'Send the pictures of all pupils. Every teacher rides free.', updated: 3}
+    ],
+    es: [
+      {id: 'paint', title: '¿De qué color es la entrada?', keywords: 'red', body: 'Cada muelle tiene un cartel.', updated: 1},
+      {id: 'photo', title: 'Agrega una imagen a tu pase', keywords: 'foto', body: 'Usa un fondo claro.', updated: 2},
+      {id: 'group', title: 'Viaja con un colegio', keywords: 'votos', body: 'Envía las imágenes de los alumnos.', updated: 3}
+    ],
+    de: [{id: 'left', title: 'Der Link zur Bordkarte', keywords: '', body: 'Das Auto steht im Hafen.', updated: 1}]
+  }
+  const found = (lang, query) => rank(guides[lang], query, undefined, lang).map(article => article.id)
+  for (const [lang, query, expected] of [
+    // The title comes before a text that has the plural itself.
+    ['en','pictures',['photo','group']], ['es','imágenes',['photo','group']],
+    ['en','dogs',['pets']], ['en','buses',['group']], ['es','colores',['paint']], ['es','redes',['paint']],
+    // In the text of an answer too.
+    ['en','teachers',['group']], ['es','carteles',['paint']],
+    // Not a guide one typo away before the one with the singular.
+    ['es','fotos',['photo','group']],
+    // Two letters are no word to go back to. German has no such rule.
+    ['en','ats',[]], ['de','Autos',[]]
+  ]) assert.deepEqual(found(lang, query), expected, query)
+  // One word is enough for the reader's page in the plural too.
+  assert.deepEqual(suggest({articles: guides.es}, 'colores fosforescentes', undefined, 'es', {oneWord: true}).map(a => a.id), ['paint'])
+})
+
 test('words of a whole sentence that say nothing about a guide are not required', () => {
   const guides = [
     {id: 'pass', title: 'How do I change my pass?', keywords: 'pase, cambiar', body: 'Open My trips.', updated: 1},

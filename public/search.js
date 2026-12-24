@@ -73,20 +73,26 @@ function startsLaterPart(word, term) {
 
 const sameFirstLetter = (a, b) => a[0] === b[0]
 
-function match(term, entry, typed) {
+// "pets" for "pet", "buses" for "bus", and in Spanish "redes" for "red". German plurals such as "Tage" look too much like other words.
+const isPlural = (word, term, lang) => word===term+'s' || (word===term+'es' && (lang==='es' ? /[^aeiou]$/ : /[sxz]$/).test(term))
+// A word asks for itself and, as a plural, for its singular: "colores" also finds "color". Not in German, whose plurals mostly end in other ways.
+const asksFor = (term, lang) => [term, ...(lang==='de' ? [] : [term.slice(0,-1), term.slice(0,-2)].filter(word => word.length>=3 && isPlural(term,word,lang)))]
+
+function match(term, entry, typed, lang) {
   // Keep misspellings out of short codes and numeric identifiers.
   const fuzzy = term.length >= 5 && !/\d/.test(term)
+  const asked = asksFor(term, lang)
   let best = 0
   for (let i = 0; i < entry.headings.length; i++) {
     for (const word of entry.headings[i]) {
-      if (word === term) return 9 - i
+      if (asked.includes(word)) return 9 - i
       if (word.startsWith(term)) best = Math.max(best, 5 - i)
       // A German compound holds the word asked for: "Fahrplanänderung" answers "Änderung", below any prefix.
       else if (entry.german && fuzzy && i < 2 && startsLaterPart(word, typed)) best = Math.max(best, 1.5)
       else if (!best && fuzzy && !/\d/.test(word) && near(term, word) && (!entry.german || sameFirstLetter(term, word))) best = 1
     }
   }
-  if (entry.body.has(term)) return 6
+  if (asked.some(word => entry.body.has(word))) return 6
   if (best < 2 && term.length >= 3) {
     for (const word of entry.body) if (word.startsWith(term)) return 2
   }
@@ -121,7 +127,7 @@ export function rank(articles, query = '', signals = {}, lang) {
         tier = 3
         let weight = 0
         for (const term of terms) {
-          const value = match(term, entry, typed[tokens.indexOf(term)])
+          const value = match(term, entry, typed[tokens.indexOf(term)], lang)
           if (!value) { tier = 0; break }
           tier = Math.min(tier, value === 1 ? 1 : value < 6 ? 2 : 3)
           weight += value
@@ -148,13 +154,10 @@ const grammar = shared('when who which it this that these those here he she him 
   'yo tu tus su sus nos le les te si ni o u e pero por porque con sin sobre entre hasta desde hacia segun al este esta esto estos estas ese esa eso esos esas aqui ahi alli quien quienes cuales cuanto cuanta cuantos cuantas uno unos unas muy mas menos mucho mucha muchos muchas todo toda todos todas algo algun alguna nada ser son era fue estan estoy ha han puede debo debe ya tambien solo cada antes despues usted ustedes',
   'dieser diese dieses diesem diesen jeder jede jedes alle alles etwas nichts jemand sein seine seinen seiner unser unsere euer eure wem wen wessen warum wieso weshalb woher wohin womit wieviel viel viele mehr weniger sehr so nur doch also denn dann weil damit falls hier dort jetzt gibt gab war waren wurden werden hatte hatten seid ohne gegen seit vor unter hinter neben zwischen wegen uber ueber wahrend waehrend bevor nachdem beim ins ans')
 
-// "pets" for "pet", "buses" for "bus", and in Spanish "redes" for "red". German plurals such as "Tage" look too much like other words.
-const isPlural = (word, term, lang) => word===term+'s' || (word===term+'es' && (lang==='es' ? /[^aeiou]$/ : /[sxz]$/).test(term))
-
 // The title or the search terms hold the word, whole or as a beginning. Three letters begin too many
 // other words to be the only reason for a guide, so only their plural counts: "car" is not "card".
 const names = (article, term, lang) => !listed(grammar,lang).has(term) && fields(article,lang).headings.slice(0,2).flat()
-  .some(word => word===term || (term.length>=4 ? word.startsWith(term) : term.length===3 && isPlural(word,term,lang)))
+  .some(word => asksFor(term,lang).includes(word) || (term.length>=4 ? word.startsWith(term) : term.length===3 && isPlural(word,term,lang)))
 
 // `oneWord` also offers, when no guide has two clues, the guides whose title or search terms hold one.
 // The reader asks for it, where the page calls them a guess. A ticket form never does.
