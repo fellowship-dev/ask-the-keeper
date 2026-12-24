@@ -24,35 +24,58 @@ function entryAt(commit, path) {
   return hash && {type, hash}
 }
 
-// The anchor GitHub gives a heading, without the number it adds to a repeated one.
-const anchorOf = heading => heading.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, '').trim().replaceAll(' ', '-')
-
-function section(lines, anchor) {
-  const found = []
-  let level = 0, fence = ''
-  for (const line of lines) {
-    const mark = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/)
-    if (mark && !fence) fence = mark[1]
-    else if (mark && mark[1].startsWith(fence) && !mark[2].trim()) fence = ''
-    const heading = !fence && line.match(/^ {0,3}(#{1,6})\s+(.*?)(\s+#+)?\s*$/)
-    if (heading && level && heading[1].length <= level) break
-    if (heading && !level && anchorOf(heading[2]) === anchor) level = heading[1].length
-    if (level) found.push(line)
-  }
+// The headings of a Markdown file with the anchors GitHub gives them: [line, level, anchor]. A `#` line inside code
+// or a comment is not a heading. Where that is unclear a heading is missed, so a section covers too much, never too little.
+function headings(lines) {
+  const found = [], seen = new Map()
+  let fence = '', comment = false
+  lines.forEach((line, index) => {
+    if (comment) { comment = !line.includes('-->'); return }
+    // A fence can open on the line of a bullet or a quote. A backtick after the opening makes it inline code.
+    const mark = line.match(/^(?:\s|[-*+>]\s|\d+[.)]\s)*(`{3,}(?=[^`]*$)|~{3,})(.*)$/)
+    if (fence) {
+      if (mark?.[1].startsWith(fence) && !mark[2].trim()) fence = ''
+      return
+    }
+    if (mark) { fence = mark[1]; return }
+    const open = line.lastIndexOf('<!--')
+    if (open >= 0 && !line.includes('-->', open)) comment = true
+    const heading = line.match(/^ {0,3}(#{1,6})\s+(.*?)(\s+#+)?\s*$/)
+    if (!heading) return
+    const anchor = heading[2].replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/<[^>]*>/g, '').replace(/(?<![\p{L}\p{N}])_([^_]+)_(?![\p{L}\p{N}])/gu, '$1')
+      .toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, '').replaceAll(' ', '-')
+    const times = seen.get(anchor) ?? 0
+    seen.set(anchor, times+1)
+    found.push([index, heading[1].length, times ? anchor+'-'+times : anchor])
+  })
   return found
 }
 
-function revisionOf(path, commit = 'HEAD') {
+const markdown = file => /\.(md|mdx|markdown)$/i.test(file)
+
+// The lines a part covers, as [number, text]: a section, or every line that contains the text.
+function covered(file, lines, part) {
+  const numbered = lines.map((line, index) => [index+1, line])
+  if (!markdown(file)) return numbered.filter(([, line]) => line.includes(part))
+  const all = headings(lines), at = all.findIndex(([,, anchor]) => anchor === part)
+  if (at < 0) return []
+  const next = all.slice(at+1).find(([, level]) => level <= all[at][1])
+  return numbered.slice(all[at][0], next?.[0])
+}
+
+function read(path, commit = 'HEAD') {
   const whole = entryAt(commit, path)
   const at = path.indexOf('#')
-  if (whole || at < 0) return whole?.hash ?? 'removed'
+  if (whole || at < 0) return {revision:whole?.hash ?? 'removed'}
   const file = path.slice(0, at), part = path.slice(at+1), entry = entryAt(commit, file)
-  if (!entry) return 'removed'
+  if (!entry) return {revision:'removed'}
   if (!part || entry.type !== 'blob') throw new Error('Name a file before the # and a part of it after.')
   const lines = run(['cat-file', 'blob', entry.hash]).split(/\r?\n/)
-  const found = /\.mdx?$/i.test(file) ? section(lines, part) : lines.filter(line => line.includes(part))
-  return found.length ? run(['hash-object', '--stdin'], found.join('\n').trimEnd()+'\n').trim() : 'removed'
+  const covers = covered(file, lines, part)
+  if (!covers.length) return {revision:'removed', anchors:markdown(file) && headings(lines).map(([,, anchor]) => anchor)}
+  return {revision:run(['hash-object', '--stdin'], covers.map(([, line]) => line).join('\n').trimEnd()+'\n').trim(), covers, section:markdown(file)}
 }
+const revisionOf = (path, commit) => read(path, commit).revision
 
 function lastChange(path) {
   const log = (file, ...limit) => git('log', ...limit, '--format=%h %s', 'HEAD', '--', ':(top,literal)'+file)
@@ -86,10 +109,14 @@ async function main() {
   const dry = rest.includes('--dry-run')
   if (!name || name.startsWith('-') || name.includes(':') || rest.some(arg => arg.startsWith('-') && arg !== '--dry-run') || dry && rest.length > 1) throw new Error('Usage: node sources.mjs NAME [--dry-run | PATH...]')
   if (rest.length && !dry) {
-    const relies = rest.map(path => ({source:name+':'+path, revision:revisionOf(path)}))
-    const missing = relies.filter(item => item.revision === 'removed')
-    if (missing.length) throw new Error('Not at HEAD: '+missing.map(item => item.source).join(', '))
-    return console.log(JSON.stringify(relies))
+    const found = rest.map(path => ({source:name+':'+path, ...read(path)}))
+    const missing = found.filter(item => item.revision === 'removed')
+    if (missing.length) throw new Error('Not at HEAD: '+missing.map(({source, anchors}) => source+(anchors ? ' (its sections: '+anchors.join(', ')+')' : '')).join(', '))
+    // What a part covers goes beside the answer, so nobody relies on a line that is not in it.
+    for (const {source, covers, section} of found) if (covers) console.error(source+' covers '+(section ?
+      'lines '+covers[0][0]+' to '+covers.at(-1)[0]+': '+covers[0][1] : covers.slice(0,10).map(([number, line]) => 'line '+number+': '+line.trim().slice(0,160)).join('\n  ')+
+      (covers.length > 10 ? '\n  and '+(covers.length-10)+' more' : '')))
+    return console.log(JSON.stringify(found.map(({source, revision}) => ({source, revision}))))
   }
   const {KEEPER_URL, AGENT_TOKEN} = process.env
   if (!KEEPER_URL || !AGENT_TOKEN) throw new Error('Set KEEPER_URL and AGENT_TOKEN.')
@@ -103,13 +130,13 @@ async function main() {
   // A misspelled name would otherwise report that nothing changed.
   if (all.length && !mine.length) throw new Error('No guide names a source that starts with '+name+':')
   const changed = [], failed = []
-  const read = mine.map(item => {
+  const current = mine.map(item => {
     const path = item.source.slice(name.length+1)
     try { return {...item, path, now:revisionOf(path)} } catch (error) { failed.push({source:item.source, error:message(error)}); return null }
   }).filter(Boolean)
   // Another product's checkout has none of them. Recording that every source was removed would be wrong for every guide.
-  if (read.some(item => item.revision !== 'removed') && read.every(item => item.now === 'removed')) throw new Error('None of the '+name+': sources exists at HEAD. Run this in the checkout of '+name+'. If they are really gone, call record_source with the revision removed.')
-  for (const {source, path, now:revision, revision:before, guides} of read) {
+  if (current.some(item => item.revision !== 'removed') && current.every(item => item.now === 'removed')) throw new Error('None of the '+name+': sources exists at HEAD. Run this in the checkout of '+name+'. If they are really gone, call record_source with the revision removed.')
+  for (const {source, path, now:revision, revision:before, guides} of current) {
     if (revision === before) continue
     try {
       const reason = ('Source check: '+(shallow ? 'changed at or before '+head : lastChange(path) || 'the path changed')).slice(0,300).toWellFormed()

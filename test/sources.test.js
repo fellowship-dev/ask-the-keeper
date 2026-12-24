@@ -338,20 +338,31 @@ test('a source can be one part of a file, and a change elsewhere in the file lea
   const {env, call, read, due, written} = site(t)
   const {run, repo, commit, script, check} = await checkout(t,{call,env})
   // No key and no address: naming a source asks the help center nothing.
-  const name = async (...paths) => JSON.parse((await run(process.execPath,[script,'ferry',...paths],{cwd:repo,env:{PATH:process.env.PATH}})).stdout)
-  const terms = ({days = 7, pets = 'On deck.', note = ''} = {}) => writeFile(join(repo,'terms.md'),
-    `# Terms\n${note}\n## Refunds & changes\n\nWithin ${days} days.\n\n\`\`\`sh\n## Pets\n# a comment\n\`\`\`\n\n### How\n\nAt the desk.\n\n## Pets\n\n${pets}\n\n## Año nuevo\n\nClosed.\n`)
+  const ask = (...paths) => run(process.execPath,[script,'ferry',...paths],{cwd:repo,env:{PATH:process.env.PATH}})
+  const name = async (...paths) => JSON.parse((await ask(...paths)).stdout)
+  const terms = {intro:'', days:7, note:'Bring the ticket.', desk:'At the desk.', pets:'On deck.'}
+  const write = async (changes, message) => {
+    Object.assign(terms,changes)
+    await writeFile(join(repo,'terms.md'),['# Terms',terms.intro,'<!--','## Refunds & changes','Within 3 days.','-->','## Refunds & changes','',
+      'Within '+terms.days+' days.','','<!-- An older text:','## Pets','-->','- ```sh','  # a comment','  ```','','```npm run refund```','',
+      '````sh','## Pets','```','# still code','````','',terms.note,'','### How','',terms.desk,'','## Pets ##','',terms.pets,'','## Refunds & changes','','Again.',''].join('\n'))
+    await commit(message)
+  }
   const limits = (cutoff, bikes) => writeFile(join(repo,'src/limits.js'),`export const CUTOFF = ${cutoff}\nexport const BIKES = ${bikes}\n`)
-  await terms()
   await limits(30,6)
-  await commit('Terms and limits')
+  await write({},'Terms and limits')
 
   const paths = ['terms.md#refunds--changes','terms.md#pets','src/limits.js#CUTOFF','src/limits.js#BIKES']
   const [refunds, dogs, cutoff, bikes] = await name(...paths)
   assert.deepEqual([refunds,dogs,cutoff,bikes].map(item => item.source),paths.map(path => 'ferry:'+path))
   assert.equal(new Set([refunds,dogs,cutoff,bikes].map(item => item.revision)).size,4)
-  assert.equal((await name('terms.md#año-nuevo')).length,1)
-  await assert.rejects(name('terms.md#prices','terms.md#pets'),/Not at HEAD: ferry:terms\.md#prices\n/)
+  // It says what each part covers, and which sections there are when one is missing.
+  assert.equal((await ask(...paths)).stderr,`ferry:terms.md#refunds--changes covers lines 7 to 31: ## Refunds & changes
+ferry:terms.md#pets covers lines 32 to 35: ## Pets ##
+ferry:src/limits.js#CUTOFF covers line 1: export const CUTOFF = 30
+ferry:src/limits.js#BIKES covers line 2: export const BIKES = 6
+`)
+  await assert.rejects(name('terms.md#prices','terms.md#pets'),/Not at HEAD: ferry:terms\.md#prices \(its sections: terms, refunds--changes, how, pets, refunds--changes-1\)\n/)
   await assert.rejects(name('src#CUTOFF'),/Name a file before the #/)
   await assert.rejects(name('terms.md','--dry-run'),/Usage/)
 
@@ -362,21 +373,29 @@ test('a source can be one part of a file, and a change elsewhere in the file lea
   await read('record_check',{...(await read('list_due'))[0].check,reason})
   assert.deepEqual((await check('ferry')).changed,[])
 
-  // The line numbers move and the other parts change. A guide follows only its own part.
-  await terms({note:'\nRead these first.\n'})
-  await commit('Add an introduction')
-  assert.deepEqual((await check('ferry')).changed,[])
-  await terms({note:'\nRead these first.\n',days:14})
-  await commit('Refund within 14 days')
+  // The line numbers move and other parts change. A guide follows only its own part, all of it.
+  const changed = async () => (await check('ferry')).changed.map(({source,reason,guides}) => [source,reason.replace(/[0-9a-f]{7,}/,'HASH'),guides.map(guide => guide.title)])
+  await write({intro:'Read these first.\n'},'Add an introduction')
+  assert.deepEqual(await changed(),[])
+  for (const [change, message] of [[{days:14},'Refund within 14 days'],[{note:'Bring the ticket and a card.'},'Ask for the card'],[{desk:'At gate 2.'},'Move the desk']]) {
+    await write(change,message)
+    await write({intro:terms.intro+'More.\n'},'Longer introduction')
+    assert.deepEqual(await changed(),[['ferry:terms.md#refunds--changes','Source check: HASH '+message,[refund.title]]])
+  }
+  await write({pets:'In the cabin.'},'Pets inside')
   await limits(30,8)
   await commit('Room for eight bikes')
-  await terms({note:'\nRead these.\n',days:14})
-  await commit('Shorter introduction')
-  const changed = (await check('ferry')).changed.map(({source,reason,guides}) => [source,reason.replace(/[0-9a-f]{7,}/,'HASH'),guides.map(guide => guide.title)])
-  assert.deepEqual(changed.sort(),[
+  assert.deepEqual((await changed()).sort(),[
     ['ferry:src/limits.js#BIKES','Source check: HASH Room for eight bikes',[luggage.title]],
-    ['ferry:terms.md#refunds--changes','Source check: HASH Refund within 14 days',[refund.title]]])
-  assert.deepEqual((await due()).sort(),[luggage.title,refund.title].sort())
+    ['ferry:terms.md#pets','Source check: HASH Pets inside',[pets.title]]])
+  assert.deepEqual((await due()).sort(),[luggage.title,refund.title,pets.title].sort())
+
+  // Windows line endings are the same text. Anchors are those GitHub gives.
+  await writeFile(join(repo,'anchors.markdown'),'## Año nuevo\r\n\r\nClosed.\r\n\r\n## 🚢 Ferry\r\n## See [fares](fares.md) now\r\n## `npm run` _now_ snake_case\r\n')
+  await writeFile(join(repo,'unix.md'),'## Año nuevo\n\nClosed.\n')
+  await commit('Anchors')
+  const [windows, unix] = await name('anchors.markdown#año-nuevo','unix.md#año-nuevo','anchors.markdown#-ferry','anchors.markdown#see-fares-now','anchors.markdown#npm-run-now-snake_case')
+  assert.equal(windows.revision,unix.revision)
 
   // A renamed heading is gone, and so is every part of a deleted file.
   await writeFile(join(repo,'terms.md'),'# Terms\n\n## Animals\n\nOn deck.\n')
