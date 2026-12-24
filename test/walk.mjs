@@ -45,6 +45,8 @@ async function reader(page, device) {
   await Promise.all([left,page.locator('#content .entry').first().click()])
   await page.waitForURL('**/a/*')
   await page.goto('/')
+  // The shortcut below works once the search has its guides.
+  await input.waitFor()
   if (device === 'desktop') {
     await input.blur()
     await page.keyboard.press('/')
