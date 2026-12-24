@@ -398,6 +398,21 @@ async function originalOnly(db, id) {
   }
 }
 
+// The address of a guide never changes, so it says what the guide says. Only one that is taken ends in characters of the id.
+async function freeAddress(db, title, id) {
+  const words = title.toLowerCase().replace(/['’]/g,'').replaceAll('ß','ss').normalize('NFD').replace(/\p{M}/gu,'').match(/[a-z0-9]+/g) ?? ['article']
+  const within = max => {
+    let kept = words[0].slice(0,max)
+    for (const word of words.slice(1)) {
+      if (kept.length+1+word.length > max) break
+      kept += '-'+word
+    }
+    return kept
+  }
+  const clean = within(80)
+  return await db.prepare('SELECT 1 FROM answers WHERE slug=?').bind(clean).first() ? within(71)+'-'+id.slice(0,8) : clean
+}
+
 // A translation whose original is not live.
 const waiting = 'SELECT 1 FROM translations t JOIN answers o ON o.id=t.origin WHERE t.id=? AND o.live IS NULL'
 
@@ -438,9 +453,7 @@ export async function mutate(db, data, by, days, languages = []) {
     Object.assign(draft,identifySections(draft.body,previous))
     if (a.id == null) {
       id = crypto.randomUUID()
-      const base = draft.title.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
-        .replace(/[^a-z0-9]+/g,'-').slice(0,68).replace(/^-|-$/g,'') || 'article'
-      const slug = a.slug ?? base+'-'+id.slice(0,8)
+      const slug = a.slug ?? await freeAddress(db,draft.title,id)
       if (typeof slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(slug)) throw new Problem(400,'Invalid slug. Use up to 80 lowercase letters a–z, digits and hyphens.')
       sql = 'INSERT INTO answers(id,slug,draft,version,updated) VALUES(?,?,?,1,?) ON CONFLICT DO NOTHING'
       args = [id,slug,JSON.stringify(draft),Date.now()]

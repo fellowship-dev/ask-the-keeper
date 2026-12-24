@@ -1097,6 +1097,22 @@ test('an agent chooses the address of a new guide, so guides drafted together ca
   assert.deepEqual((await read('list_drafts')).filter(a => a.title === pets.title).map(a => [a.slug,a.version]), [['mascotas',1]])
 })
 
+test('an address says what the guide says, and ends in other characters only when it is taken', async t => {
+  const {read} = agentOf(fixture(t))
+  const addressFor = async title => (await read('save_draft', {title, body:'Text.', reason})).slug
+  assert.equal(await addressFor('¿Cómo cambio mi billete?'), 'como-cambio-mi-billete')
+  const second = await addressFor('Cómo cambio mi billete')
+  assert.match(second, /^como-cambio-mi-billete-[0-9a-f]{8}$/)
+  assert.equal(await addressFor('Can’t I park on a one-way Straße?'), 'cant-i-park-on-a-one-way-strasse')
+  assert.equal(await addressFor('Можно с собакой?'), 'article')
+  // A long title ends at a whole word, also when the address is taken.
+  const long = 'Wie installiere ich das Hilfecenter in meinem eigenen Konto bei einem anderen Anbieter'
+  assert.equal(await addressFor(long), 'wie-installiere-ich-das-hilfecenter-in-meinem-eigenen-konto-bei-einem-anderen')
+  assert.match(await addressFor(long), /^wie-installiere-ich-das-hilfecenter-in-meinem-eigenen-konto-bei-einem-[0-9a-f]{8}$/)
+  assert.equal(await addressFor('x'.repeat(100)), 'x'.repeat(80))
+  assert.match(await addressFor('x'.repeat(100)), /^x{71}-[0-9a-f]{8}$/)
+})
+
 test('a site without LANGUAGES gets the same Studio list and the same answers from every agent tool', async t => {
   const site = fixture(t)
   const {env, call, json, manage, save, publish} = site
