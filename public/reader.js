@@ -226,7 +226,7 @@ function page() {
   const product = home && selectedProduct(items, location.hash)
   input.placeholder = product ? t.searchIn+product : t.searchGuides
   input.setAttribute('aria-label', input.placeholder)
-  const html = home ? directory(items,site,location.hash) : articleHTML(current, articles, site, location.origin)
+  const html = home ? directory(items,site,location.hash) : articleHTML(current, articles, site, new URL(canonical?.href ?? location.href).origin)
   if (content.innerHTML !== html) content.innerHTML = html
   const switcher = document.querySelector('.languages')
   const links = languageLinks(site, current?.alternates)
