@@ -190,7 +190,8 @@ test('editor branding publishes safe assets and rejects competing changes', asyn
 })
 
 test('the largest branding fits one statement of a D1 backup', async t => {
-  const {env,manage,catalog,json} = fixture(t,{LANGUAGES:'en,es,de'})
+  const {env,manage,catalog,json} = fixture(t)
+  env.LANGUAGES = 'en,es,de'
   const png = size => {
     const bytes = Buffer.alloc(size)
     Buffer.from('89504e470d0a1a0a0000000d494844520000006000000060','hex').copy(bytes)
