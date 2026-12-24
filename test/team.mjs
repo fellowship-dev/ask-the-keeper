@@ -108,11 +108,21 @@ try {
     await p.evaluate(()=>{ setTimeout(()=>location.assign('/')) })
     await asked
     assert.equal(prompts,1)
+    const said = async ()=>(await (await ctx.request.get('/test/said')).json()).filter(text=>text.includes('When does boarding close?'))
+    const answered = p.waitForResponse(res=>res.url().endsWith('/api/manage') && res.request().method()==='POST')
     await p.click('#save')
+    await answered
+    const early = await said()
     await p.locator('#lastChange',{hasText:member}).waitFor()
     const manage = (data,as=who(member))=>ctx.request.post('/api/manage',{headers:{origin:baseURL,...as},data})
     const [draft] = await drafts()
     assert.equal(draft.change.person,member)
+    // A writer's draft reaches the team's channel in the language of the site, after the writer has the answer.
+    // The mobile pass ends with a revision of its published guide, which is a message of its own.
+    const heard = device==='mobile'?['Borrador']:['Borrador','Borrador · versión anterior publicada','Draft']
+    assert.equal(early.length,heard.length-1)
+    for (const until = Date.now()+8000; (await said()).length<heard.length && Date.now()<until;) await new Promise(resolve=>setTimeout(resolve,200))
+    assert.deepEqual(await said(),heard.map(word=>word+': When does boarding close?\n'+baseURL+'/studio'))
     const release = {action:'publish',id:draft.id,version:draft.version}
     assert.equal((await manage(release)).status(),403)
     assert.equal((await manage({action:'branding',site:{}})).status(),403)
