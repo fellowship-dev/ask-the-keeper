@@ -35,7 +35,7 @@ test('every Studio and consent string exists in each shipped language and every 
     reviewer:['Reviewer','Revisor','Redakteur'],
     writer:['Writer','Redactor','Autor'],
     writerNote:['A reviewer publishes your saved draft.','Un revisor publica tu borrador guardado.','Ein Redakteur veröffentlicht Ihren gespeicherten Entwurf.'],
-    reviewerOnly:['A reviewer has to do this. Reload to see your current role.','Esto lo debe hacer un revisor. Recarga para ver tu rol actual.','Das muss ein Redakteur erledigen. Laden Sie die Seite neu, um Ihre aktuelle Rolle zu sehen.'],
+    reviewerOnly:['A reviewer has to do this. Your role is now writer.','Esto lo debe hacer un revisor. Tu rol ahora es redactor.','Das muss ein Redakteur erledigen. Ihre Rolle ist jetzt Autor.'],
     history:['History','Historial','Verlauf'],
     useText:['Use this text','Usar este texto','Diesen Text übernehmen'],
     textTaken:['The earlier text is in the editor. Nothing is saved yet. Compare it with the product, then save it.','El texto anterior está en el editor. Aún no se guardó nada. Compáralo con el producto y luego guárdalo.','Der frühere Text steht im Editor. Noch ist nichts gespeichert. Vergleichen Sie ihn mit dem Produkt und speichern Sie ihn dann.'],
@@ -178,7 +178,14 @@ test('every Studio and consent string exists in each shipped language and every 
     verified:['Public article verified','Artículo público verificado','Öffentliche Anleitung bestätigt'],
     failed:['Could not verify the public version. Reload to check again.','No pudimos verificar la versión pública. Recarga para volver a comprobar.','Die öffentliche Version konnte nicht bestätigt werden. Laden Sie die Seite neu, um es erneut zu prüfen.'],
     offline:['Could not connect. Try again.','No pudimos conectar. Intenta de nuevo.','Keine Verbindung. Versuchen Sie es erneut.'],
+    serverFailed:['The help center could not do this right now. Try again.','El centro de ayuda no pudo hacer esto ahora. Intenta de nuevo.','Das Hilfecenter konnte das gerade nicht ausführen. Versuchen Sie es erneut.'],
     expiredSession:['Keep your changes here. Sign in again in another tab.','Conserva tus cambios aquí. Ingresa de nuevo en otra pestaña.','Lassen Sie Ihre Änderungen hier stehen. Melden Sie sich in einem anderen Tab erneut an.'],
+    badArticle:['A field is empty or too long. Fill it in or shorten the text, then try again.','Hay un campo vacío o demasiado largo. Complétalo o acorta el texto y vuelve a intentarlo.','Ein Feld ist leer oder zu lang. Füllen Sie es aus oder kürzen Sie den Text und versuchen Sie es erneut.'],
+    badReason:['Give a reason of up to 300 characters.','Escribe un motivo de hasta 300 caracteres.','Geben Sie eine Begründung mit höchstens 300 Zeichen ein.'],
+    badSources:['Give at most 10 sources, one per line, each up to 300 characters.','Pon como máximo 10 fuentes, una por línea, de hasta 300 caracteres cada una.','Geben Sie höchstens 10 Quellen an, eine pro Zeile, mit jeweils bis zu 300 Zeichen.'],
+    badBrand:['Check the company name, the support link (https://, without spaces) and the lists of topics and guides (up to 100 lines each).','Revisa el nombre de la empresa, el enlace de soporte (https://, sin espacios) y las listas de temas y guías (hasta 100 líneas cada una).','Prüfen Sie den Namen des Unternehmens, den Link zum Support (https://, ohne Leerzeichen) und die Listen der Themen und Anleitungen (jeweils bis zu 100 Zeilen).'],
+    textGone:['This earlier text is not available any more. Reload to see the current history.','Este texto anterior ya no está disponible. Recarga para ver el historial actual.','Dieser frühere Text ist nicht mehr verfügbar. Laden Sie die Seite neu, um den aktuellen Verlauf zu sehen.'],
+    pictureGone:['This picture was already removed. Open Pictures again to see the current list.','Esta imagen ya se había quitado. Vuelve a abrir Imágenes para ver la lista actual.','Dieses Bild wurde bereits entfernt. Öffnen Sie „Bilder“ erneut, um die aktuelle Liste zu sehen.'],
     denied:['Check your editor key.','Revisa tu clave de edición.','Prüfen Sie Ihren Redaktionsschlüssel.'],
     stale:['Another edit was saved. Copy your changes before reloading.','Alguien guardó otros cambios. Copia tus cambios antes de recargar.','Eine andere Änderung wurde gespeichert. Kopieren Sie Ihre Änderungen, bevor Sie die Seite neu laden.'],
     incomplete:['Enter a question, answer and topic.','Escribe una pregunta, una respuesta y un tema.','Geben Sie eine Frage, eine Antwort und ein Thema ein.'],
@@ -254,6 +261,12 @@ test('every Studio and consent string exists in each shipped language and every 
   const asked = [...studio.matchAll(/\bt\('(\w+)'/g), ...(await readFile('public/studio.html', 'utf8')).matchAll(/data-t="(\w+)"/g)]
   assert.ok(asked.length > 100)
   for (const [, key] of asked) assert.ok(key in copy, 'Studio asks for '+key)
+  // Each refusal the Worker names by code is one Studio says in its own words.
+  const refusals = await Promise.all(['store','pictures','branding'].map(name => readFile('src/'+name+'.js', 'utf8')))
+  const codes = refusals.flatMap(source => Array.from(source.matchAll(/new Problem\([^\n]*(?:\n[^\n]*)?,'([a-z]+[A-Z]\w+)'\)/g), match => match[1]))
+  const coded = studio.match(/const coded = \[([^\]]+)\]/)[1].match(/\w+/g)
+  assert.deepEqual([...new Set(codes)].sort(), [...coded].sort())
+  for (const code of coded) assert.ok(code in copy, code)
   const worker = await readFile('src/consent.js', 'utf8')
   const shown = Array.from(worker.matchAll(/\bt\('(\w+)'\)/g), match => match[1])
   assert.deepEqual([...new Set(shown)].sort(), Object.keys(consent).sort())

@@ -30,6 +30,23 @@ function inline(line, textOnly = false) {
   return html + escape(line.slice(offset))
 }
 
+// A text cut where its bold begins and ends, without the marks. Every second piece is bold.
+// A flow shows its line as typed.
+export function boldPieces(text) {
+  const pieces = []
+  let offset = 0
+  for (const match of text.matchAll(pattern)) {
+    const start = text.lastIndexOf('\n', match.index) + 1
+    if (!match[1] || flow(text.slice(start).split('\n', 1)[0].trim())) continue
+    pieces.push(text.slice(offset, match.index), match[1])
+    offset = match.index + match[0].length
+  }
+  return [...pieces, text.slice(offset)]
+}
+
+// The words a reader sees: links and pictures without their addresses.
+export const withoutAddresses = body => String(body ?? '').replace(address, (text, href) => href ? '] ' : text)
+
 // A caption and at least two steps, or the line is ordinary text.
 export function flow(line) {
   if (!line.startsWith('!flow ')) return null

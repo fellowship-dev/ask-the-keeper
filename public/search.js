@@ -1,3 +1,5 @@
+import {withoutAddresses} from './format.js'
+
 // Shared by the public reader and the Worker. No query leaves this process.
 const index = new WeakMap()
 // English and Spanish share each list. A help center in either language gets questions in both.
@@ -26,15 +28,16 @@ function indexed(value, lang) {
 
 function fields(article, lang) {
   const german = lang === 'de'
-  const values = [article.title, article.keywords, article.category, article.body, article.product, article.slug]
+  const values = [article.title, article.keywords, article.category, article.product, article.slug, article.body]
   const old = index.get(article)
   if (old && old.german === german && values.every((v, i) => old.values[i] === v)) return old
-  const [title, keywords, category, body, product, slug] = values.map(value => indexed(value, lang))
+  const [title, keywords, category, product, slug] = values.slice(0, -1).map(value => indexed(value, lang))
   const entry = {
     values, german, title: words(article.title, lang).join(' '),
     // The address names the task. Generated endings contain digits and stay out.
     headings: [title, [...keywords, ...slug.filter(word => !/\d/.test(word))], category, product],
-    body: new Set(body)
+    // A link to another guide does not make this one about its address.
+    body: new Set(indexed(withoutAddresses(article.body), lang))
   }
   index.set(article, entry)
   return entry

@@ -58,5 +58,5 @@ export async function pictures(db) {
 export async function removePicture(db,path) {
   if (typeof path !== 'string') throw new Problem(400,'Name the picture to remove.')
   const {results} = await db.prepare('DELETE FROM pictures WHERE name=? RETURNING part').bind(path.replace(/^\/media\//,'')).all()
-  if (!results.length) throw new Problem(404,'Image unavailable.')
+  if (!results.length) throw new Problem(404,'Image unavailable.','pictureGone')
 }

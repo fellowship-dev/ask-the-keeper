@@ -186,10 +186,15 @@ async function studio(editor, visitor, device) {
   const pictures = (type, body) => editor.request.post('/api/pictures',{headers:{authorization:'Bearer '+token,'content-type':type},data:body})
   const {path:newer} = await (await pictures('image/png',Buffer.from(await drawn('Ticket · Cove Ferry · Gate 2 · 14:00'),'base64'))).json()
   const body = await editor.locator('#body').inputValue()
-  await editor.locator('#body').fill(body.replace(/\/media\/[\w.]+/,newer))
+  // On a phone a label also stops being bold. On a computer a bold label changes.
+  const [gone,added] = device === 'mobile' ? ['**QR code**','QR code'] : ['**Download','**Save']
+  await editor.locator('#body').fill(body.replace(/\/media\/[\w.]+/,newer).replace(gone,added))
   await editor.locator('#preview').click()
   await editor.locator('#differences ins img').waitFor()
-  assert.deepEqual(await editor.locator('#differences :is(del,ins)').allTextContents(),['removed: A ticket for the 14:00 ferry','added: A ticket for the 14:00 ferry'])
+  assert.deepEqual(await editor.locator('#differences :is(del,ins)').allTextContents(),[
+    ...device === 'mobile' ? ['removed: QR code','added: QR code'] : ['removed: Download','added: Save'],'removed: A ticket for the 14:00 ferry','added: A ticket for the 14:00 ferry'])
+  assert.deepEqual(await editor.locator('#differences :is(del,ins) strong').allTextContents(),device === 'mobile' ? ['QR code'] : ['Download','Save'])
+  assert(!(await editor.locator('#differences').textContent()).includes('**'))
   for (const image of await editor.locator('#differences img').all()) await image.evaluate(img => img.decode())
   await capture(editor,device+'-picture-review')
   await editor.locator('#back').click()
