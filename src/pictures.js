@@ -15,13 +15,19 @@ export async function savePicture(db,bytes,person) {
   const name = Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex',0,16)+'.'+kind[0]
   const text = Buffer.from(bytes.buffer,bytes.byteOffset,bytes.byteLength).toString('base64')
   const time = Date.now()
-  // A lost key, or a job that takes a slightly different screenshot each time, must not fill the database.
-  if (person==='agent-key') {
-    const {added} = await db.prepare("SELECT COUNT(*) AS added FROM pictures WHERE part=0 AND person='agent-key' AND time>?").bind(time-86400000).first()
-    if (added >= daily) throw new Problem(429,`The agent key added ${daily} pictures in one day. Add this one in Studio, or wait.`)
-  }
-  await db.batch(Array.from({length:Math.ceil(text.length/part)},(_,i) =>
-    db.prepare('INSERT INTO pictures(name,part,data,person,time) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING').bind(name,i,text.slice(i*part,(i+1)*part),person,time)))
+  // A lost key, or a job that takes a slightly different screenshot each time, must not fill the database. The first part
+  // is counted in the statement that stores it, so uploads sent together cannot pass the limit. The others follow it.
+  const [first,...rest] = Array.from({length:Math.ceil(text.length/part)},(_,i) => text.slice(i*part,(i+1)*part))
+  const stored = 'SELECT 1 FROM pictures WHERE name=? AND part=0'
+  const outcome = await db.batch([
+    db.prepare(`INSERT INTO pictures(name,part,data,person,time) SELECT ?,0,?,?,? WHERE ?<>'agent-key'
+      OR (SELECT COUNT(*) FROM pictures WHERE part=0 AND person='agent-key' AND time>?)<? ON CONFLICT DO NOTHING`)
+      .bind(name,first,person,time,person,time-86400000,daily),
+    ...rest.map((data,i) => db.prepare(`INSERT INTO pictures(name,part,data,person,time) SELECT ?,?,?,?,? WHERE EXISTS (${stored}) ON CONFLICT DO NOTHING`)
+      .bind(name,i+1,data,person,time,name)),
+    db.prepare(stored).bind(name)
+  ])
+  if (!outcome.at(-1).results.length) throw new Problem(429,`The agent key added ${daily} pictures in one day. Add this one in Studio, or wait.`)
   return '/media/'+name
 }
 
