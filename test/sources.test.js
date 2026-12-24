@@ -54,10 +54,11 @@ async function checkout(t, {call, env}) {
   await new Promise(resolve => server.listen(0,'127.0.0.1',resolve))
   t.after(() => server.close())
   const script = fileURLToPath(new URL('../.agents/skills/keep-current/scripts/sources.mjs',import.meta.url))
+  const connected = {...process.env,KEEPER_URL:'http://127.0.0.1:'+server.address().port,AGENT_TOKEN:env.AGENT_TOKEN}
   // From a folder inside the checkout: paths are always from its root.
   const check = async (...args) => JSON.parse((await run(process.execPath,[script,...args],{cwd:join(repo,'src'),
-    env:{...process.env,KEEPER_URL:'http://127.0.0.1:'+server.address().port,AGENT_TOKEN:env.AGENT_TOKEN}})).stdout)
-  return {run, repo, git, commit, script, check}
+    env:connected})).stdout)
+  return {run, repo, git, commit, script, check, connected}
 }
 
 test('a changed source makes exactly the guides that rely on it due, and history keeps every step', async t => {
@@ -280,7 +281,7 @@ test('only an original names sources, and naming them leaves its translations cu
 
 test('the source check compares a checkout with the recorded revisions and names only the guides that changed', async t => {
   const {env, call, read, due, written} = site(t)
-  const {run, repo, git, commit, script, check} = await checkout(t,{call,env})
+  const {run, repo, git, commit, script, check, connected} = await checkout(t,{call,env})
   const hash = path => git('rev-parse','HEAD:'+path)
 
   await written(refund,[at(fares,await hash('src/fares.js'))])
@@ -309,8 +310,7 @@ test('the source check compares a checkout with the recorded revisions and names
   await git('clone','-q','--depth','1','file://'+repo,join(repo,'../'+basename(repo)+'-shallow'))
   const shallow = join(repo,'../'+basename(repo)+'-shallow')
   t.after(() => rm(shallow,{recursive:true,force:true}))
-  const args = {env:{...process.env,KEEPER_URL:'http://127.0.0.1:'+server.address().port,AGENT_TOKEN:env.AGENT_TOKEN}}
-  const [gone] = JSON.parse((await run(process.execPath,[script,'ferry','--dry-run'],{...args,cwd:shallow})).stdout).changed
+  const [gone] = JSON.parse((await run(process.execPath,[script,'ferry','--dry-run'],{env:connected,cwd:shallow})).stdout).changed
   assert.match(gone.reason,/^Source check: changed at or before [0-9a-f]+$/)
   const [dropped] = (await check('ferry')).changed
   assert.equal(dropped.revision,'removed')
