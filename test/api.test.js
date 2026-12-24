@@ -979,7 +979,8 @@ test('a translation is created once per language, from the live version of a pub
   assert.equal((await translate({...original, publishedVersion:original.publishedVersion-1})).status, 409)
   assert.equal((await translate({...original, id:'missing'})).status, 409)
   // A translation's address is its own: one that is taken is refused and leaves nothing behind.
-  assert.equal((await translate(original, {...english, slug:'cambiar-correo'})).status, 409)
+  const taken = await translate(original, {...english, slug:'cambiar-correo'})
+  assert.deepEqual([taken.status, (await taken.json()).error], [409, 'The address cambiar-correo is taken. Choose another, or edit the guide that has it.'])
   const {article:first} = await json(translate(original, {...english, slug:'change-email'}))
   const again = await translate(original)
   assert.equal(again.status, 409)
@@ -1053,6 +1054,17 @@ test('LANGUAGES with the wrong language first moves and loses nothing, and the r
 // The agent tools as an unattended job calls them, or as the person who approved a client when `access` is given.
 const reason = 'Translated from the published guide'
 
+test('an agent chooses the address of a new guide, so guides drafted together can link to each other', async t => {
+  const {read, refused} = agentOf(fixture(t))
+  const pets = {title:'¿Puedo viajar con mi perro?', body:'Sí. Mira [las tarifas](/a/tarifas).', slug:'mascotas', reason}
+  const dog = await read('save_draft', pets)
+  assert.equal(dog.slug, 'mascotas')
+  assert.equal(await refused('save_draft', pets), 'The address mascotas is taken. Choose another, or edit the guide that has it.')
+  assert.match(await refused('save_draft', {...pets, slug:'Mis Mascotas'}), /^Invalid slug\./)
+  assert.equal(await refused('save_draft', {...pets, id:dog.id, version:dog.version, slug:'perros'}), 'The address of a guide never changes. Leave out slug.')
+  assert.deepEqual((await read('list_drafts')).filter(a => a.title === pets.title).map(a => [a.slug,a.version]), [['mascotas',1]])
+})
+
 test('a site without LANGUAGES gets the same Studio list and the same answers from every agent tool', async t => {
   const site = fixture(t)
   const {env, call, json, manage, save, publish} = site
@@ -1100,7 +1112,7 @@ test('a site without LANGUAGES gets the same Studio list and the same answers fr
     list_drafts:[], save_draft:['title','body','reason'], list_due:[], list_behind:[], record_check:['id','reason'],
     list_sources:[], record_source:['source','revision','reason']})
   assert.deepEqual(Object.keys(schema('save_draft').properties),
-    ['id','version','title','body','product','category','keywords','translates','lang','basis','reason','sources','relies'])
+    ['id','version','slug','title','body','product','category','keywords','translates','lang','basis','reason','sources','relies'])
   for (const [name, added] of [['search', ['query','product','lang']], ['list_drafts', ['lang']], ['list_due', ['lang']],
     ['record_check', ['id','lang','reason','sources','relies']]]) assert.deepEqual(Object.keys(schema(name).properties), added)
   // A translation cannot be made, and a refusal keeps its shape.
@@ -1235,7 +1247,7 @@ test('a text never lands on the row of another language', async t => {
   assert.deepEqual([late.status, (await late.json()).code], [409, 'originalMoved'])
   const again = await publish(await save({...bare, body:'Escribe a soporte.'}))
   assert.equal(await refused('save_draft', {...english, title:'Close the account', translates:bare.id, lang:'en', basis:task.original.version, reason}),
-    'The original is not published at that version or the URL is taken. Refresh before retrying.')
+    'The original is not published at that version. Refresh before retrying.')
   assert.equal((await json(manage())).articles.length, 3)
   assert.equal((await read('save_draft', {...english, id:translation.id, version:2, lang:'en', basis:moved.publishedVersion, reason})).basis, 4)
   assert.equal(await refused('save_draft', {...guide, id:original.id, version:moved.version, lang:'es', basis:4, reason}), 'Only a translation has a basis.')

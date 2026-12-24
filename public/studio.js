@@ -84,6 +84,7 @@ const canLeave = () => !dirty() || confirm(t('discard'))
 window.addEventListener('beforeunload', event => {
   if (dirty() || busy && !$('workspace').hidden || $('branding').open) { event.preventDefault(); event.returnValue = true }
 })
+const addressOf = article => articlePath(article.slug, article.lang && languageBase(article.lang,brand.default))
 const hasLive = a => a?.publishedVersion != null
 const writer = () => access.role === 'writer'
 const state = a => t(!hasLive(a) ? 'draft' : a.publishedVersion === a.version ? 'published' : 'revision')
@@ -278,7 +279,7 @@ function openArticle(article, start = null) {
   $('changes').replaceChildren()
   $('lastChange').replaceChildren(...latest ? [describe(latest)] : [])
   if (hasLive(article)) {
-    $('live').href = articlePath(article.slug, article.lang && languageBase(article.lang,brand.default))
+    $('live').href = addressOf(article)
     verify(article)
   }
   $('products').replaceChildren(...Array.from(products).filter(Boolean).map(x => new Option(x,x)))
@@ -586,7 +587,9 @@ window.addEventListener('keydown', event => {
 $('preview').onclick = () => {
   if (!valid()) return
   $('reviewTitle').textContent = $('title').value
-  $('reviewCategory').textContent = [$('product').value,$('category').value].filter(Boolean).join(' › ')
+  // Publishing for the first time fixes the address, which an agent may have chosen.
+  $('reviewCategory').textContent = [$('product').value,$('category').value].filter(Boolean).join(' › ')+
+    (current && !hasLive(current) ? ' · '+addressOf(current) : '')
   const terms = $('keywords').value.trim()
   $('reviewTerms').textContent = terms ? t('terms') + ' · ' + terms : ''
   $('reviewBody').replaceChildren()
