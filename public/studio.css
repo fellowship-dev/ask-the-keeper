@@ -24,6 +24,7 @@ textarea{display:block;resize:vertical}
 #language select{width:100%}
 
 body:has(#login:not([hidden])){min-height:100dvh;background:linear-gradient(var(--mist),var(--paper) 75%);display:flow-root}
+body:has(#login:not([hidden])) #message{position:absolute;left:0;right:0}
 #login{margin:clamp(var(--xl),11vh,120px) auto;padding:var(--xxl);width:min(92%,480px);
   background:var(--surface);border:1px solid var(--edge);border-radius:var(--large);box-shadow:var(--shadow)}
 .entry-mark{display:block;height:64px;max-width:100%;object-fit:contain;margin-bottom:var(--lg)}
