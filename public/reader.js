@@ -20,7 +20,8 @@ let catalog
 // Temporary interaction state only. Browser history gets an ordinal, never
 // the search string. A fresh load starts with no visitor or query history.
 const searches = new Map()
-let sequence = 0
+// A reload keeps the browser history but not the searches, so its numbers must not start again.
+let sequence = Date.now()
 let interaction
 let settleTimer
 let readTimer
@@ -267,7 +268,9 @@ async function start() {
     input.addEventListener('input', ()=>suggest())
     document.addEventListener('keydown', keyboard)
     window.addEventListener('popstate', () => {
-      if (location.pathname !== renderedPath || location.pathname === homePath() || history.state?.searchIndex) page()
+      // A search on a guide that opened the same guide leaves its words in the field. The entry of that guide has a state,
+      // the entry of a section link has none and keeps the search.
+      if (location.pathname !== renderedPath || location.pathname === homePath() || history.state?.searchIndex || (history.state && input.value)) page()
     })
     if (/^#section-\d+$/.test(location.hash)) get(location.hash.slice(1))?.scrollIntoView()
   } catch {

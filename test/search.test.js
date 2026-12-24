@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { rank, suggest } from '../public/search.js'
+import { rank, suggest, words } from '../public/search.js'
 
 const articles = [
   {id: 'tax', title: 'Facturación y pagos', category: 'Cuenta', keywords: 'facturas, cobro', body: 'Tu recibo incluye impuestos.', updated: 1},
@@ -159,6 +159,39 @@ test('the reader is offered guides for one word of a title or search term, a tic
   const two = 'dog leash rules and a refund'
   assert.deepEqual(suggest({articles: guides.en}, two, undefined, 'en', {oneWord: true}).map(a => a.id), ['pets'])
   assert.deepEqual(suggest({articles: guides.en}, two, undefined, 'en').map(a => a.id), ['pets'])
+})
+
+test('words of a whole sentence that say nothing about a guide are not required', () => {
+  const guides = [
+    {id: 'pass', title: 'How do I change my pass?', keywords: 'pase, cambiar', body: 'Open My trips.', updated: 1},
+    {id: 'rules', title: 'Conditions of carriage', body: 'There is a pass. You should have it. Why? It can\'t change. Hay un pase, lo tiene cada persona y lo tienen los grupos. Puedes cambiar.', updated: 2}
+  ]
+  for (const query of ['Why should I have a pass?', 'Is there a pass?', "Why can't I change my pass?", 'Why can’t I change my pass?', '¿Hay un pase?', '¿Lo puedo cambiar?', '¿Tiene pase?', '¿Tienen un pase?']) {
+    for (const lang of ['en', 'es']) assert.equal(rank(guides, query, undefined, lang)[0]?.id, 'pass', query)
+  }
+  // Alone they are still a search.
+  assert.deepEqual(rank(guides, 'why').map(article => article.id), ['rules'])
+})
+
+test('e-mail and email are one word, and mail still finds the one with a hyphen', () => {
+  const guides = [
+    {id: 'one', title: 'Change my email', body: 'Open your account.', updated: 1},
+    {id: 'two', title: 'The pass did not arrive', body: 'Look for our E-Mail or for two e-mails.', updated: 2}
+  ]
+  for (const lang of ['en', 'es', 'de']) {
+    const found = query => rank(guides, query, undefined, lang).map(article => article.id)
+    for (const query of ['email', 'e-mail', 'E-Mail', 'e\u2011mail']) assert.deepEqual(found(query), ['one', 'two'], lang+' '+query)
+    for (const query of ['mail', 'mails', 'emails', 'e-mails']) assert(found(query).includes('two'), lang+' '+query)
+    assert.equal(rank(guides, 'Change my e-mail', undefined, lang)[0].id, 'one')
+  }
+  assert.deepEqual(words('The one-mail boat'), ['the', 'one', 'mail', 'boat'])
+  // One character between two of them serves both.
+  assert.deepEqual(words('e-mail e-mail/E-Mails (e-mail)'), ['email', 'email', 'emails', 'email'])
+})
+
+test('a typo never leads to a word with a digit', () => {
+  assert.deepEqual(rank([{title: 'Gate harbour1'}], 'harbours'), [])
+  assert.equal(rank([{title: 'Gate harbour'}], 'harbuor').length, 1)
 })
 
 // Fictional ferry guides in German.

@@ -5,13 +5,16 @@ const index = new WeakMap()
 // English and Spanish share each list. A help center in either language gets questions in both.
 // German has its own. Shared, it would take "die", "hat" and "will" out of English questions.
 const shared = (list, german, words = new Set(list.split(' '))) => ({en:words, es:words, de:new Set(german.split(' '))})
-const noise = shared('a an and are can do does for from how i in is my of on the to what where with you your como cual cuando de del donde el en es la las los mi mis para puedo que se un una y',
+const noise = shared('a an and are can have should there why t do does for from how i in is my of on the to what where with you your como cual cuando de del donde el en es la las lo los hay mi mis para puedo que se tiene tienen un una y',
   'ab aber als am an auch auf aus bei bin bis da darf darfst das dass dem den der des dich die dir du duerfen durch durfen ein eine einem einen einer eines er es euch fuer fur habe haben hat ich ihm ihn ihnen ihr ihre ihrem ihren ihrer im in ist kann kannst kein keine keinen koennen konnen man mein meine meinem meinen meiner mich mir mit moechte moechten mochte mochten muss muessen mussen musst nach nicht ob oder sich sie sind soll sollen sollte sollten um und uns vom von wann was welche welcher welches wenn wer wie will willst wir wird wo wollen zu zum zur')
 const listed = (lists, lang) => lists[lang] ?? lists.en
 
+// "e-mail" is one word, spelled "email". A guide that says it also answers to "mail".
+const hyphenMail = /(^|[^\p{L}\p{N}])e[-\u2010\u2011](mail\p{L}*)/giu
+
 // German also reads ß as ss.
 export function words(value, lang) {
-  const folded = String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  const folded = String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(hyphenMail, '$1e$2')
   return (lang === 'de' ? folded.replace(/ß/g, 'ss') : folded).match(/[\p{L}\p{N}]+/gu) ?? []
 }
 
@@ -22,8 +25,9 @@ const spelledOut = (value, lang) => words(String(value ?? '').normalize('NFC').r
 const umlautsKept = (query, tokens, lang) => lang === 'de' ? spelledOut(query, lang) : tokens
 function indexed(value, lang) {
   const plain = words(value, lang)
-  if (lang !== 'de') return plain
-  return [...plain, ...spelledOut(value, lang).filter((word, i) => word !== plain[i])]
+  const mail = words([...String(value ?? '').matchAll(hyphenMail)].map(match => match[2]).join(' '), lang)
+  if (lang !== 'de') return [...plain, ...mail]
+  return [...plain, ...spelledOut(value, lang).filter((word, i) => word !== plain[i]), ...mail]
 }
 
 export function fields(article, lang) {
@@ -79,7 +83,7 @@ function match(term, entry, typed) {
       if (word.startsWith(term)) best = Math.max(best, 5 - i)
       // A German compound holds the word asked for: "Fahrplanänderung" answers "Änderung", below any prefix.
       else if (entry.german && fuzzy && i < 2 && startsLaterPart(word, typed)) best = Math.max(best, 1.5)
-      else if (!best && fuzzy && near(term, word) && (!entry.german || sameFirstLetter(term, word))) best = 1
+      else if (!best && fuzzy && !/\d/.test(word) && near(term, word) && (!entry.german || sameFirstLetter(term, word))) best = 1
     }
   }
   if (entry.body.has(term)) return 6
@@ -139,9 +143,9 @@ const conversational = shared('me my again please still another asks just want n
   'bitte danke hallo nochmal noch wieder immer schon brauche brauchen moechte mochte wollen wuerde wurde koennte konnte gerne mal einfach leider hilfe helfen mache machen geht')
 
 // Function words say nothing about a guide when one word is all there is. They count as clues elsewhere, so a form
-// keeps its answers. Contractions leave the pieces "s", "t" or "don".
-const grammar = shared('when why who which it this that these those there here he she him her his they them their we us our if or but not no than then so as at by into about after before over under without be am been was were will would could should may might must did has have had get got much many some any all too very also only just now s t m d ll ve re don dont doesn doesnt didn didnt isn isnt cant ' +
-  'yo tu tus su sus nos lo le les te si ni o u e pero por porque con sin sobre entre hasta desde hacia segun al este esta esto estos estas ese esa eso esos esas aqui ahi alli quien quienes cuales cuanto cuanta cuantos cuantas uno unos unas muy mas menos mucho mucha muchos muchas todo toda todos todas algo algun alguna nada ser son era fue estan estoy hay ha han puede debo debe tiene tienen ya tambien solo cada antes despues usted ustedes',
+// keeps its answers. Contractions leave the pieces "s", "ll" or "don".
+const grammar = shared('when who which it this that these those here he she him her his they them their we us our if or but not no than then so as at by into about after before over under without be am been was were will would could may might must did has had get got much many some any all too very also only just now s m d ll ve re don dont doesn doesnt didn didnt isn isnt cant ' +
+  'yo tu tus su sus nos le les te si ni o u e pero por porque con sin sobre entre hasta desde hacia segun al este esta esto estos estas ese esa eso esos esas aqui ahi alli quien quienes cuales cuanto cuanta cuantos cuantas uno unos unas muy mas menos mucho mucha muchos muchas todo toda todos todas algo algun alguna nada ser son era fue estan estoy ha han puede debo debe ya tambien solo cada antes despues usted ustedes',
   'dieser diese dieses diesem diesen jeder jede jedes alle alles etwas nichts jemand sein seine seinen seiner unser unsere euer eure wem wen wessen warum wieso weshalb woher wohin womit wieviel viel viele mehr weniger sehr so nur doch also denn dann weil damit falls hier dort jetzt gibt gab war waren wurden werden hatte hatten seid ohne gegen seit vor unter hinter neben zwischen wegen uber ueber wahrend waehrend bevor nachdem beim ins ans')
 
 // "pets" for "pet", "buses" for "bus", and in Spanish "redes" for "red". German plurals such as "Tage" look too much like other words.
