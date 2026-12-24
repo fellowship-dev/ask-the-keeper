@@ -63,15 +63,11 @@ try {
   const speak = {en:{'x-test-language':'en'},es:{'x-test-language':'es'},de:{'x-test-languages':'de'}}
   const sizes = [['desktop',1280,800],['mobile',390,844]]
   // The page asks in the site's language, in the order a person decides in, and fits a phone with Details closed.
-  const tall = [], wide = []
-  const fit = async (name,held=true)=>{
+  const tall = []
+  const fit = async name=>{
     const bottom = await page.evaluate(()=>document.documentElement.scrollHeight)
     console.log(name,bottom)
-    const over = await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth,innerWidth,
-      ...[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right>innerWidth || el.scrollWidth>el.clientWidth+1).map(el=>el.tagName+' '+el.getBoundingClientRect().right+' '+el.scrollWidth+'/'+el.clientWidth+' '+el.textContent.slice(0,40))])
-    console.log('WIDTH',name,JSON.stringify(over))
-    if (over[0]>over[1]) wide.push(name+' '+over[0])
-    if (held && bottom>844) tall.push(name+' '+bottom)
+    if (bottom>844) tall.push(name+' '+bottom)
   }
   for (const [n,lang] of ['en','es','de'].entries()) for (const [device,width,height] of sizes) {
     await page.setViewportSize({width,height})
@@ -101,7 +97,7 @@ try {
     for (const text of [redirect_uri,consent.loopback[n],consent.audit[n]]) assert(await page.getByText(text).isVisible())
     await capture(page,'test-results/'+device+'-consent-details-'+lang+'.jpg',true)
   }
-  // An app that returns to another site: the page names the host before the choices. With several languages the list is longer and only measured.
+  // An app that returns to another site: the page names the host before the choices. With several languages the list is longer and still fits.
   const elsewhere = 'https://agents.example.org/callback'
   const other = await api.post('/oauth/register',{data:{client_name:'Ferry',redirect_uris:[elsewhere],
     grant_types:['authorization_code','refresh_token'],response_types:['code'],token_endpoint_auth_method:'none'}})
@@ -121,7 +117,7 @@ try {
       await page.setExtraHTTPHeaders({...guest,'x-test-languages':lang+','+(lang==='en'?'es':'en')})
       await page.goto(address)
       assert.deepEqual((await page.locator('form li').allInnerTexts()).slice(2,4),[consent.draftsLanguages[n],consent.dueLanguages[n]])
-      await fit(lang+' several '+kind,false)
+      await fit(lang+' several '+kind)
     }
     await capture(page,'test-results/mobile-consent-several-'+lang+'.jpg')
   }

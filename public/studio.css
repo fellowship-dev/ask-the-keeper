@@ -173,5 +173,6 @@ article pre{white-space:pre-wrap}
   #members .remove{margin-left:0}
   #login{padding:var(--lg)}
   #login.consent{margin-block:var(--sm)}
+  #login.consent p{margin-top:var(--sm)}
   .taxonomy{display:block}
 }
