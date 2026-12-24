@@ -127,18 +127,18 @@ The Worker creates missing tables and adds the team role column on its first req
 Nothing updates by itself. [The list of merged changes](https://github.com/fellowship-dev/ask-the-keeper/commits/main) says what is new. There are no numbered releases yet.
 
 1. Export the database first, as described below.
-2. In the folder you deploy from, take the new files over and keep your configuration and media:
+2. In the folder you deploy from, run `git status --short`. If it prints anything, commit that first: the next step overwrites it.
+3. Take the new files over and keep your configuration and media:
 
    ```sh
-   git status --short
    git fetch https://github.com/fellowship-dev/ask-the-keeper main
    git checkout FETCH_HEAD -- . ':!wrangler.jsonc' ':!public/media'
    git diff HEAD FETCH_HEAD -- wrangler.jsonc
    ```
 
-   The first command prints nothing when all your changes are committed. If it prints something, commit that first. This works for a clone and for the repository Cloudflare created for you, which shares no history with this one. It replaces every other file, so if you changed the code yourself, stop before `git checkout` and merge the new version by hand. The last command shows how your configuration differs from the current one. A binding or a compatibility flag only the current one has is a line to add: without the flag, a Worker from before Google sign-in does not start. Your own name, IDs and variables stay.
-3. Run `npm install` and `git commit -am "New version"`, which includes a line you added to wrangler.jsonc. Deploy with `npm run deploy`. An installation made in the browser deploys when you push.
-4. Open a guide, search, and sign in to Studio. If something is wrong, `git revert --no-edit HEAD` and `npm install` bring the previous files back. Deploy again.
+   This works for a clone and for the repository Cloudflare created for you, which shares no history with this one. It replaces every other file, so if you changed the code yourself, stop before `git checkout` and merge the new version by hand. The last command shows how your configuration differs from the current one. A binding or a compatibility flag only the current one has is a line to add: without the flag, the new version does not start. Your own name, IDs and variables stay.
+4. Run `npm install` and `git commit -am "New version"`, which includes a line you added to wrangler.jsonc. Deploy with `npm run deploy`. An installation made in the browser deploys when you push.
+5. Open a guide, search, and sign in to Studio. If something is wrong, `git revert --no-edit HEAD` and `npm install` bring the previous files back. Deploy again.
 
 Before upgrading, export D1 to protected storage with `npx wrangler d1 export ask-the-keeper --remote --output=../backup.sql` using your actual database name and a fresh filename. The file holds private drafts and your team’s addresses, so keep it outside the Git folder. Verify the export in a separate database. If loading it stops with `Statement too long`, the usual cause is a logo saved before Keeper limited its size: upload a smaller one under **Settings → Branding**, publish and export again. A guide near the 24,000-character limit in a script such as Japanese can cause it too. Preserve the binding on redeploy. Keep the prior Worker version for rollback. Rolling back code does not roll back data. A Worker version from before roles ignores them: after such a rollback every member, including a writer, can publish until you restore the newer version, and changes made meanwhile get no history entry. Once a translation is published, see [Rolling back](#rolling-back) first.
 
