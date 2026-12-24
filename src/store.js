@@ -37,8 +37,11 @@ export function checkDays(value) {
   return days >= 0 && days < Infinity ? days : 90
 }
 
+// A guide no reader ever saw. History that starts later than the guide cannot tell, so the guide is kept.
+const unseen = `a.live IS NULL AND EXISTS (SELECT 1 FROM history WHERE article=a.id AND version=1 AND action='save')
+  AND NOT EXISTS (SELECT 1 FROM history WHERE article=a.id AND action='publish')`
 const current = `SELECT a.id,a.slug,a.draft,a.version,a.updated,a.liveVersion AS publishedVersion,a.published,
-  t.lang,t.origin AS translates,json_extract(a.live,'$.basis') AS liveBasis,o.liveVersion AS originalVersion,
+  ${unseen} AS unseen,t.lang,t.origin AS translates,json_extract(a.live,'$.basis') AS liveBasis,o.liveVersion AS originalVersion,
   h.action,h.person,h.agent,h.reason,h.sources,h.time,
   (SELECT json_object('action',action,'person',person,'agent',agent,'reason',reason,'sources',sources,'time',time)
     FROM history WHERE article=a.id AND action='check' ORDER BY time DESC,rowid DESC LIMIT 1) AS checked,
@@ -61,11 +64,12 @@ function standing(article, liveBasis, originalVersion) {
   const behind = article.publishedVersion != null && originalVersion != null && (liveBasis ?? 0) < originalVersion
   return {behind, updateWaiting:behind && article.basis === originalVersion && article.version !== article.publishedVersion}
 }
-function described({action,person,agent,reason,sources,time,checked,relies,lang,translates,liveBasis,originalVersion,...row}, days, [first,...others] = []) {
+function described({action,person,agent,reason,sources,time,checked,relies,lang,translates,liveBasis,originalVersion,unseen,...row}, days, [first,...others] = []) {
   const article = {...unpack(row),...(translates ? {lang,translates} : others.length ? {lang:first} : {}),
     change:action ? entry({action,person,agent,reason,sources,time}) : null,
     checked:checked ? entry(JSON.parse(checked)) : null}
   if (translates) Object.assign(article,standing(article,liveBasis,originalVersion))
+  if (unseen) article.neverPublished = true
   article.due = !!days && article.published != null && confirmed(article) < Date.now()-days*86400000
   // The one definition of a changed source: its latest revision is not the one the live text was confirmed against.
   // Only a guide that names sources carries these fields.
@@ -546,6 +550,17 @@ export async function mutate(db, data, by, days, languages = []) {
     throw new Problem(409,'Publish the original before its translation.','originalFirst')
   }
   throw new Problem(409,'The article changed or its URL is taken. Refresh before retrying.')
+}
+
+// A proposal a reviewer turns down goes with its history. What readers have seen can only be unpublished.
+export async function discard(db, {id,version}) {
+  if (!Number.isSafeInteger(version) || typeof id !== 'string') throw new Problem(400,'ID and version required.')
+  const [{results}] = await db.batch([
+    db.prepare(`DELETE FROM answers AS a WHERE id=? AND version=? AND ${unseen} RETURNING id`).bind(id,version),
+    ...['relies','translations','history'].map(table => db.prepare(`DELETE FROM ${table} WHERE ${table === 'translations' ? 'id' : 'article'}=?
+      AND NOT EXISTS (SELECT 1 FROM answers WHERE id=?)`).bind(id,id))
+  ])
+  if (!results.length) throw new Problem(409,'Only a guide that was never published can be deleted, at its latest version. Refresh before retrying.')
 }
 
 // For an edit of the original that changed no meaning: the same text, now following the live original, published at once.

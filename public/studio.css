@@ -12,7 +12,7 @@ input,textarea{width:100%}
 textarea{display:block;resize:vertical}
 .hint{margin-top:var(--sm)}
 #message:not(:empty){padding:var(--sm) 4vw;background:var(--mist);position:sticky;top:0;z-index:3}
-#message.error,#brandError,#unsaved,#withdraw,#members .remove,#branding [id^=clear]{color:var(--danger)}
+#message.error,#brandError,#unsaved,#withdraw,#delete,#members .remove,#branding [id^=clear]{color:var(--danger)}
 .account{position:relative}
 #options::after{content:"⌄";margin-left:var(--sm)}
 #options[aria-expanded=true]{background:var(--mist)}
@@ -85,7 +85,7 @@ nav small,#members small,.change small,#tabs small{display:block;font-weight:400
 .taxonomy{grid-template-columns:repeat(3,minmax(0,1fr));border:0;margin:0;padding:0;min-width:0}
 .taxonomy div{align-content:end}
 .actions{margin-top:var(--lg);justify-content:flex-end}
-#sharing,#trail{margin-top:var(--md);border-top:1px solid var(--edge);padding-top:var(--md)}
+#sharing,#proposal,#trail{margin-top:var(--md);border-top:1px solid var(--edge);padding-top:var(--md)}
 .change p,.change ul,.consent ul{margin:var(--sm) 0 0}
 .change ul,.consent ul{padding-left:var(--lg)}
 .changes{list-style:none;margin:0;padding:0}

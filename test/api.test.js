@@ -1554,3 +1554,35 @@ test('saving the published text again drops the waiting draft and leaves its tra
   const {article:follows} = await json(manage({action:'save', article:{...translation, version:open.version, basis:other.version+1}}))
   assert.deepEqual([follows.updateWaiting, follows.version > follows.publishedVersion], [true,true])
 })
+
+test('a reviewer deletes a draft no reader ever saw, and nothing else', async t => {
+  const {env, call, json, save, publish, manage, translate} = bilingual(t)
+  const drafts = async () => (await json(call('/api/manage', undefined, env.EDITOR_TOKEN))).articles
+  const remove = ({id,version}, access) => access ? call('/api/manage',{action:'delete',id,version},undefined,undefined,access) : manage({action:'delete',id,version})
+  const original = await publish(await save(guide))
+  const {article:first} = await json(translate(original,{...english,slug:'change-email'}))
+  const {article:edited} = await json(manage({action:'save',article:{...first,body:'Open your account.'}}))
+  assert.deepEqual((await drafts()).map(a => [a.id,!!a.neverPublished]).sort(), [[original.id,false],[first.id,true]].sort())
+  assert.equal((await remove(edited,{role:'writer',person:'writer@example.org'})).status, 403)
+  assert.equal((await remove(first)).status, 409, 'someone changed it meanwhile')
+  assert.equal((await remove(original)).status, 409)
+  assert.equal((await manage({action:'delete',id:edited.id})).status, 400)
+  assert.deepEqual(await json(remove(edited)), {deleted:edited.id})
+  assert.equal((await remove(edited)).status, 409)
+  const [left,...others] = await drafts()
+  assert.deepEqual([left.id,left.version,left.languages.en,others], [original.id,original.version,{status:'missing'},[]])
+  for (const [table,id] of [['answers','id'],['translations','id'],['history','article'],['relies','article']]) {
+    assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM '+table+' WHERE '+id+'=?').bind(edited.id).first()).n, 0, table)
+  }
+  // The language and the address are free again.
+  const {article:again} = await json(translate(original,{...english,slug:'change-email'}))
+  const live = await publish(again)
+  // Readers have seen it: unpublishing is all there is, whatever is saved later.
+  const {article:withdrawn} = await json(manage({action:'unpublish',id:live.id,version:live.version}))
+  assert.equal(withdrawn.neverPublished, undefined)
+  assert.equal((await remove(withdrawn)).status, 409)
+  // A guide from before history existed cannot prove that nobody saw it.
+  const old = await save({...guide,title:'Vieja'})
+  await env.DB.prepare('DELETE FROM history WHERE article=?').bind(old.id).run()
+  assert.equal((await remove(old)).status, 409)
+})

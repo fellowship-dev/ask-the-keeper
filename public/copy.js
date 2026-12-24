@@ -91,6 +91,8 @@ export const copy = {
   publicNote:['Anyone will be able to read this answer and its search terms.','Cualquier persona podrá ver esta respuesta y sus términos de búsqueda.','Jeder kann diese Antwort und ihre Suchbegriffe lesen.'],
   publish:['Publish','Publicar','Veröffentlichen'],live:['Open public article ↗','Ver artículo público ↗','Öffentliche Anleitung öffnen ↗'],
   unpublish:['Unpublish','Retirar','Zurückziehen'],withdraw:['Remove the public article? Your saved draft will remain.','¿Retirar el artículo público? Conservarás el borrador guardado.','Öffentliche Anleitung zurückziehen? Ihr gespeicherter Entwurf bleibt erhalten.'],
+  deleteDraft:['Delete draft','Eliminar borrador','Entwurf löschen'],deleted:['Draft deleted','Borrador eliminado','Entwurf gelöscht'],
+  confirmDelete:['Delete this draft and its history for good? It was never published, so no reader loses anything.','¿Eliminar de forma definitiva este borrador y su historial? Nunca se publicó, así que ningún lector pierde nada.','Diesen Entwurf und seinen Verlauf endgültig löschen? Er wurde nie veröffentlicht, Leser verlieren also nichts.'],
   saved:['Draft saved','Borrador guardado','Entwurf gespeichert'],removed:['Article unpublished','Artículo retirado','Anleitung zurückgezogen'],
   copy:['Copy link','Copiar enlace','Link kopieren'],copied:['Link copied','Enlace copiado','Link kopiert'],
   discard:['Discard your unsaved edits?','¿Descartar los cambios sin guardar?','Ungespeicherte Änderungen verwerfen?'],
