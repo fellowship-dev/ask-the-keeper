@@ -10,9 +10,9 @@ Load [system.css](../public/system.css) first. It owns the marine ink, warm pape
 | --- | --- | --- |
 | Identity | [Reader header](../public/header.js) and [mark](../public/mark.svg) | Use the same header in the isolated Studio preview. Keep links legible with light or dark tenant colors. With several languages the header lists them as plain links. |
 | Reading | [Reader layout](../public/reader.css) | Give search the full mobile width. Collapse the introduction while typing. Put the answer first for a single section. |
-| Editing | [Studio layout](../public/studio.css) | Keep the question and answer together. Keep the primary action reachable on narrow screens. Show the publication consequence next to Publish. Show a translation beside the published original, and under it on a narrow screen. Say each language’s standing in words on its chip. Name a language by its own name where a person picks it and in the interface language inside a sentence. |
+| Editing | [Studio layout](../public/studio.css) | Keep the question and answer together. Keep the primary action reachable on narrow screens. A status message never moves what is already on screen: on the sign-in card it lies over the page under the header. Show the publication consequence next to Publish. Show a translation beside the published original, and under it on a narrow screen. Say each language’s standing in words on its chip. Name a language by its own name where a person picks it and in the interface language inside a sentence. |
 | Media | [Shared media](../public/media.css) | Contain images, video and diagrams within the text width. |
-| Consent | [Worker form](../src/worker.js) | Reuse the sign-in surface. Keep destination, permissions, warning and both choices visible. |
+| Consent | [Consent page](../src/consent.js) | Reuse the sign-in surface. Say in this order which help center, which account, which app, what it can do, what it cannot, and how the connection ends. Then the two choices. Keep the redirect address, the scope and the app’s unverified name in **Details**, closed and below the choices. With **Details** closed the page fits a 390 × 844 screen. It works without JavaScript. |
 
 ## Rendering and maintenance
 

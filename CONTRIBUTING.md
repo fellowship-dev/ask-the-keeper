@@ -27,11 +27,11 @@ npm ci
 ./node_modules/.bin/playwright install --with-deps chromium --only-shell
 ```
 
-Sign-in, **Team** and roles in English and Spanish, and agent consent in English and German:
+Sign-in, **Team** and roles in English and Spanish, and the sign-in card and consent page of an agent connection in English, Spanish and German:
 
 ```sh
 printf 'BETTER_AUTH_SECRET=%s\nGOOGLE_CLIENT_ID=ferry\nGOOGLE_CLIENT_SECRET=fixture\nEDITOR_EMAILS=editor@example.org\nPUBLIC_ORIGIN=https://127.0.0.1:8791\n' "$(openssl rand -hex 32)" >.dev.vars
-./node_modules/.bin/wrangler dev test/access-worker.js --local --local-protocol https --port 8791 --log-level error &
+./node_modules/.bin/wrangler dev test/access-worker.js --local --local-protocol https --port 8791 --log-level error --var "SITE_NAME:Cove Ferry" &
 curl -kfsS --retry 20 --retry-connrefused --retry-delay 1 https://127.0.0.1:8791/api/access
 node test/access.mjs
 node test/team.mjs

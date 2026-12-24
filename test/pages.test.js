@@ -261,7 +261,7 @@ test('a German page is German throughout, with every language in the switcher un
 })
 
 test('all app surfaces import the system and use its palette and typefaces',async()=>{
-  for (const file of ['public/index.html','public/studio.html','src/worker.js']) {
+  for (const file of ['public/index.html','public/studio.html','src/consent.js']) {
     const source = await readFile(file,'utf8')
     assert.match(source,/href="\/system.css"/,file)
   }
