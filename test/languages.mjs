@@ -123,6 +123,7 @@ const words = {
   changed:['Changed in the original: Elige un nuevo horario','Cambió en el original: Elige un nuevo horario'],
   matches:['Matches the original','Coincide con el original'],
   matched:['Translation published as matching','Traducción publicada como coincidente'],
+  withheld:['Not public','No público'],
   sources:['Give at most 10 sources, one per line, each up to 300 characters.','Pon como máximo 10 fuentes, una por línea, de hasta 300 caracteres cada una.'],
   failed:['The help center could not do this right now. Try again.','El centro de ayuda no pudo hacer esto ahora. Intenta de nuevo.'],
   hidden:['The original is not published, so readers cannot see this translation.','El original no está publicado, así que los lectores no ven esta traducción.'],
@@ -315,6 +316,21 @@ async function studio(page, device, ui) {
   await page.locator('#message.error',{hasText:t('first')}).waitFor()
   assert.equal(await page.locator('#state').innerText(), t('draft'))
   await publish(withdrawn)
+  // A translation that was published is not public either while its original is unpublished, and does not say that it is.
+  const live = (await listed()).find(a => a.slug === sailingGuide.slug)
+  const {article:offline} = await manage({action:'unpublish',id:live.id,version:live.version})
+  await page.locator('#reload').click()
+  await page.locator('main:not([inert])').waitFor()
+  await library()
+  assert.deepEqual(await chips(sailingGuide), ['ES · '+t('draft'),'EN · '+t('withheld')])
+  await open(sailingGuide,'en')
+  await page.locator('#check',{hasText:t('hidden')}).waitFor()
+  assert.equal(await page.locator('#state').innerText(), t('withheld'))
+  assert.equal(await page.locator('#live:visible').count(), 0)
+  await publish(offline)
+  // Publishing it again is a new version, so its translation follows that one before the next pass.
+  const {id,version,lang} = (await listed()).find(a => a.slug === sailing.slug)
+  await manage({action:'match',id,version,lang,reason:'The original is back with the same text'})
   assert.deepEqual((await catalog('en')).articles.map(a => a.slug).sort(), Object.values(translated).sort())
 }
 
