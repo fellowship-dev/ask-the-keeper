@@ -12,7 +12,7 @@ const sources = {type:'array',maxItems:10,items:{type:'string',minLength:1,maxLe
 const source = {type:'string',minLength:1,maxLength:200}
 const revision = {type:'string',minLength:1,maxLength:100}
 const relies = {type:'array',maxItems:20,items:{type:'object',properties:{source,revision},required:['source','revision'],additionalProperties:false},
-  description:'Every source the text rests on, each at the revision you read: for a file, `app:src/tickets.js` and its Git blob hash. When a source is later recorded at another revision, this guide is due and no guide that leaves the source out is. The list replaces the earlier one. Originals only.'}
+  description:'Every source the text rests on, each at the revision you read: for a file, `app:src/tickets.js` and its Git blob hash. When a source is later recorded at another revision, this guide is due and no guide that leaves the source out is. In save_draft the list replaces the earlier one. In record_check it includes every source the article names. Originals only.'}
 // A site with one language never needs `lang`. A site with several requires it with every `id`.
 const lang = {type:'string',description:'A language code of this site. On a site with several languages it is required with `id`: the language of the text you hold.'}
 const tools = [

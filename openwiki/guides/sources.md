@@ -9,7 +9,7 @@ A source has a name and a revision, both plain text. For a file or folder in a G
 - **While writing.** Pass `relies` to `save_draft`: `[{"source":"ferry:src/fares.js","revision":"HASH"}]`. They take effect when a reviewer publishes that draft. In a checkout, `git rev-parse HEAD:src/fares.js` prints the hash.
 - **For a guide that is already right.** Compare it with its sources and pass `relies` to `record_check`. The text, its version and its translations stay as they are.
 
-The list replaces the one before. Without `relies` a saved draft leaves the sources alone. A guide takes up to 20. Only an original names sources. Its translations [follow the original](../../docs/setup.md#when-the-original-changes).
+The list in a draft replaces the one before. A check can add sources and confirm them, and is refused when it leaves one out. To remove a source, name the rest in the next draft, or record a check with an empty list and then one with the rest. Without `relies` a saved draft leaves the sources alone. A guide takes up to 20. Only an original names sources. Its translations [follow the original](../../docs/setup.md#when-the-original-changes).
 
 ## Notice a change
 

@@ -4,9 +4,10 @@ import {createServer} from 'node:http'
 import {execFile} from 'node:child_process'
 import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {basename, join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {promisify} from 'node:util'
+import {mutate} from '../src/store.js'
 import {agentOf, bilingual, fixture} from './fixture.js'
 
 const day = 86400000
@@ -171,6 +172,35 @@ test('a draft keeps its own list: replaced by the next one, dropped sources go o
   assert.deepEqual((await publish(second)).relies, [at(fares,'a1'), at('ferry:tax.js','t1')])
 })
 
+test('a check read before a source was added cannot take it away', async t => {
+  const {read, refused, studio, written, moved} = site(t)
+  const live = await written(refund, [at(fares,'a1')])
+  await moved(fares,'a2')
+  const [{check}] = await read('list_due')
+  await read('record_check', {id:live.id, reason, relies:[at(fares,'a2'), at(desk,'d1')]})
+  assert.match(await refused('record_check', {...check, reason}), /^This guide also names ferry:docs\/desk\.md\./)
+  assert.deepEqual((await studio(live.id)).relies, [at(desk,'d1'), at(fares,'a2')])
+})
+
+test('of two saves of one version only the one that wins writes its sources', async t => {
+  const {env, studio, written, moved} = site(t)
+  const live = await written(refund, [at(fares,'a1')])
+  const save = source => mutate(env.DB, {action:'save', article:{title:refund.title, body:source, id:live.id, version:live.version},
+    relies:[at(source,'1')]}, {person:'agent-key'}, 90, ['es'])
+  // Both read version 2 before either writes: the second batch waits for the first.
+  const {batch} = env.DB
+  let second
+  env.DB.batch = async statements => {
+    env.DB.batch = batch
+    second = await save('ferry:first.js')
+    return batch(statements)
+  }
+  await assert.rejects(save('ferry:late.js'), /The article changed/)
+  assert.equal(second.body, 'ferry:first.js')
+  assert.deepEqual((await studio(live.id)).relies.map(item => item.source), ['ferry:first.js', fares])
+  assert.equal((await moved('ferry:late.js','2')).recorded, false)
+})
+
 test('a check leaves a source only the draft names to the draft, and a withdrawn guide is never due', async t => {
   const {read, due, studio, written, edit, moved, change} = site(t)
   const live = await written(refund, [at(fares,'a1')])
@@ -268,8 +298,17 @@ test('the source check compares a checkout with the recorded revisions and names
   assert.deepEqual((await check('ferry')).changed,[])
 
   await rm(join(repo,'desk.md'))
-  await commit('Drop the desk notes')
-  assert.equal((await check('ferry')).changed[0].revision,'removed')
+  await commit('Drop the desk notes '+'🐕'.repeat(200))
+  // A shallow clone sees the same revision and does not blame a commit it cannot know.
+  await git('clone','-q','--depth','1','file://'+repo,join(repo,'../'+basename(repo)+'-shallow'))
+  const shallow = join(repo,'../'+basename(repo)+'-shallow')
+  t.after(() => rm(shallow,{recursive:true,force:true}))
+  const args = {env:{...process.env,KEEPER_URL:'http://127.0.0.1:'+server.address().port,AGENT_TOKEN:env.AGENT_TOKEN}}
+  const [gone] = JSON.parse((await run(process.execPath,[script,'ferry','--dry-run'],{...args,cwd:shallow})).stdout).changed
+  assert.match(gone.reason,/^Source check: changed at or before [0-9a-f]+$/)
+  const [dropped] = (await check('ferry')).changed
+  assert.equal(dropped.revision,'removed')
+  assert.ok(dropped.reason.length <= 300 && dropped.reason.isWellFormed())
   // A failure on one source keeps the others and is reported.
   await read('record_check',{id:(await read('list_drafts')).find(a => a.title === pets.title).id,reason,relies:[at('ferry:/desk.md','x')]})
   await assert.rejects(check('ferry','--dry-run'),error => {
@@ -277,6 +316,8 @@ test('the source check compares a checkout with the recorded revisions and names
     return compared === 3 && failed.length === 1 && failed[0].source === 'ferry:/desk.md'
   })
   await assert.rejects(check('harbour'),/None of the harbour: sources exists at HEAD/)
+  await read('record_source',{source:'harbour:rules.md',revision:'removed',reason:'Gone'})
+  assert.deepEqual((await check('harbour')).changed,[])
   await assert.rejects(check('fery'),/No guide names a source that starts with fery:/)
   await assert.rejects(check(),/Usage/)
   const started = env => run(process.execPath,[script,'ferry'],{cwd:repo,env:{...process.env,...env}})

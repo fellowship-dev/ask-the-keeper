@@ -27,11 +27,11 @@ The Worker accepts the key only when AGENT_TOKEN has at least 32 characters, dif
 | `list_sources` | | | Every source a guide names, with its latest `revision`, who recorded it, when and why, and its `guides`: `id`, `slug`, `title`, the `revision` the live text follows and the one a waiting draft follows under `drafted`. |
 | `record_source` | `source`, `revision`, `reason` of 1 to 300 characters | | `recorded`, false when that revision was already the latest or no guide names the source, and `guides`: those due because of this source, in the shape of `list_due`. |
 
-`sources` is a list of up to 10 strings of 1 to 300 characters each. `relies` is a list of up to 20 objects with a `source` of 1 to 200 characters and a `revision` of 1 to 100, no source twice. Pass only those two fields. The history adds them to your `sources`, so do not repeat them there. It replaces the list the article had. `save_draft` refuses an empty one. `record_check` accepts it and removes every source. Pass `save_draft` only the arguments in this table. Other fields of a `list_drafts` entry, such as `slug`, are refused. `usefulness_report` is not part of these jobs.
+`sources` is a list of up to 10 strings of 1 to 300 characters each. `relies` is a list of up to 20 objects with a `source` of 1 to 200 characters and a `revision` of 1 to 100, no source twice. Pass only those two fields. The history adds them to your `sources`, so do not repeat them there. In `save_draft` it replaces the list the article had and cannot be empty. In `record_check` it has to include every source the article names, or be empty to remove them all. Pass `save_draft` only the arguments in this table. Other fields of a `list_drafts` entry, such as `slug`, are refused. `usefulness_report` is not part of these jobs.
 
 ## The version rule
 
-- Without `id` and `version`, `save_draft` creates a new private article at version 1. The Worker derives its address from the title.
+- Without `id` and `version`, `save_draft` creates a new private article at version 1. The Worker makes its address from the title and the first eight characters of the `id`, such as `change-sailing-8592f4a8`.
 - With both, it replaces the draft of that article and adds one to the version. Publishing adds one more, so the version you saved is not the version a reviewer publishes. It succeeds only when `version` equals the article's current version. A published guide keeps its public text until a reviewer publishes.
 - A replacement is complete. An omitted `category` or `keywords` becomes empty. An omitted `product` keeps its value and an empty string removes it. The address never changes.
 - `publishedVersion` is null for an article that is not published: never published, or withdrawn. When it equals `version`, no edit is waiting. When `version` is higher, a draft is waiting for review.
@@ -71,6 +71,7 @@ A call the store rejects comes back as a tool result with `isError` true and the
 | The article changed or its URL is taken. Refresh before retrying. | Another save reached the article first. Call `list_drafts` and retry. |
 | Check the article fields and length limits. | A blank `title` or `body`, or a field over its limit. |
 | SOURCE is recorded at revision REVISION. Read it again, or call record_source with its new revision first. | `relies` named another revision than the latest recorded one. |
+| This guide also names SOURCE. Add it at the revision you compared. To remove a source, record a check with an empty list first. | `relies` in `record_check` left out a source, perhaps one added since you read the guide. |
 | A source of this guide changed. Give relies: every source it rests on, each at the revision you compared. | `record_check` without `relies` for a guide with `sourceChanges`. Read each source, then pass the entry's `check`. |
 | Only an original names its sources. A translation follows its original. | `relies` was sent for a translation. |
 | ID required. | `record_check` received no `id`. |

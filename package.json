@@ -26,7 +26,7 @@
         "description": "Private Studio key for publishing. Generate separately with openssl rand -hex 32."
       },
       "AGENT_TOKEN": {
-        "description": "Separate private MCP key for reading and writing drafts. Generate separately with openssl rand -hex 32."
+        "description": "Separate private MCP key for reading drafts and reports, writing drafts and recording checks. It cannot publish. Generate separately with openssl rand -hex 32."
       }
     }
   }

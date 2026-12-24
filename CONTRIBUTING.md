@@ -37,7 +37,7 @@ node test/access.mjs
 node test/team.mjs
 ```
 
-The README story on the demo, then a long Spanish guide at 320, 390 and 1280 pixels wide. It also needs `timeout` from GNU coreutils and takes over a minute while a guide comes due. The last six lines start the demo again with Spanish and German and check what a reader, an agent and Studio see of the three languages.
+The README story on the demo, then a long Spanish guide at 320, 390 and 1280 pixels wide. It also needs `timeout` from GNU coreutils and takes over a minute while a guide comes due. The last seven lines start the demo again with Spanish and German, check what a reader, an agent and Studio see of the three languages, and open the link of a translation signed out.
 
 ```sh
 node scripts/demo.mjs >demo.log 2>&1 &
@@ -50,6 +50,7 @@ node scripts/demo.mjs --languages >demo-languages.log 2>&1 &
 DEMO=$!
 timeout 120 sh -c 'until grep -q "Cove Ferry is ready" demo-languages.log; do sleep 1; done' || { cat demo-languages.log; exit 1; }
 node test/demo-languages.mjs
+node scripts/verify-link.mjs http://127.0.0.1:8787/es/a/bicicletas
 kill $DEMO
 wait $DEMO || true
 ```

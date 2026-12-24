@@ -79,7 +79,7 @@ export const copy = {
   expiredSession:['Keep your changes here. Sign in again in another tab.','Conserva tus cambios aquí. Ingresa de nuevo en otra pestaña.','Lassen Sie Ihre Änderungen hier stehen. Melden Sie sich in einem anderen Tab erneut an.'],
   denied:['Check your editor key.','Revisa tu clave de edición.','Prüfen Sie Ihren Redaktionsschlüssel.'],
   stale:['Another edit was saved. Copy your changes before reloading.','Alguien guardó otros cambios. Copia tus cambios antes de recargar.','Eine andere Änderung wurde gespeichert. Kopieren Sie Ihre Änderungen, bevor Sie die Seite neu laden.'],
-  incomplete:['Enter a question, answer and category.','Escribe una pregunta, una respuesta y una categoría.','Geben Sie eine Frage, eine Antwort und ein Thema ein.'],
+  incomplete:['Enter a question, answer and topic.','Escribe una pregunta, una respuesta y un tema.','Geben Sie eine Frage, eine Antwort und ein Thema ein.'],
   languages:['Languages','Idiomas','Sprachen'],original:['Original','Original','Original'],newTranslation:['New translation','Nueva traducción','Neue Übersetzung'],
   behind:['Behind','Atrasado','Veraltet'],missing:['Missing','Falta','Fehlt'],updateWaiting:['Update waiting','Actualización pendiente','Aktualisierung wartet'],
   behindOriginal:['Behind the original','Atrasado respecto al original','Veraltet gegenüber dem Original'],

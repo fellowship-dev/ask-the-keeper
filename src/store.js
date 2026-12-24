@@ -327,8 +327,14 @@ export async function recordCheck(db, id, by, days, languages, lang, list) {
   await guard(db,id,lang,null,languages)
   if (relies) await originalOnly(db,id)
   if (relies) await unmoved(db,relies)
+  // A page or an agent that read the guide before a source was added must not take that source away.
+  if (relies?.length) {
+    const kept = await db.prepare('SELECT source FROM relies WHERE article=? AND follows IS NOT NULL AND source NOT IN (SELECT value FROM json_each(?)) ORDER BY source')
+      .bind(id,JSON.stringify(relies.map(item => item.source))).first()
+    if (kept) throw new Problem(409,'This guide also names '+kept.source+'. Add it at the revision you compared. To remove a source, record a check with an empty list first.','sourceMoved')
+  }
   // Only the revisions someone compared settle a changed source, never whatever is recorded by now.
-  else if ((await db.prepare(current+' WHERE a.id=?').bind(id).all()).results.some(row => described(row,days,languages).sourceChanges)) {
+  if (!relies && (await db.prepare(current+' WHERE a.id=?').bind(id).all()).results.some(row => described(row,days,languages).sourceChanges)) {
     throw new Problem(409,'A source of this guide changed. Give relies: every source it rests on, each at the revision you compared.','sourceMoved')
   }
   const live = 'EXISTS (SELECT 1 FROM answers WHERE id=? AND live IS NOT NULL)'
