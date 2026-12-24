@@ -41,7 +41,7 @@ jobs:
             console.log(guide.title, JSON.stringify(await tool('record_check',{id:guide.id,reason:'Compared with main',relies:at(...rests[guide.slug])})))
           J
           node seed.mjs
-          node .agents/skills/keep-current/scripts/sources.mjs keeper --dry-run
+          KEEPER_URL=http://127.0.0.1:8787 AGENT_TOKEN=cove-ferry-agent-demo-never-use-live node .agents/skills/keep-current/scripts/sources.mjs keeper --dry-run
           curl -fsS http://127.0.0.1:8787/mcp -H 'Authorization: Bearer cove-ferry-agent-demo-never-use-live' -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"record_source","arguments":{"source":"keeper:LICENSE","revision":"an-older-one","reason":"Drift"}}}' | cut -c1-300
       # A pull request only shows which guides it makes stale itself. Everything else records what changed.
       - run: node .agents/skills/keep-current/scripts/sources.mjs keeper ${{ github.event_name == 'pull_request' && '--since HEAD^1' || '' }}
