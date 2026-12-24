@@ -266,8 +266,9 @@ function openArticle(article, start = null) {
   pending = article ? null : start
   $('follows').checked = false
   if (narrow.matches) $('library').open = false
-  // A new guide starts under the general topic of its language. A translation's topic is translated like its text.
-  for (const k of Object.keys(fields)) $(k).value = article?.[k] ?? (k === 'category' && !pending ? text(speaks() ?? brand.locale).general : '')
+  for (const k of Object.keys(fields)) $(k).value = article?.[k] ?? ''
+  // Readers find a guide without a topic under the general one of its language. A translation's topic is translated like its text.
+  if (!pending) $('category').value ||= text(speaks() ?? brand.locale).general
   // Suggestions come from the guides in the language being written.
   const peers = several() ? articles.filter(a => (a.lang ?? langs[0]) === speaks()) : articles
   const products = new Set(peers.map(a=>a.product || ''))
@@ -708,8 +709,10 @@ $('preview').onclick = () => {
   for (const a of $('reviewBody').querySelectorAll('a')) a.target = '_blank'
   const left = !writer() && current?.languages ? langs.slice(1).filter(code => ['published','behind'].includes(current.languages[code].status)) : []
   const staysBehind = !$('publish').hidden && !$('followsLabel').hidden && !$('follows').checked
+  // Publishing settles a changed source only when the draft names it at its new revision.
+  const staysDue = !$('publish').hidden && current?.sourceChanges?.some(change => !change.draftWaiting)
   $('publicNote').textContent = t(writer() ? 'writerNote' : 'publicNote')+
-    (left.length ? ' '+t('behindNote')+left.map(spoken).join(', ')+'.' : '')+(staysBehind ? ' '+t('staysBehind') : '')
+    (left.length ? ' '+t('behindNote')+left.map(spoken).join(', ')+'.' : '')+(staysBehind ? ' '+t('staysBehind') : '')+(staysDue ? ' '+t('staysDue') : '')
   $('publicNote').hidden = !writer() && $('publish').hidden
   showDifference()
   $('review').showModal()

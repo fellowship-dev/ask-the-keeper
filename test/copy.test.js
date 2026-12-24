@@ -211,6 +211,7 @@ test('every Studio and consent string exists in each shipped language and every 
     interface:['Interface language','Idioma de la interfaz','Sprache der Benutzeroberfläche'],
     sharedHint:['Leave a field empty to use the name or message above.','Deja un campo vacío para usar el nombre o el mensaje de arriba.','Ein leeres Feld übernimmt den Namen oder den Text von oben.'],
     behindTabs:['Behind this original: ','Atrasados respecto a este original: ','Veraltet gegenüber diesem Original: '],
+    staysDue:['It will still be marked Check due after publishing, because a source changed. Once this text agrees with it, choose Still correct.','Seguirá marcada con Comprobación pendiente después de publicar, porque cambió una fuente. Cuando este texto coincida con ella, elige Sigue correcto.','Sie bleibt nach dem Veröffentlichen mit Prüfung fällig markiert, weil sich eine Quelle geändert hat. Wenn dieser Text mit ihr übereinstimmt, wählen Sie Stimmt noch.'],
     staysBehind:['It will still be marked behind after publishing: the box that says it now follows the original is not ticked.','Seguirá marcada como atrasada después de publicar: la casilla que indica que ya sigue al original no está marcada.','Die Übersetzung bleibt nach dem Veröffentlichen als veraltet markiert: Das Häkchen, dass sie jetzt dem Original folgt, ist nicht gesetzt.']
   })
   assert.deepEqual(consent,{
