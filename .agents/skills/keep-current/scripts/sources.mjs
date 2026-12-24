@@ -113,10 +113,10 @@ function lastChange(path) {
 const message = error => String(error.stderr || error.message).trim()
 
 // GitHub reads these lines from a job's log and shows them in the pull request, beside the file.
-function notice({path, line, guides}) {
+function notice({path, line = 1, guides}) {
   const text = value => String(value).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')
   const field = value => text(value).replace(/:/g, '%3A').replace(/,/g, '%2C')
-  console.error('::notice file='+field(path.split('#')[0])+(line ? ',line='+line : '')+',title=Help center::'+
+  console.error('::notice file='+field(path.split('#')[0])+',line='+line+',title=Help center::'+
     text('Compare '+(guides.length === 1 ? 'this guide' : 'these guides')+' with the change: '+guides.map(({title}) => title).join(' · ')))
 }
 

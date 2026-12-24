@@ -377,7 +377,7 @@ test('on GitHub a changed source puts a notice on its file, and the workflow to 
   assert.ok(command)
   const job = (...args) => run(process.execPath,[script,'ferry',...args],{cwd:repo,env:{...connected,GITHUB_ACTIONS:'true'}})
   const notices = [
-    '::notice file=desk.md,title=Help center::Compare this guide with the change: Can I bring my dog?',
+    '::notice file=desk.md,line=1,title=Help center::Compare this guide with the change: Can I bring my dog?',
     '::notice file=src/fares.js,line=2,title=Help center::Compare this guide with the change: Refunds: 100%25 back'
   ]
   const planned = await job(option)
