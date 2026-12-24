@@ -117,6 +117,7 @@ try {
     await page.click('#google')
     await page.locator('#message.error',{hasText:copy.offline[n]}).waitFor()
     assert.deepEqual(await place(),before,'The message moved the sign-in button')
+    assert(await page.locator('#message').evaluate(el=>el.getBoundingClientRect().top>=document.querySelector('header').getBoundingClientRect().bottom))
     await capture(page,'test-results/'+device+'-signin-failed-'+lang+'.jpg')
     await page.unroute('**/api/auth/sign-in/social')
     await Promise.race([page.waitForURL(/accounts\.google\.com/),page.waitForEvent('dialog'),page.click('#google').then(()=>new Promise(()=>{}))])
