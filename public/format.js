@@ -176,12 +176,16 @@ function topicGrid(articles, site, hash, name, showFilters) {
     if (!groups.has(category)) groups.set(category,[])
     groups.get(category).push(item)
   }
-  const active = [...groups.keys()].find(c => topicPath(c,name)===hash || topicPath(c)===hash)
+  // The owner's order first. Topics it does not name follow as they come.
+  const listed = site.topics ?? []
+  const place = name => listed.includes(name) ? listed.indexOf(name) : listed.length
+  const shown = [...groups].sort(([a],[b]) => place(a)-place(b))
+  const active = shown.map(([c]) => c).find(c => topicPath(c,name)===hash || topicPath(c)===hash)
   const all = name !== undefined ? productPath(name) : ''
   const filters = '<div class="topics"><a href="'+home+escape(all)+'"'+(!active?' aria-current="page"':'')+'>'+
-    t.allTopics+'</a>'+[...groups.keys()].map(c =>
+    t.allTopics+'</a>'+shown.map(([c]) =>
     '<a href="'+home+escape(topicPath(c,name))+'"'+(active===c?' aria-current="page"':'')+'>'+escape(c)+'</a>').join('')+'</div>'
-  return (showFilters && groups.size>1?filters:'')+'<div class="grid">'+[...groups].map(([c,items])=>{
+  return (showFilters && groups.size>1?filters:'')+'<div class="grid">'+shown.map(([c,items])=>{
     if (active && c!==active) return ''
     return '<section class="group" id="'+escape(topicPath(c,name).slice(1))+'"><h2>'+escape(c)+'<small>'+items.length+'</small></h2>'+
       items.map(item=>'<a class="entry" href="'+escape(articlePath(item.slug,site.base))+'">'+escape(item.title)+'</a>').join('')+'</section>'

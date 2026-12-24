@@ -1587,3 +1587,27 @@ test('a reviewer deletes a draft no reader ever saw, and nothing else', async t 
   await env.DB.prepare('DELETE FROM history WHERE article=?').bind(old.id).run()
   assert.equal((await remove(old)).status, 409)
 })
+
+test('the order of the topics is stored with the branding, and each language follows it with its own names', async t => {
+  const {json, call, save, publish, manage, translate, catalog} = bilingual(t)
+  const pay = await publish(await save({...guide,title:'Pagar',category:'Pagos'}))
+  const start = await publish(await save({...guide,title:'Empezar',category:'Inicio'}))
+  for (const [original,category] of [[pay,'Payments'],[start,'Start']]) {
+    await publish((await json(translate(original,{...english,category}))).article)
+  }
+  const {site} = await catalog()
+  assert.equal('topics' in site, false)
+  const set = topics => manage({action:'branding',site:{...site,topics}})
+  for (const topics of ['Inicio',[5],['x'.repeat(65)],Array(101).fill('x')]) assert.equal((await set(topics)).status, 400)
+  const {site:saved} = await json(set([' Inicio ','Nada','','Pagos','Inicio']))
+  assert.deepEqual(saved.topics, ['Inicio','Nada','Pagos'])
+  assert.deepEqual((await catalog()).site.topics, saved.topics)
+  assert.deepEqual((await json(call('/api/public?lang=en'))).site.topics, ['Start','Payments'])
+  const page = await (await call('/en/')).text()
+  assert.ok(page.indexOf('id="topic-Start"') < page.indexOf('id="topic-Payments"'))
+  // A request that does not know the field keeps the order. An empty list gives it up.
+  const {topics, ...older} = saved
+  const {site:kept} = await json(manage({action:'branding',site:older}))
+  assert.deepEqual(kept.topics, topics)
+  assert.equal('topics' in (await json(manage({action:'branding',site:{...kept,topics:[]}}))).site, false)
+})

@@ -116,6 +116,8 @@ test('every Studio and consent string exists in each shipped language and every 
     yesVotes:['Helpful: ','Útil: ','Hilfreich: '],
     noVotes:['Not helpful: ','No útil: ','Nicht hilfreich: '],
     noActivity:['Nobody has opened a guide or searched in this time.','Nadie abrió una guía ni buscó en este período.','In dieser Zeit hat niemand eine Anleitung geöffnet oder gesucht.'],
+    topicOrder:['Order of topics on the home page','Orden de los temas en la página de inicio','Reihenfolge der Themen auf der Startseite'],
+    topicOrderHelp:['One topic per line, the first on top, spelled as in its guides. A topic you leave out comes after these.','Un tema por línea, el primero arriba, escrito como en sus guías. Un tema que no pongas aparece después de estos.','Ein Thema pro Zeile, das erste oben, geschrieben wie in seinen Anleitungen. Ein Thema, das Sie weglassen, kommt nach diesen.'],
     picture:['Picture','Imagen','Bild'],
     pictures:['Pictures','Imágenes','Bilder'],
     pictureAlt:['Say what the picture shows, for people who cannot see it','Di qué muestra la imagen, para quien no puede verla','Beschreiben Sie, was das Bild zeigt, für Menschen, die es nicht sehen können'],

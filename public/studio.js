@@ -892,6 +892,10 @@ $('appearance').onclick = () => {
   for (const key of ['description','support','accent']) $(key).value = brand[key]
   $('coast').checked = brand.coast ?? !brand.logo
   $('attribution').checked = brand.attribution
+  // The order the owner set, then the topics it does not name yet, the latest published first, as the home page has them.
+  const used = [...new Set(articles.filter(a => hasLive(a) && !a.translates).sort((a,b) => b.published-a.published).map(a => a.category).filter(Boolean))]
+  $('topicOrder').hidden = used.length < 2
+  $('topics').value = [...new Set([...brand.topics ?? [],...used])].filter(name => used.includes(name)).join('\n')
   // One name and welcome message for each other language of the site. An empty one uses the shared text.
   const hint = element('p',t('sharedHint'))
   hint.className = 'hint'
@@ -985,6 +989,7 @@ $('brandForm').onsubmit = async event => {
   for (const key of ['description','support','accent']) site[key] = $(key).value.trim()
   if (several()) site.i18n = Object.fromEntries(langs.slice(1).map(code =>
     [code,{name:$('brandName-'+code).value,description:$('description-'+code).value}]))
+  if (!$('topicOrder').hidden) site.topics = $('topics').value.split('\n')
   lockBrand(true)
   $('brandError').textContent = t('wait')
   try {
