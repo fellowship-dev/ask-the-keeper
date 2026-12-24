@@ -1,3 +1,4 @@
+:root{--entry:clamp(var(--xl),11vh,120px)}
 .sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 header,.row,.tools,.confirm,.inviteFields,#members section div,#tabs,#waiting,.chips{
   display:flex;align-items:center;flex-wrap:wrap;gap:var(--sm)
@@ -24,8 +25,8 @@ textarea{display:block;resize:vertical}
 #language select{width:100%}
 
 body:has(#login:not([hidden])){min-height:100dvh;background:linear-gradient(var(--mist),var(--paper) 75%);display:flow-root}
-body:has(#login:not([hidden])) #message{position:absolute;top:auto;left:0;right:0;max-height:clamp(var(--xl),11vh,120px);overflow:auto}
-#login{margin:clamp(var(--xl),11vh,120px) auto;padding:var(--xxl);width:min(92%,480px);
+body:has(#login:not([hidden])) #message{position:absolute;top:auto;left:0;right:0;max-height:var(--entry);overflow:auto}
+#login{margin:var(--entry) auto;padding:var(--xxl);width:min(92%,480px);
   background:var(--surface);border:1px solid var(--edge);border-radius:var(--large);box-shadow:var(--shadow)}
 .entry-mark{display:block;height:64px;max-width:100%;object-fit:contain;margin-bottom:var(--lg)}
 #login p{margin-top:var(--md);color:var(--muted)}
@@ -166,6 +167,8 @@ article pre{white-space:pre-wrap}
   #edit input,#body{scroll-margin-block:80px}
 }
 @media(max-width:480px){
+  /* Three lines of a message fit above the card. */
+  :root{--entry:clamp(4.65rem + 2*var(--sm),11vh,120px)}
   .inviteFields button,#copyAgent,#correctForm button{width:100%}
   #members .remove{margin-left:0}
   #login{padding:var(--lg)}

@@ -6,8 +6,10 @@ import {copy, column} from './copy.js'
 import {difference} from './difference.js'
 
 const $ = id => document.getElementById(id)
-// The messages the Worker names by code, so a translation problem never reads as a conflicting edit.
-const coded = ['originalFirst','originalMoved','translationExists','wrongLanguage','sourceMoved']
+// The messages the Worker names by code: a person reads them in the interface language, and a translation problem never
+// reads as a conflicting edit.
+const coded = ['originalFirst','originalMoved','translationExists','wrongLanguage','sourceMoved',
+  'badArticle','badReason','badSources','badBrand','textGone','pictureGone']
 let language = 0, token = '', articles = [], current = null, initial = '', busy = false
 // The site's languages when it has several, and the translation being started: {guide,lang}.
 let langs = [], pending = null
@@ -62,9 +64,11 @@ async function request(path, body) {
     redirect:'error', signal:AbortSignal.timeout(file ? 60000 : 15000), body:file ? body : JSON.stringify(body)
   })
   const data = await response.json()
+  const refused = response.status === 403 && /^\/api\/(manage|pictures)$/.test(path) && !token
+  if (refused) demoted()
   if (!response.ok) throw Object.assign(new Error(coded.includes(data.code) ? t(data.code) : response.status === 409 ? t('stale') :
-    response.status === 403 && /^\/api\/(manage|pictures)$/.test(path) && !token ? t('reviewerOnly') :
-    [401,403].includes(response.status) ? t(token?'denied':'expiredSession') : data.error || t('offline')),{status:response.status})
+    refused ? t('reviewerOnly') : [401,403].includes(response.status) ? t(token?'denied':'expiredSession') :
+    response.status < 500 && data.error || t('offline')),{status:response.status})
   return data
 }
 async function run(task) {
@@ -105,10 +109,24 @@ function changed() {
   $('unsaved').hidden = !dirty()
   $('save').disabled = !!current && !dirty()
   $('withdraw').disabled = $('delete').disabled = $('correct').disabled = $('match').disabled = dirty()
+  $('proposal').hidden = writer() || !current?.neverPublished
   $('publish').hidden = writer() || hasLive(current) && current.version === current.publishedVersion && !dirty()
   $('preview').textContent = t($('publish').hidden ? 'preview' : 'reviewPublish')
 }
 $('edit').oninput = () => { changed(); notice() }
+function rights() {
+  $('appearance').hidden = $('withdraw').hidden = writer()
+  $('writerNote').hidden = !writer()
+}
+// Only a writer is refused what a reviewer may do, so the owner changed the role while Studio was open.
+// The controls follow, and the text in the editor stays.
+function demoted() {
+  access.role = 'writer'
+  rights()
+  changed()
+  showOriginal(pending?.guide ?? guideOf(current))
+  for (const button of $('shown').querySelectorAll('button')) button.hidden = true
+}
 
 // What needs someone, by guide: a draft in any language, a check that is due, a translation left behind.
 const needs = {
@@ -281,7 +299,6 @@ function openArticle(article, start = null) {
   initial = JSON.stringify(values())
   $('state').textContent = pending ? t('newTranslation') : state(article)
   $('sharing').hidden = !hasLive(article)
-  $('proposal').hidden = writer() || !article?.neverPublished
   $('due').hidden = !article?.due
   $('sourceChanges').hidden = !article?.sourceChanges
   $('sourceChanges').textContent = article?.sourceChanges ? t('sourceChanged')+article.sourceChanges.map(({source,reason}) => source+(reason ? ' ('+reason+')' : '')).join(' · ') : ''
@@ -322,8 +339,7 @@ async function load() {
   $('accountName').textContent = access.email || ''
   $('login').hidden = true
   $('workspace').hidden = $('out').hidden = false
-  $('appearance').hidden = $('withdraw').hidden = writer()
-  $('writerNote').hidden = !writer()
+  rights()
   openArticle(articles.find(a => a.id === current?.id) || articles[0] || null)
 }
 $('login').onsubmit = event => {
@@ -687,11 +703,12 @@ async function showDifference() {
     const name = field === 'body' ? section : t(called[field])
     if (name) entry.append(element('small',name))
     const text = element('p')
-    text.append(...parts.map(({kind,text,picture}) => {
-      if (kind === 'same') return text
+    text.append(...parts.flatMap(({kind,text,pieces = [text],picture}) => {
+      const shown = pieces.map((piece,i) => i % 2 ? element('strong',piece) : piece)
+      if (kind === 'same') return shown
       const mark = element(kind), said = element('span',t(kind)+' ')
       said.className = 'sr'
-      mark.append(said,text)
+      mark.append(said,...shown)
       if (picture) {
         // Its description is the text beside it.
         const image = element('img','')
@@ -756,7 +773,7 @@ $('delete').onclick = () => {
     } catch { /* The next reload shows the languages as they are. */ }
     return t('deleted')
   // The page takes no focus while it works.
-  }).then(() => $(current?.id === id ? 'delete' : 'title').focus({preventScroll:true}))
+  }).then(() => $(current?.id === id && !writer() ? 'delete' : 'title').focus({preventScroll:true}))
 }
 // One form takes the reason for a check and for a translation that still matches its original.
 function ask(action) {

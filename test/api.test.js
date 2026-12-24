@@ -54,6 +54,22 @@ test('first publish, private revision, stale edits, anonymous links and withdraw
   assert.deepEqual((await json(manage())).articles, [removed])
 })
 
+test('a refusal someone can cause in Studio carries a code beside its English text', async t => {
+  const {env, call, manage, save, publish} = fixture(t)
+  const live = await publish(await save(guide))
+  const check = {action:'check', id:live.id}
+  for (const [response, status, error, code] of [
+    [manage({action:'save', article:{...live, body:'x'.repeat(24001)}}), 400, 'Check the article fields and length limits.', 'badArticle'],
+    [manage({...check, reason:' '}), 400, 'Give a reason of 1–300 characters.', 'badReason'],
+    [manage({...check, reason:'Compared', sources:Array(11).fill('Harbour notice 12')}), 400, 'Give up to 10 sources of 1–300 characters each.', 'badSources'],
+    [manage({action:'branding', site:{name:' '}}), 400, 'Check the brand fields and HTTPS support link.', 'badBrand'],
+    [call('/api/manage?history='+live.id+'&version=9', undefined, env.EDITOR_TOKEN), 404, 'That text is not available. Reload to see the current history.', 'textGone']
+  ]) {
+    const refused = await response
+    assert.deepEqual([refused.status, await refused.json()], [status, {error, code}])
+  }
+})
+
 test('votes require no browser state and the report keeps historical votes separate', async t => {
   const {env,call,save,publish,catalog,json} = fixture(t)
   const {id} = await publish(await save(guide))

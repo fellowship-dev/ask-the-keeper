@@ -123,6 +123,7 @@ const words = {
   changed:['Changed in the original: Elige un nuevo horario','Cambió en el original: Elige un nuevo horario'],
   matches:['Matches the original','Coincide con el original'],
   matched:['Translation published as matching','Traducción publicada como coincidente'],
+  sources:['Give at most 10 sources, one per line, each up to 300 characters.','Pon como máximo 10 fuentes, una por línea, de hasta 300 caracteres cada una.'],
   hidden:['The original is not published, so readers cannot see this translation.','El original no está publicado, así que los lectores no ven esta traducción.'],
   first:['Publish the original first. A translation goes public only after its original.','Publica primero el original. Una traducción solo se hace pública después de su original.']
 }
@@ -237,6 +238,12 @@ async function studio(page, device, ui) {
   await shot('behind','#tabs')
   // On a narrow screen the confirmation sits further down, above the actions.
   if (device === 'mobile') await shot('follows','#body')
+  // What the server refuses reads in the interface language.
+  await page.locator('#match').click()
+  await page.locator('#correctReason').fill('Too many sources')
+  await page.locator('#correctSources').fill(Array.from({length:11},(_,i) => 'Harbour notice '+i).join('\n'))
+  await page.locator('#correctSubmit').click()
+  await page.locator('#message.error',{hasText:t('sources')}).waitFor()
   await page.locator('#match').click()
   assert.equal(await page.locator('#correctTitle').innerText(), t('matches'))
   await page.locator('#correctReason').fill('Only the cutoff example changed in the original')

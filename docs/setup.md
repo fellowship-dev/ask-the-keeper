@@ -45,7 +45,7 @@ The screenshots use fictional test data. Each installation starts empty. This is
 | Reviewer | Yes | Yes | Yes | Yes | Yes, for drafts and checks |
 | Writer | Yes | Yes | No | No | Yes, for drafts and checks |
 
-The Worker enforces the role on every request. A writer sees no **Publish**, **Unpublish**, **Delete draft**, **Branding** or **Matches the original** control and gets a 403 for those actions. EDITOR_TOKEN acts as a reviewer.
+The Worker enforces the role on every request. A writer sees no **Publish**, **Unpublish**, **Delete draft**, **Branding** or **Matches the original** control and gets a 403 for those actions. When the role changes from reviewer to writer while Studio is open, the controls follow at the first refused action and the text in the editor stays. EDITOR_TOKEN acts as a reviewer.
 
 **Team** appears only for the owner signed in with Google. A key sign-in and the local demo have no **Team**, so finish [Google sign-in](#google-sign-in) first.
 
@@ -269,7 +269,7 @@ The [agent tools](#bring-your-own-agent) take the language as an optional argume
 - **list_drafts** adds `lang` to each entry. A translation also has `translates`, `basis`, `behind` and `updateWaiting`. An original also has `languages`, an object keyed by language code with the standing of each language of the guide: `status` (`published`, `behind`, `draft` or `missing`) with the `id` and `version` of that text, `updateWaiting`, `due` and `draftWaiting`, which is true when a published text has a newer saved draft. An optional `lang` narrows the list.
 - **search** and **list_due** take an optional `lang`. Search covers one language per call, the default without `lang`. Results carry `lang` and the address under that language as `url`.
 
-`GET /api/manage` returns the same entries as list_drafts, and `languages`, the configured list. `GET /api/manage?behind=ID` returns the list_behind entry of one behind translation under `behind`, or null. `POST /api/manage` accepts the same `translates`, `lang` and `basis` on a save, `lang` as a guard on every action, and `{"action":"match","id":ID,"version":VERSION,"reason":"..."}` from a reviewer for **Matches the original**. A refusal about a translation adds a `code` beside `error`: `originalFirst`, `originalMoved`, `translationExists` or `wrongLanguage`.
+`GET /api/manage` returns the same entries as list_drafts, and `languages`, the configured list. `GET /api/manage?behind=ID` returns the list_behind entry of one behind translation under `behind`, or null. `POST /api/manage` accepts the same `translates`, `lang` and `basis` on a save, `lang` as a guard on every action, and `{"action":"match","id":ID,"version":VERSION,"reason":"..."}` from a reviewer for **Matches the original**. A refusal about a translation adds a `code` beside `error`: `originalFirst`, `originalMoved`, `translationExists` or `wrongLanguage`. The other refusals a person can cause in Studio have one too, and Studio shows them in the interface language.
 
 ### A site with one language
 

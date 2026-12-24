@@ -63,10 +63,14 @@ try {
   const speak = {en:{'x-test-language':'en'},es:{'x-test-language':'es'},de:{'x-test-languages':'de'}}
   const sizes = [['desktop',1280,800],['mobile',390,844]]
   // The page asks in the site's language, in the order a person decides in, and fits a phone with Details closed.
-  const tall = []
+  const tall = [], wide = []
   const fit = async (name,held=true)=>{
     const bottom = await page.evaluate(()=>document.documentElement.scrollHeight)
     console.log(name,bottom)
+    const over = await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth,innerWidth,
+      ...[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right>innerWidth || el.scrollWidth>el.clientWidth+1).map(el=>el.tagName+' '+el.getBoundingClientRect().right+' '+el.scrollWidth+'/'+el.clientWidth+' '+el.textContent.slice(0,40))])
+    console.log('WIDTH',name,JSON.stringify(over))
+    if (over[0]>over[1]) wide.push(name+' '+over[0])
     if (held && bottom>844) tall.push(name+' '+bottom)
   }
   for (const [n,lang] of ['en','es','de'].entries()) for (const [device,width,height] of sizes) {
@@ -161,6 +165,7 @@ try {
   await page.route('**/api/auth/sign-in/social',route=>route.fulfill({status:403,json:{error:'Access unavailable. Restart sign-in.'}}))
   await page.click('#google')
   await page.locator('#message.error',{hasText:longest}).waitFor()
+  assert(await page.locator('#message').evaluate(el=>el.scrollHeight<=el.clientHeight),'The message is cut')
   assert(await page.evaluate(()=>document.getElementById('message').getBoundingClientRect().bottom<=document.getElementById('login').getBoundingClientRect().top+.5))
   await capture(page,'test-results/small-signin-message-de.jpg')
   await page.unroute('**/api/auth/sign-in/social')

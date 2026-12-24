@@ -68,7 +68,7 @@ function ordered(names, longest) {
   return [...new Set(names.map(name => name.trim()).filter(Boolean))]
 }
 
-function invalid() { throw new Problem(400,'Check the brand fields and HTTPS support link.') }
+function invalid() { throw new Problem(400,'Check the brand fields and HTTPS support link.','badBrand') }
 
 const png = 'data:image/png;base64,'
 // Both images are stored in one row, and a D1 backup writes a row as one statement. D1 loads none above 100,000 bytes.
