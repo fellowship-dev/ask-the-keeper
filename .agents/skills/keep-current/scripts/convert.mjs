@@ -562,7 +562,7 @@ export function convert({html, title = '', url, updated = '', note = '', settled
     let merged = false
     // Lines of a value are parts of it. Those of a heading are only wrapped.
     const value = (cell, glue) => render({kids:cell.kids}, {within:'bullet'}).flatMap(block => block.items ? oneLine(block) : block.text.split('\n'))
-      .reduce((text, line) => text+(line.startsWith(P) || new RegExp('[,;:.!?…'+P+']'+B+'?$').test(text) ? ' ' : glue)+line, '').slice(glue.length)
+      .reduce((text, line) => !text ? line : text+(line.startsWith(P) || new RegExp('[,;:.!?…'+P+']'+B+'?$').test(text) ? ' ' : glue)+line, '')
     rows.forEach((row, y) => {
       let x = 0
       for (const cell of row.cells) {

@@ -102,6 +102,9 @@ test('a table in a heading, a foot written first and lines in a cell keep their 
   assert.equal(from('<details><summary><table>'+rows+'</table></summary>One.</details>').body, '## Saver: Price: €12\n\nOne.')
   assert.match(from('<table><thead><tr><th>Fare</th><th>Price</th></tr></thead><tfoot><tr><td>All</td><td>€9</td></tr></tfoot><tbody><tr><td>Saver</td><td><p>€12</p><p>€6 for a<br>child</p></td></tr></tbody></table>').body,
     /\| Saver \| €12; €6 for a; child \|\n\| All \| €9 \|$/)
+  const shown = from('<table><tr><th>Sign</th><th>Means</th></tr><tr><td><img src="/s.png"> Red flag</td><td>No swimming</td></tr></table>', {pictures:{'/s.png':'![A red flag](/media/s.png)'}})
+  assert.match(shown.body, /\| !\[A red flag\]\(\/media\/s\.png\) Red flag \| No swimming \|$/)
+  assert.deepEqual(kinds(shown), [])
   assert.match(from('<table><tr><th>More than<br>a day</th><th>Price</th></tr><tr><td>Yes</td><td>1</td></tr></table>').body, /^\| More than a day \|/)
   assert.deepEqual(kinds(from('<table><tr><th>A</th><th>B</th></tr><tr><td rowspan="0">1</td><td>2</td></tr></table>')), ['table','merged'])
   assert.equal(from('<table><tr><th>Phone</th><td></td></tr><tr><td>Sat</td><td>8</td></tr></table>').body, '- Phone\n- **Sat:** 8')
