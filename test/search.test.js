@@ -117,17 +117,20 @@ test('the reader is offered guides for one word of a title or search term, a tic
     en: [
       {id: 'pets', title: 'Can I bring my dog?', category: 'On board', keywords: 'pets, leash', body: 'Dogs stay on a leash on the open deck.', updated: 1},
       {id: 'bags', title: 'How much luggage can I take?', category: 'Before you travel', keywords: 'suitcase', body: 'Two bags for each passenger. The kiosk sells labels.', updated: 2},
-      {id: 'refund', title: 'When does my refund arrive?', category: 'Tickets', keywords: 'money back', body: 'Within five days.', updated: 3}
+      {id: 'refund', title: 'When does my refund arrive?', category: 'Tickets', keywords: 'money back, card', body: 'Within five days.', updated: 3}
     ],
     es: [
       {id: 'pets', title: '¿Puedo llevar a mi perro?', category: 'A bordo', keywords: 'mascotas, correa', body: 'Los perros viajan con correa en la cubierta.', updated: 1},
       {id: 'bags', title: '¿Cuánto equipaje puedo llevar?', category: 'Antes de viajar', keywords: 'maleta', body: 'Dos bultos por pasajero. El quiosco vende etiquetas.', updated: 2},
-      {id: 'refund', title: '¿Cuándo llega mi reembolso?', category: 'Pasajes', keywords: 'devolución', body: 'En cinco días.', updated: 3}
+      {id: 'refund', title: '¿Cuándo llega mi reembolso?', category: 'Pasajes', keywords: 'devolución', body: 'En cinco días.', updated: 3},
+      {id: 'password', title: '¿Cómo cambio mi contraseña?', category: 'Cuenta', keywords: 'clave', body: 'En la página de tu cuenta.', updated: 4},
+      {id: 'cancelled', title: '¿Por qué se canceló mi viaje?', category: 'Pasajes', keywords: 'tormenta', body: 'El viento decide.', updated: 5}
     ],
     de: [
       {id: 'pets', title: 'Darf mein Hund mitfahren?', category: 'An Bord', keywords: 'Haustier, Leine', body: 'Hunde bleiben an der Leine auf dem Deck.', updated: 1},
       {id: 'bags', title: 'Wie viel Gepäck darf ich mitnehmen?', category: 'Vor der Reise', keywords: 'Koffer', body: 'Zwei Stück pro Person. Der Kiosk verkauft Anhänger.', updated: 2},
-      {id: 'refund', title: 'Wann kommt meine Erstattung?', category: 'Fahrkarten', keywords: 'Geld', body: 'Innerhalb von fünf Tagen.', updated: 3}
+      {id: 'refund', title: 'Wann kommt meine Erstattung?', category: 'Fahrkarten', keywords: 'Geld', body: 'Innerhalb von fünf Tagen.', updated: 3},
+      {id: 'food', title: 'Was gibt es an Bord zu essen?', category: 'An Bord', keywords: 'Imbiss', body: 'Suppe und Brot.', updated: 4}
     ]
   }
   for (const [lang, query, expected] of [
@@ -136,6 +139,9 @@ test('the reader is offered guides for one word of a title or search term, a tic
     ['de','Ist ein Hund erlaubt?',['pets']], ['de','Koffer zu schwer',['bags']], ['de','Gepäck zu schwer',['bags']], ['de','Gepaeck zu schwer',['bags']],
     // A word only in the text of an answer is no reason to offer it.
     ['en','kiosk opening hours',[]], ['es','horario del quiosco',[]], ['de','Kiosk Uhrzeiten',[]],
+    // A function word is no reason either, and neither are three letters that begin another word.
+    ['en','When is the museum open?',[]], ['es','¿Puedo pagar con tarjeta?',[]], ['es','¿Por qué no?',[]], ['de','Gibt es ein Museum?',[]],
+    ['en','car hire nearby',[]],
     // Only filler, or no guide at all.
     ['en','please help me again',[]], ['es','necesito ayuda por favor',[]], ['de','bitte nochmal helfen',[]],
     ['en','drone photography permit',[]], ['es','fotografía con dron',[]], ['de','Drohne fliegen lassen',[]]

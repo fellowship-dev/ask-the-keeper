@@ -73,6 +73,8 @@ async function reader(page, device) {
   assert.deepEqual(await page.locator('#results a').evaluateAll(links=>links.map(a=>a.getAttribute('href'))),['/a/bikes'])
   assert.equal(await page.locator('#status').innerText(),strings.en.closest)
   assert.equal(new URL(page.url()).pathname,'/')
+  // The topics stay in view below a guess.
+  await page.locator('#content .group').first().waitFor()
   await capture(page, device+'-closest-one-word')
   assert.deepEqual(await (await page.request.post('/api/suggest',{data:{query:single}})).json(),{articles:[]})
   await input.press('Escape')
