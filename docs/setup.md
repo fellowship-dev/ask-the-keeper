@@ -238,7 +238,7 @@ Accent color, logo, browser icon, support link and footer credit are shared by a
 
 ### Create a translation
 
-A translation is an article of its own with its own slug, history, votes, checks and due date. The Worker makes the slug from the translated title and the start of the article’s id, such as `cambiar-salida-8592f4a8`. It records its `basis`: the published version of the original its text follows.
+A translation is an article of its own with its own slug, history, votes, checks and due date. The Worker makes the slug from the words of the translated title, such as `cambiar-salida`. If another guide has it, in any language, the slug ends in the start of the article’s id: `cambiar-salida-8592f4a8`. It records its `basis`: the published version of the original its text follows.
 
 With two or more languages in LANGUAGES, **Articles** in Studio lists one entry per guide, with a chip for each language: **Published**, **Behind**, **Draft** or **Missing**. A published text with a newer saved draft reads **Draft · previous version live**, the original included, and a behind translation whose draft follows the current original reads **Update waiting**. Open a guide and choose a language above the editor.
 

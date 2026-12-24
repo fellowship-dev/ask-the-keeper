@@ -31,7 +31,7 @@ The Worker accepts the key only when AGENT_TOKEN has at least 32 characters, dif
 
 ## The version rule
 
-- Without `id` and `version`, `save_draft` creates a new private article at version 1. Its address is `slug`, up to 80 lowercase letters, digits and hyphens. Without it the Worker makes one from the title and the first eight characters of the `id`, such as `change-sailing-8592f4a8`. Choose it when guides you draft together link to each other.
+- Without `id` and `version`, `save_draft` creates a new private article at version 1. Its address is `slug`, up to 80 lowercase letters, digits and hyphens. Without it the Worker makes one from the words of the title. If that one is taken, it ends in the first eight characters of the `id`, such as `change-sailing-8592f4a8`. Choose it when guides you draft together link to each other.
 - With both, it replaces the draft of that article and adds one to the version. Publishing adds one more, so the version you saved is not the version a reviewer publishes. It succeeds only when `version` equals the article's current version. A published guide keeps its public text until a reviewer publishes.
 - A replacement is complete. An omitted `category` or `keywords` becomes empty. An omitted `product` keeps its value and an empty string removes it. The address never changes.
 - `publishedVersion` is null for an article that is not published: never published, or withdrawn. When it equals `version`, no edit is waiting. When `version` is higher, a draft is waiting for review.
