@@ -310,10 +310,10 @@ test('the source check compares a checkout with the recorded revisions and names
   assert.equal(dropped.revision,'removed')
   assert.ok(dropped.reason.length <= 300 && dropped.reason.isWellFormed())
   // A failure on one source keeps the others and is reported.
-  await read('record_check',{id:(await read('list_drafts')).find(a => a.title === pets.title).id,reason,relies:[at('ferry:/desk.md','x')]})
+  await read('record_check',{id:(await read('list_drafts')).find(a => a.title === pets.title).id,reason,relies:[at('ferry:desk.md','removed'), at('ferry:/desk.md','x')]})
   await assert.rejects(check('ferry','--dry-run'),error => {
     const {failed,compared} = JSON.parse(error.stdout)
-    return compared === 3 && failed.length === 1 && failed[0].source === 'ferry:/desk.md'
+    return compared === 4 && failed.length === 1 && failed[0].source === 'ferry:/desk.md'
   })
   await assert.rejects(check('harbour'),/None of the harbour: sources exists at HEAD/)
   await read('record_source',{source:'harbour:rules.md',revision:'removed',reason:'Gone'})
