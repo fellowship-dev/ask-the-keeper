@@ -117,7 +117,7 @@ test('topics follow the order the owner set, and the others come after as they a
   const order=site=>[...directory(items,{locale:'en',...site}).matchAll(/<section class="group" id="topic-(\w+)"/g)].map(match=>match[1])
   assert.deepEqual(order({}),['Pay','Trips','Start','Pets'])
   assert.deepEqual(order({topics:['Start','Gone','Trips']}),['Start','Trips','Pay','Pets'])
-  assert.match(directory(items,{locale:'en',topics:['Start']}),/All topics<\/a><a href="\/#topic-Start"/)
+  assert.match(directory(items,{locale:'en',topics:['Start']}),/All guides<\/a><a href="\/#topic-Start"/)
 })
 
 test('legacy topic links exclude unrelated products and unassigned topics keep their own scope',async()=>{
