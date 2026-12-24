@@ -410,3 +410,24 @@ ferry:src/limits.js#BIKES covers line 2: export const BIKES = 6
   assert.notEqual((await name('terms.md#pets'))[0].revision,dogs.revision)
   assert.equal((await read('list_sources')).length,5)
 })
+
+test('a # line that Markdown does not read as a heading never ends a section', async t => {
+  const {env, call} = site(t)
+  const {run, repo, commit, script} = await checkout(t,{call,env})
+  const f = '```'
+  const inside = [
+    '<!-- was:\n## Old\n-->', '- <!-- was:\n## Old\n-->', '<pre>\n\n# note\n</pre>', '<style>\n\n# note\n</style>', '<div>\n# note\n</div>', '{/* was:\n\n## Old\n*/}',
+    f+'sh\n# note\n'+f, '~~~\n'+f+'\n# note\n~~~', '- '+f+'sh\n  # note\n  '+f, '1. '+f+'\n   # note\n   '+f, '> '+f+'\n> # note\n> '+f,
+    f+'md\n- '+f+'\n# note\n'+f, f+'md\n> '+f+'\n# note\n'+f, f+'diff\n+ '+f+'\n# note\n'+f, f+'yaml\n    '+f+'\n# note\n'+f, f+f[0]+'\n'+f+'\n# note\n'+f+f[0],
+    f+'\n'+f+'sh\n# note\n'+f, f+'npm i'+f+'\n\n'+f+'\n# note\n'+f, 'Write `<!--` here.\n\n'+f+'\n-->\n# note\n'+f, '- '+f+'\n  left open\n\n'+f+'\n# note\n'+f
+  ]
+  const headings = ['<a id="old"></a>\n## Next', 'Inline <!-- note --> text\n## Next', '- '+f+'\n  code\n## Next', 'Uses `'+f+'` here\n## Next', '<div>\n</div>\n\n## Next', '> '+f+'\n> code\n\n## Next']
+  await Promise.all([...inside,...headings].map((text,i) => writeFile(join(repo,i+'.md'),'## Refunds\n\n'+text+'\n\nWithin 7 days.\n')))
+  await commit('Samples')
+  const {stderr} = await run(process.execPath,[script,'ferry',...[...inside,...headings].map((_,i) => i+'.md#refunds')],{cwd:repo,env:{PATH:process.env.PATH}})
+  const last = stderr.trim().split('\n').map(line => Number(line.match(/ to (\d+): ## Refunds$/)[1]))
+  const lines = text => text.split('\n').length
+  // To the end of the file, its last line break included.
+  inside.forEach((text,i) => assert.equal(last[i],lines(text)+5,text))
+  headings.forEach((text,i) => assert.equal(last[inside.length+i],lines(text)+1,text))
+})

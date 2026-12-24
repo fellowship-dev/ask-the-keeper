@@ -24,22 +24,40 @@ function entryAt(commit, path) {
   return hash && {type, hash}
 }
 
-// The headings of a Markdown file with the anchors GitHub gives them: [line, level, anchor]. A `#` line inside code
-// or a comment is not a heading. Where that is unclear a heading is missed, so a section covers too much, never too little.
+// Text that Markdown leaves alone, from its first line to the one that ends it.
+const verbatim = [[/^<!--/, /-->/], [/^\{\/\*/, /\*\/\}/], [/^<(pre|script|style|textarea)\b/i, /<\/(pre|script|style|textarea)>/i]]
+// Other HTML goes on to the next blank line: a tag for a block, or any tag alone on its line.
+const html = /^<\/?(address|article|aside|blockquote|center|dd|details|dialog|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|li|main|nav|ol|p|section|summary|table|tbody|td|tfoot|th|thead|tr|ul)\b|^<\/?[a-z][^<>]*>\s*$/i
+
+// The headings of a Markdown file with the anchors GitHub gives them: [line, level, anchor].
+// A `#` line inside code, a comment or HTML is not one: read as a heading, it would end a section early and hide the rest.
 function headings(lines) {
   const found = [], seen = new Map()
-  let fence = '', comment = false
+  let until = null, fence = null, tag = false
   lines.forEach((line, index) => {
-    if (comment) { comment = !line.includes('-->'); return }
-    // A fence can open on the line of a bullet or a quote. A backtick after the opening makes it inline code.
-    const mark = line.match(/^(?:\s|[-*+>]\s|\d+[.)]\s)*(`{3,}(?=[^`]*$)|~{3,})(.*)$/)
+    if (until) { if (until.test(line)) until = null; return }
+    const indent = line.search(/\S/)
     if (fence) {
-      if (mark?.[1].startsWith(fence) && !mark[2].trim()) fence = ''
+      const inside = fence.quote ? line.trimStart().startsWith('>') : indent < 0 || indent >= fence.width
+      if (inside) {
+        const close = line.match(fence.quote ? /^[\s>]*(`{3,}|~{3,})\s*$/ : /^\s*(`{3,}|~{3,})\s*$/)
+        if (close?.[1].startsWith(fence.mark) && (fence.quote || indent-fence.width < 4)) fence = null
+        return
+      }
+      // The bullet or quote that held the code is over, and so is the code.
+      fence = null
+    }
+    if (tag) { tag = indent >= 0; return }
+    // A bullet, a number or a quote can hold a block on its own line.
+    const [prefix] = line.match(/^(?:\s*(?:[-*+]\s|\d+[.)]\s|>\s?))*\s*/), rest = line.slice(prefix.length)
+    const block = verbatim.find(([start]) => start.test(rest))
+    if (block) { if (!block[1].test(rest)) until = block[1]; return }
+    const open = rest.match(/^(`{3,}(?=[^`]*$)|~{3,})/)
+    if (open) {
+      fence = {mark:open[1], quote:prefix.includes('>'), width:prefix.trim() ? prefix.length : prefix.length > 3 ? 2 : 0}
       return
     }
-    if (mark) { fence = mark[1]; return }
-    const open = line.lastIndexOf('<!--')
-    if (open >= 0 && !line.includes('-->', open)) comment = true
+    if (html.test(rest)) { tag = true; return }
     const heading = line.match(/^ {0,3}(#{1,6})\s+(.*?)(\s+#+)?\s*$/)
     if (!heading) return
     const anchor = heading[2].replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/<[^>]*>/g, '').replace(/(?<![\p{L}\p{N}])_([^_]+)_(?![\p{L}\p{N}])/gu, '$1')
