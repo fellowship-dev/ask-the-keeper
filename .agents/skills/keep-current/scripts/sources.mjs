@@ -101,11 +101,16 @@ function read(path, commit = 'HEAD') {
   const lines = run(['cat-file', 'blob', entry.hash]).split(/\r?\n/)
   const covers = covered(file, lines, part)
   if (!covers.length) return {revision:'removed', anchors:markdown(file) && headings(lines).map(([,, anchor]) => anchor)}
-  return {revision:run(['hash-object', '--stdin'], covers.map(([, line]) => line).join('\n').trimEnd()+'\n').trim(), covers, section:markdown(file)}
+  return {part, revision:run(['hash-object', '--stdin'], covers.map(([, line]) => line).join('\n').trimEnd()+'\n').trim(), covers, section:markdown(file)}
 }
 // What a part covers, for whoever has to judge whether it still decides the text.
-const described = ({covers, section}) => section ? 'lines '+covers[0][0]+' to '+covers.at(-1)[0]+': '+covers[0][1] :
-  covers.slice(0,10).map(([number, line]) => 'line '+number+': '+line.trim().slice(0,160)).join('\n  ')+
+// A long line is cut around the text that names the part, because what decides it can stand far to the right.
+function around(line, part) {
+  const text = line.trim(), at = line.indexOf(part)-line.search(/\S/), start = Math.max(0, Math.min(at-60, text.length-160))
+  return (start ? '…' : '')+text.slice(start,start+160)+(start+160 < text.length ? '…' : '')
+}
+const described = ({covers, section, part}) => section ? 'lines '+covers[0][0]+' to '+covers.at(-1)[0]+': '+covers[0][1] :
+  covers.slice(0,10).map(([number, line]) => 'line '+number+': '+around(line, part)).join('\n  ')+
   (covers.length > 10 ? '\n  and '+(covers.length-10)+' more' : '')
 const revisionOf = (path, commit) => read(path, commit).revision
 
@@ -138,9 +143,10 @@ async function main() {
   if (rest.length && !dry) {
     const found = rest.map(path => ({source:name+':'+path, ...read(path)}))
     const missing = found.filter(item => item.revision === 'removed')
-    if (missing.length) throw new Error('Not at HEAD: '+missing.map(({source, anchors}) => source+(anchors ? ' (its sections: '+anchors.join(', ')+')' : '')).join(', '))
     // What a part covers goes beside the answer, so nobody relies on a line that is not in it.
     for (const {source, ...part} of found) if (part.covers) console.error(source+' covers '+described(part))
+    // One wrong path among many: the others are described above, and no list is printed that lacks it.
+    if (missing.length) throw new Error('Not at HEAD: '+missing.map(({source, anchors}) => source+(anchors ? ' (its sections: '+anchors.join(', ')+')' : '')).join(', '))
     return console.log(JSON.stringify(found.map(({source, revision}) => ({source, revision}))))
   }
   const call = connect()

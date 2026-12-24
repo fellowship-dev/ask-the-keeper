@@ -523,6 +523,10 @@ ferry:src/limits.js#CUTOFF covers line 1: export const CUTOFF = 30
 ferry:src/limits.js#BIKES covers line 2: export const BIKES = 6
 `)
   await assert.rejects(name('terms.md#prices','terms.md#pets'),/Not at HEAD: ferry:terms\.md#prices \(its sections: terms, refunds--changes, how, pets, refunds--changes-1\)\n/)
+  // One wrong path does not hide what the right ones cover, and gives no list that lacks it.
+  const partly = await ask('terms.md#prices',"src/limits.js#BIKES").catch(error => error)
+  assert.deepEqual([partly.code,partly.stdout],[1,''])
+  assert.match(partly.stderr,/^ferry:src\/limits\.js#BIKES covers line 2: export const BIKES = 6\nNot at HEAD: ferry:terms\.md#prices \(/)
   await assert.rejects(name('src#CUTOFF'),/Name a file before the #/)
   await assert.rejects(name('terms.md','--dry-run'),/Usage/)
 
@@ -553,7 +557,15 @@ ferry:src/limits.js#BIKES covers line 2: export const BIKES = 6
   // Windows line endings are the same text. Anchors are those GitHub gives.
   await writeFile(join(repo,'anchors.markdown'),'## Año nuevo\r\n\r\nClosed.\r\n\r\n## 🚢 Ferry\r\n## See [fares](fares.md) now\r\n## `npm run` _now_ snake_case\r\n')
   await writeFile(join(repo,'unix.md'),'## Año nuevo\n\nClosed.\n')
+  // The text that names a part is in view, however long its line is.
+  const long = (before, after) => 'a'.repeat(before)+' CUTOFF = 30 '+'b'.repeat(after)
+  await writeFile(join(repo,'long.txt'),[long(400,400),long(400,2),long(2,400)].join('\n'))
   await commit('Anchors')
+  // A space in the text counts: it tells CUTOFF from the longer name before it.
+  await writeFile(join(repo,'names.txt'),'CUTOFF_NIGHT'+'a'.repeat(300)+'CUTOFF = 30')
+  await commit('Names')
+  assert.match((await ask('names.txt#CUTOFF ')).stderr,/covers line 1: …a+CUTOFF = 30\n$/)
+  assert.equal((await ask('long.txt#CUTOFF')).stderr,'ferry:long.txt#CUTOFF covers line 1: …'+long(59,88)+'…\n  line 2: …'+long(145,2)+'\n  line 3: '+long(2,145)+'…\n')
   const [windows, unix] = await name('anchors.markdown#año-nuevo','unix.md#año-nuevo','anchors.markdown#-ferry','anchors.markdown#see-fares-now','anchors.markdown#npm-run-now-snake_case')
   assert.equal(windows.revision,unix.revision)
 
