@@ -1,7 +1,7 @@
 import {Buffer} from 'node:buffer'
 import {isWordmark} from '../public/header.js'
 import {languageBase} from '../public/format.js'
-import {shipped} from '../public/strings.js'
+import {shipped, text} from '../public/strings.js'
 import {Problem, pairs} from './store.js'
 
 // LANGUAGES lists the site's languages, the default first. Without a usable entry the site has the one language LOCALE names.
@@ -34,7 +34,8 @@ export async function branding(db,env,lang) {
       const {results} = await db.prepare(`SELECT DISTINCT json_extract(o.live,'$.category') AS original,json_extract(a.live,'$.category') AS topic
         FROM translations t JOIN answers a ON a.id=t.id JOIN answers o ON o.id=t.origin WHERE t.lang=? AND a.live IS NOT NULL AND o.live IS NOT NULL
         ORDER BY topic`).bind(locale).all()
-      site.topics = site.topics.flatMap(name => results.filter(row => row.original === name).map(row => row.topic))
+      // A guide without a topic is found under the general one of its language.
+      site.topics = [...new Set(site.topics.flatMap(name => results.filter(row => (row.original || text(first).general) === name).map(row => row.topic || text(locale).general)))]
     }
     if (site.guides) site.guides = site.guides.flatMap(slug => links.filter(pair => pair.lang === locale && pair.original === slug).map(pair => pair.slug))
   }

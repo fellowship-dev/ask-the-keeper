@@ -197,10 +197,14 @@ try {
   await editor.locator('#publish').click()
   await editor.locator('#message',{hasText:'Published. It is still marked Check due'}).waitFor()
   await editor.locator('#sourceChanges',{hasText:'Mondays'}).waitFor()
-  await editor.locator('#message').scrollIntoViewIfNeeded()
   await shot(editor,'desktop-still-due')
+  // On a phone too, the message is in sight beside the button it names.
   await editor.setViewportSize(mobile)
-  await editor.locator('#message').scrollIntoViewIfNeeded()
+  await editor.locator('#correct').scrollIntoViewIfNeeded()
+  for (const id of ['message','correct']) assert(await editor.locator('#'+id).evaluate(el => {
+    const {top,bottom,left,right} = el.getBoundingClientRect()
+    return top >= 0 && bottom <= innerHeight && el.contains(document.elementFromPoint((left+right)/2,(top+bottom)/2))
+  }),id+' is out of sight at 390')
   await shot(editor,'mobile-still-due')
   await editor.setViewportSize(desktop)
   await editor.locator('#correct').click()
