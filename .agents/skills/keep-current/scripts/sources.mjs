@@ -106,7 +106,7 @@ function read(path, commit = 'HEAD') {
 // What a part covers, for whoever has to judge whether it still decides the text.
 // A long line is cut around the text that names the part, because what decides it can stand far to the right.
 function around(line, part) {
-  const text = line.trim(), start = Math.max(0, Math.min(text.indexOf(part.trim())-60, text.length-160))
+  const text = line.trim(), at = line.indexOf(part)-line.search(/\S/), start = Math.max(0, Math.min(at-60, text.length-160))
   return (start ? '…' : '')+text.slice(start,start+160)+(start+160 < text.length ? '…' : '')
 }
 const described = ({covers, section, part}) => section ? 'lines '+covers[0][0]+' to '+covers.at(-1)[0]+': '+covers[0][1] :

@@ -49,9 +49,9 @@ localize({locale:navigator.language})
 function notice(text = '', error = false) {
   $('message').textContent = text
   $('message').classList.toggle('error', error)
-  // The message stays at the top. What the keyboard reaches next must not end up under it.
-  document.documentElement.style.scrollPaddingTop = $('message').offsetHeight+'px'
 }
+// The message stays at the top, at any width. What the keyboard reaches next must not end up under it.
+new ResizeObserver(() => { document.documentElement.style.scrollPaddingTop = $('message').offsetHeight+'px' }).observe($('message'))
 async function request(path, body) {
   const headers = {}
   if (token && /^\/api\/(manage|pictures)/.test(path)) headers.Authorization = 'Bearer ' + token

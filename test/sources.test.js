@@ -561,6 +561,10 @@ ferry:src/limits.js#BIKES covers line 2: export const BIKES = 6
   const long = (before, after) => 'a'.repeat(before)+' CUTOFF = 30 '+'b'.repeat(after)
   await writeFile(join(repo,'long.txt'),[long(400,400),long(400,2),long(2,400)].join('\n'))
   await commit('Anchors')
+  // A space in the text counts: it tells CUTOFF from the longer name before it.
+  await writeFile(join(repo,'names.txt'),'CUTOFF_NIGHT'+'a'.repeat(300)+'CUTOFF = 30')
+  await commit('Names')
+  assert.match((await ask('names.txt#CUTOFF ')).stderr,/covers line 1: …a+CUTOFF = 30\n$/)
   assert.equal((await ask('long.txt#CUTOFF')).stderr,'ferry:long.txt#CUTOFF covers line 1: …'+long(59,88)+'…\n  line 2: …'+long(145,2)+'\n  line 3: '+long(2,145)+'…\n')
   const [windows, unix] = await name('anchors.markdown#año-nuevo','unix.md#año-nuevo','anchors.markdown#-ferry','anchors.markdown#see-fares-now','anchors.markdown#npm-run-now-snake_case')
   assert.equal(windows.revision,unix.revision)
