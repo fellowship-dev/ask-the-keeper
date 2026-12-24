@@ -197,6 +197,8 @@ async function studio(page, device) {
   await page.locator('#title:focus').waitFor()
   assert.equal(await page.locator('#state').innerText(), t('published'))
   assert.equal(await page.locator('#preview').innerText(), t('preview'))
+  // With the languages above the editor it is taller than the screen, and its actions are still in sight.
+  assert.deepEqual(await page.locator('#preview').evaluate(el => [scrollY,el.getBoundingClientRect().bottom <= innerHeight]), [0,true])
   assert.deepEqual(await page.locator('#tabs button').evaluateAll(tabs => tabs.map(tab => tab.firstChild.textContent)), ['Español','English','Deutsch'])
   await library()
   assert.equal(await page.locator('#filter').getAttribute('placeholder'), t('filter'))
