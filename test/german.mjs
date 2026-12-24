@@ -215,8 +215,15 @@ async function studio(page, device) {
   await page.locator('#publicNote',{hasText:t('behindNote')+'Englisch, Deutsch.'}).waitFor()
   assert.equal(await page.locator('#review .primary:visible').count(), 1)
   await allGerman()
+  // Another guide waits, so the reviewer is offered it, in words that fit.
+  const extra = await save({title:'¿Hay cafetería a bordo?',body:'Sí, en la cubierta principal.',category:salida.category})
   await page.locator('#publish').click()
   await message('published')
+  await page.locator('#next:focus').waitFor()
+  assert.equal(await page.locator('#next').innerText(), t('nextDraft').replace('{count}','1'))
+  await allGerman()
+  await capture(page, device+'-studio-de-next')
+  await manage({action:'delete',id:extra.id,version:extra.version})
   await library()
   assert.deepEqual(await chips().allInnerTexts(), ['ES · '+t('published'),'EN · '+t('behind'),'DE · '+t('behind')])
   // On the original, one line names the translations that are behind and opens each.

@@ -171,8 +171,8 @@ async function studio(editor, visitor, device) {
   await capture(editor,device+'-preview')
   await editor.locator('#publish').click()
   await editor.locator('#copy:enabled').waitFor()
-  // Nothing else waits on the first pass. On the second, the guide the first one withdrew does.
-  assert.equal(await editor.locator('#next').isVisible(),device==='mobile')
+  // Another draft is offered only while one waits. The team walk can have left some.
+  assert.equal(await editor.locator('#next').isVisible(),await editor.locator('#waiting [data-need=draft]').count() > 0)
   await capture(editor,device+'-published')
   const url = await editor.locator('#live').getAttribute('href')
   assert.match(url,/^\/a\/[a-z0-9-]+$/)
