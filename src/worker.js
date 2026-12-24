@@ -1,8 +1,8 @@
 import {branding} from './branding.js'
 import {database} from './store.js'
-import {membership,owner,team,pendingInvite} from './team.js'
+import {connected,connections,membership,owner,pendingInvite,team} from './team.js'
 import {betterAuth} from 'better-auth/minimal'
-import {OAuthProvider} from '@cloudflare/workers-oauth-provider'
+import {OAuthProvider,getOAuthApi} from '@cloudflare/workers-oauth-provider'
 import {page} from './consent.js'
 import app from './app.js'
 
@@ -73,15 +73,15 @@ async function consent(req,env,email) {
   const {request,headers} = await oauth.approveConsent(req,handle,{scope:['mcp']})
   const {clientName} = await oauth.describeConsent(request)
   const {redirectTo} = await oauth.completeAuthorization({
-    request,userId:email,metadata:{},scope:request.scope,
-    props:{email,member:member.id,agent:clientName.slice(0,120),until:Date.now()+30*86400000}
+    request,userId:email,metadata:{member:member.id},scope:request.scope,
+    props:{email,member:member.id,agent:clientName.slice(0,120),until:Date.now()+connected}
   })
   headers.set('Location',redirectTo)
   return new Response(null,{status:302,headers})
 }
 
-function provider(origin,identify) {
-  return new OAuthProvider({
+function approvals(origin,identify) {
+  return {
     apiRoute:'/mcp', authorizeEndpoint:'/authorize', tokenEndpoint:'/oauth/token',
     clientRegistrationEndpoint:'/oauth/register', clientIdMetadataDocumentEnabled:false,
     scopesSupported:['mcp'],requiredScopes:['mcp'],allowTokenExchangeGrant:false,
@@ -96,7 +96,7 @@ function provider(origin,identify) {
       if (new URL(req.url).pathname!=='/authorize') return error(404)
       return consent(req,env,await identify(req,env))
     }}
-  })
+  }
 }
 
 export function worker(identify) {
@@ -121,6 +121,7 @@ export function worker(identify) {
       if (!enabled) return app.fetch(req,env,undefined,ctx)
       if (path.startsWith('/api/auth/')) return await login(req,env,path)
       if (path==='/api/team') return await team(req,env,await identify(req,env))
+      if (path==='/api/connections') return await connections(req,env,await identify(req,env),getOAuthApi(approvals(origin,identify),env))
       const authorization = req.headers.get('authorization')
       if ((path==='/api/manage' || path==='/api/pictures') && !authorization) {
         if (req.method!=='GET' && req.headers.get('origin')!==origin) return error(403)
@@ -131,7 +132,7 @@ export function worker(identify) {
       }
       if (path==='/mcp' && env.AGENT_TOKEN && authorization==='Bearer '+env.AGENT_TOKEN) return app.fetch(req,env,undefined,ctx)
       if (path==='/mcp' || path==='/authorize' || path.startsWith('/oauth/') || path.startsWith('/.well-known/')) {
-        return await provider(origin,identify).fetch(req,env,ctx)
+        return await new OAuthProvider(approvals(origin,identify)).fetch(req,env,ctx)
       }
       return app.fetch(req,env,undefined,ctx)
     } catch { return error(400) }

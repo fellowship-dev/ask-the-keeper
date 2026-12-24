@@ -166,6 +166,12 @@ try {
   await page.unroute('**/api/auth/sign-in/social')
   await page.setViewportSize({width:1280,height:720})
   await page.setExtraHTTPHeaders(guest)
+  const exchange = async code=>{
+    const token = await api.post('/oauth/token',{form:{client_id,redirect_uri,resource,code_verifier,grant_type:'authorization_code',code}})
+    assert.equal(token.status(),200)
+    return {authorization:'Bearer '+(await token.json()).access_token}
+  }
+  const connections = async headers=>(await (await api.get('/api/connections',{headers})).json()).connections
   for (const action of ['Cancel','Allow access']) {
     await page.goto(url)
     assert.equal(await page.locator('h1').innerText(),'Connect an app to Cove Ferry?')
@@ -180,10 +186,7 @@ try {
     const params = target.searchParams
     assert.equal(params.get('state'),'ferry')
     if (action==='Cancel') { assert.equal(params.get('error'),'access_denied'); continue }
-    const token = await api.post('/oauth/token',{form:{client_id,redirect_uri,resource,code_verifier,
-      grant_type:'authorization_code',code:params.get('code')}})
-    assert.equal(token.status(),200)
-    const headers = {authorization:'Bearer '+(await token.json()).access_token}
+    const headers = await exchange(params.get('code'))
     assert.equal((await api.get('/api/manage',{headers})).status(),401)
     const result = await api.post('/mcp',{headers,data:{jsonrpc:'2.0',id:1,method:'tools/list'}})
     assert.equal(result.status(),200)
@@ -207,6 +210,49 @@ try {
     await remove(membership)
     const newMembership = await invite()
     assert.equal((await check()).status(),403)
-    await remove(newMembership)
+    // An approval from before the removal no longer works, so it is not listed.
+    assert.deepEqual(await connections(guest),[])
+    // Two apps, one ended in Studio: that one stops, the other goes on.
+    const approved = []
+    for (const _ of ['kept','ended']) {
+      await page.goto(url)
+      await page.getByText('Allow access',{exact:true}).click()
+      await page.waitForURL(u=>u.href.startsWith(redirect_uri))
+      approved.push(await exchange(new URL(page.url()).searchParams.get('code')))
+    }
+    const works = headers=>api.post('/mcp',{headers,data:{jsonrpc:'2.0',id:4,method:'tools/list'}}).then(r=>r.status())
+    assert.deepEqual([await works(approved[0]),await works(approved[1])],[200,200])
+    const [one,two] = await connections(guest)
+    assert.deepEqual([one.person,one.agent,one.until-one.since],[guest['x-test-user'],'Ferry',30*86400000])
+    // The owner sees a member's connections. Another member sees and ends only their own.
+    assert.deepEqual((await connections(user)).map(c=>c.id).sort(),[one.id,two.id].sort())
+    const other = {'x-test-user':'purser@example.org'}
+    const invited = (await (await team(user,{action:'invite',email:other['x-test-user']})).json()).members.find(m=>m.email===other['x-test-user'])
+    assert.equal((await team(other,{action:'accept',id:invited.id})).status(),200)
+    assert.deepEqual(await connections(other),[])
+    const end = (headers,data)=>api.post('/api/connections',{headers:{origin:base,...headers},data:{action:'end',...data}}).then(r=>r.status())
+    assert.equal(await end(other,{id:one.id,person:guest['x-test-user']}),403)
+    assert.equal(await end({...guest,origin:'https://elsewhere.example'},{id:one.id,person:guest['x-test-user']}),403)
+    assert.equal((await api.get('/api/connections')).status(),401)
+    assert.equal((await connections(guest)).length,2)
+    const studio = await ctx.newPage()
+    studio.setDefaultTimeout(8000)
+    studio.on('dialog',dialog=>dialog.accept())
+    await studio.setExtraHTTPHeaders(guest)
+    for (const [device,width,height] of sizes) {
+      await studio.setViewportSize({width,height})
+      await studio.goto('/studio')
+      await studio.locator('#workspace').waitFor()
+      await studio.click('#options')
+      await studio.click('#agent')
+      await studio.locator('#connected section').nth(1).waitFor()
+      await capture(studio,'test-results/'+device+'-connections.jpg')
+    }
+    await studio.locator('#connected .remove').first().click()
+    await studio.locator('#connectedNote',{hasText:copy.connectionEnded[0]}).waitFor()
+    assert.equal(await studio.locator('#connected section').count(),1)
+    assert.deepEqual((await Promise.all(approved.map(works))).sort(),[200,401])
+    await team(user,{action:'remove',id:invited.id,active:true})
+    await team(user,{action:'remove',id:(await (await api.get('/api/team',{headers:user})).json()).members.find(m=>m.email===guest['x-test-user']).id,active:true})
   }
 } finally { callback.close(); await browser.close() }
