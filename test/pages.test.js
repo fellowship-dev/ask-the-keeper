@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFile} from 'node:fs/promises'
+import {readFile, readdir} from 'node:fs/promises'
 import {page,discovery,agentText} from '../src/pages.js'
 import {blockEnd, excerpt, markup} from '../public/format.js'
 
@@ -74,6 +74,17 @@ test('a link in a translation opens the guide in the same language where it is p
     {slug:'precio',title:'Precio',body:'5',updated:1000,alternates:{de:'/de/a/preis'}}]
   const plain = await (await page(assets,new URL(origin+'/a/cambio'),spanish,original)).text()
   assert.ok(plain.includes('<a href="/de/a/preis"') && plain.includes('<a href="/a/precio#section-3"'))
+})
+
+test('no file for readers looks behind in a pattern, which stops Safari before 16.4', async () => {
+  for (const file of await readdir('public')) assert.doesNotMatch(await readFile('public/'+file,'utf8'), /\(\?<[=!]/, file)
+})
+
+test('a bracket before a link is text', () => {
+  assert.equal(markup('![Step [1](/media/x.png)'),'<p><img loading="lazy" src="/media/x.png" alt="Step [1"></p>')
+  assert.equal(excerpt('![Step [1](/media/x.png) and [[prices](https://example.org/p)]',100),'Step [1 and [prices]')
+  assert.equal(markup('[See [prices](https://example.org/p)]'),'<p>[See <a href="https://example.org/p" rel="noreferrer">prices</a>]</p>')
+  assert.equal(markup('Press [ to open the [menu](/a/menu).'),'<p>Press [ to open the <a href="/a/menu" rel="noreferrer">menu</a>.</p>')
 })
 
 test('guide markup escapes text and restricts embedded media to local paths',()=>{

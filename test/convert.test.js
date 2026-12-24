@@ -261,7 +261,11 @@ test('an address of the wrong kind stops the script, and the command prints JSON
   assert.deepEqual([code, JSON.parse(stdout).body], [0, 'Boats leave hourly.'])
   const both = await run(JSON.stringify({links:{'/b':'/a/boats'}, articles:[{html:'<a href="/b">Boats</a>', url}, {html:'<p>Two</p>', url}]}))
   assert.deepEqual(JSON.parse(both.stdout).map(one => [one.url, one.body]), [[url, '[Boats](/a/boats)'], [url, 'Two']])
-  assert.match((await run(JSON.stringify({articles:[{html:'<p>One</p>'}, {title:'Two'}]}))).stderr, /^Article 2 \(Two\): Give the HTML/)
+  const some = await run('\ufeff'+JSON.stringify({articles:[{html:'<p>One</p>'}, {title:'Two'}, null, {html:'<p>Four</p>', title:5}, {html:'<p>Five</p>'}]}))
+  assert.equal(some.code, 1)
+  assert.match(some.stderr, /^Article 2 \(Two\): Give the HTML.*\nArticle 3 \(no address\): Give each article as an object.*\nArticle 4 \(5\): `title` has to be text\.\n$/)
+  assert.deepEqual(JSON.parse(some.stdout).map(one => one.body ?? one.error.slice(0,9)), ['One','Article 2','Article 3','Article 4','Five'])
+  assert.match((await run(JSON.stringify({articles:{}}))).stderr, /`articles` has to be a list/)
   assert.match((await run(JSON.stringify({settled:['table'], articles:[]}))).stderr, /`settled` inside each article/)
   const refused = await run('{}')
   assert.deepEqual([refused.code, refused.stderr], [1, 'Give the HTML of the article as `html`.\n'])
@@ -358,4 +362,90 @@ test('no mark of the format comes from text that was typed', () => {
 test('an odd tag name is text and a very long article is refused with its size', () => {
   assert.equal(from('<p>One <constructor>two</constructor></p>').body, 'One two')
   assert.throws(() => from('x'.repeat(1000001)), /The article has 1000001 characters and the script reads up to 1000000/)
+})
+
+test('a field that is empty or a number is read, and one of the wrong type is named', () => {
+  assert.equal(from('<h1>One</h1>', {title:null, updated:null, note:null, settled:null, links:null, pictures:null}).body, '## One')
+  for (const updated of [1735000000, '1735000000', 1735000000000]) assert.match(from('<p>x</p>', {updated}).reason, /last changed 2024-12-24\./)
+  assert.equal(from('<a href="https://ferry.example/">Go</a>', {url:null}).body, '[Go](https://ferry.example/)')
+  for (const [field, value] of Object.entries({title:5, note:{}, url:'/articles/1', links:[], pictures:'x', settled:'table', updated:{}})) {
+    assert.throws(() => from('<p>x</p>', {[field]:value}), new RegExp('^Error: `'+field+'` has to be'), field)
+  }
+})
+
+test('text that a style moves, cuts off or makes transparent is left out and named', () => {
+  for (const style of ['position:absolute;left:-9999px','position:fixed;top:-10000px','position:absolute; left:-999em','margin-left:-9999px','transform:translateX(-9999px)',
+    'height:0;overflow:hidden','max-height: 0px; overflow-y: hidden; transition: max-height .2s','overflow:hidden;width:1px;height:1px','position:absolute;clip:rect(0, 0, 0, 0)',
+    'position:absolute;clip:rect(1px 1px 1px 1px)','clip-path:inset(50%)','display:none!important;display:block','left:-9999px ! important;left:0;position:absolute','text-indent:-9999px','color:transparent','color:rgba(0,0,0,0)','opacity:.0','display:/**/none']) {
+    const result = from('<p>Open.</p><div style="'+style+'">Staff <b>4471</b></div>')
+    assert.equal(result.body, 'Open.', style)
+    assert.match(text(result,'hidden'), /Staff 4471/, style)
+    const block = from('<style>p{color:red} .staff{'+style+'}</style><p class="staff">4471</p>')
+    assert.deepEqual([block.body, kinds(block)], ['4471', ['style']], style)
+    // The warning quotes the rule that hides, not the start of the block.
+    assert.ok(text(block,'style').endsWith(': .staff{'+style+'}'), text(block,'style'))
+  }
+  assert.equal(from('<p>Open<span style="position:absolute;width:1px;height:1px;overflow:hidden">4471</span></p>').body, 'Open')
+})
+
+test('a style that only resembles a hiding one keeps the text', () => {
+  for (const style of ['left:-9999px','position:relative;top:-10px','height:0','height:0;min-height:40px;overflow:hidden','max-height:200px;overflow:hidden','opacity:.05','font-size:0.9em',
+    'text-indent:-20px','margin-left:36pt;text-indent:-18.0pt','clip-path:none','clip:rect(0,0,0,0)','position:absolute;clip:auto','background-color:transparent','color:rgb(255,0,0)',
+    'color:transparent;-webkit-background-clip:text','margin-left:-9999px;padding-left:9999px','position:relative;left:-9999px;left:0','display:none;display:block','display:none!important;display:block!important','display:block!important;display:none']) {
+    assert.deepEqual(from('<div style="'+style+'">Boats leave hourly.</div>'), {...from('<div>Boats leave hourly.</div>')}, style)
+  }
+  assert.equal(from('<p><span style="height:0;overflow:hidden">Boats</span> leave.</p>').body, 'Boats leave.')
+  assert.deepEqual(kinds(from('<div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden"><iframe style="position:absolute" src="https://v.example/a"></iframe></div>')), ['embed'])
+  // Something inside shows again: the text stays, and the warning asks for a look.
+  for (const html of ['<div style="position:relative;left:-9999px">Staff<p style="position:relative;left:9999px">Boats</p></div>','<p style="text-indent:-9999px">Staff<br>Boats</p>','<span style="margin-left:-9999px">Staff<p>Boats</p></span>',
+    '<div style="height:0;overflow:hidden">Staff<p style="position:absolute">Boats</p></div>','<p style="color:transparent">Staff <a href="https://ferry.example/">Boats</a></p>']) {
+    const result = from(html)
+    assert.match(result.body, /Staff[^]*Boats/, html)
+    assert.match(text(result,'style'), /may show again.*Staff ?Boats/, html)
+  }
+})
+
+test('a very long style is read in time', () => {
+  const start = performance.now()
+  const result = from('<div style="position:relative;left:-9999px">Staff<p style="transform:'+'translate'.repeat(100000)+'">4471</p></div>')
+  assert.deepEqual([result.body, kinds(result)], ['', ['hidden']])
+  assert.ok(performance.now()-start < 5000)
+})
+
+test('parts out of sight inside each other are named once', () => {
+  const off = '<div style="position:relative;left:-9999px">'
+  const result = from(off.repeat(150)+'Staff<p style="position:relative;left:9999px">Boats</p>'+'</div>'.repeat(150))
+  assert.deepEqual([result.body, kinds(result)], ['Staff\n\nBoats', ['style']])
+})
+
+test('the markup of real exports keeps its lines, headings, links and pictures', async t => {
+  for (const [name, html, body, warned, more] of [
+    ['an anchor without an end','<a name="x"/><h2>Fares</h2><p>Adults 14.</p><p>Children 7.</p>','## Fares\n\nAdults 14.\n\nChildren 7.',[]],
+    ['a code block with a backtick','<pre>it`s\nnpm start</pre>','it`s\nnpm start',['code']],
+    ['a code block with a link','<pre><a href="https://ferry.example/">x</a>\nls</pre>','[x](https://ferry.example/)\nls',['code']],
+    ['a code block that is only a picture','<pre><img src="/m.png"></pre>','',['picture']],
+    ['a code block with an element per line','<pre><div>npm install</div><div>npm start</div></pre>','`npm install`\n`npm start`',['code']],
+    ['a code block with a style per line','<pre><span style="display:block">npm install</span><span>npm start</span></pre>','`npm install`\n`npm start`',['code']],
+    ['a CDATA part','<p>Run</p><![CDATA[echo > a]]><p>Done</p>','Run\n\nDone',['broken']],
+    ['a heading that is a button','<h3><button>How do I pay?<span aria-hidden="true">+</span></button></h3><p>By card.</p>','## How do I pay?\n\nBy card.',[]],
+    ['a link that is a button','<a href="https://ferry.example/"><button>Book</button></a>','[Book](https://ferry.example/)',[]],
+    ['a table head that is a button','<table><tr><th><button>Port</button></th><th>Fare</th></tr><tr><td>Merrin</td><td>14</td></tr></table>','| Port | Fare |\n| --- | --- |\n| Merrin | 14 |',[]],
+    ['two cards','<a href="https://ferry.example/a"><p>One</p></a><a href="https://ferry.example/b"><p>Two</p></a>','[One](https://ferry.example/a)\n\n[Two](https://ferry.example/b)',[]],
+    ['a span with a line of its own','<p>Rent<span style="display:block">Open</span></p>','Rent\n\nOpen',[]],
+    ['a span with a line of its own in a heading','<h2>Rent<span style="display:block">Open</span></h2>','## Rent Open',[]],
+    ['the name of a group of fields','<fieldset><legend>Hours</legend>Daily</fieldset>','Hours\n\nDaily',[]],
+    ['a line break of Word','<p>Gate\x0bClose</p>','Gate Close',[]],
+    ['a playlist','<iframe src="https://www.youtube.com/embed/videoseries?list=PL1"></iframe>','[www.youtube.com](https://www.youtube.com/embed/videoseries?list=PL1)',['embed']],
+    ['a video that is not listed','<iframe src="https://player.vimeo.com/video/7697?h=82ab"></iframe>','[vimeo.com](https://vimeo.com/7697/82ab)',['embed']],
+    ['a copy from Google Docs','<b style="font-weight:normal"><p>One.</p><p>Two <b>key</b>.</p></b>','One.\n\nTwo **key**.',[]],
+    ['two dated addresses','<a href="/20231225-outage">Outage</a>','Outage',['link'],{links:{'/20231225-release':'/a/release'}}],
+    ['a picture that loads late','<img data-src="/m.png"><noscript><img src="/m.png"></noscript>','![Map](/media/m.png)',[],{pictures:{'/m.png':'![Map](/media/m.png)'}}],
+    ['a picture only for readers without scripts','<noscript><img src="/m.png"></noscript>','![Map](/media/m.png)',[],{pictures:{'/m.png':'![Map](/media/m.png)'}}],
+    ['steps from zero','<ol start="0"><li>Zero</li><li>One</li></ol>','**0.** Zero\n\n**1.** One',[]],
+    ['steps that count down','<ol reversed><li>Two</li><li>One</li></ol>','**2.** Two\n\n**1.** One',[]],
+    ['a mail link without an address','<a href="mailto:?subject=Look">Tell a friend</a>','Tell a friend',[]]
+  ]) await t.test(name, () => {
+    const result = from(html, more)
+    assert.deepEqual([result.body, kinds(result)], [body, warned])
+  })
 })
