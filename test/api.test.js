@@ -351,6 +351,13 @@ test('a writer saves drafts while publishing, unpublishing and branding need a r
     [2, 'publish', 'reviewer@example.org', null, null, []], [1, 'save', 'writer@example.org', null, null, []]
   ])
   assert.ok(history.every(h => Number.isSafeInteger(h.time) && !('snapshot' in h)))
+  // A writer can take up the text that was public. Every other version keeps none.
+  assert.deepEqual(history.map(h => h.kept), [false,false,true,false])
+  const {text} = await json(as('writer', undefined, path+'&version=2'))
+  assert.deepEqual(text, Object.fromEntries(['title','body','product','category','keywords'].map(key => [key,sailing[key] ?? ''])))
+  for (const none of ['1','3','4','9','x']) assert.equal((await as('writer', undefined, path+'&version='+none)).status, 404)
+  assert.equal((await call(path+'&version=2')).status, 401)
+  assert.equal((await call(path+'&version=2', undefined, env.AGENT_TOKEN)).status, 401)
   const {results} = await env.DB.prepare('SELECT version,snapshot FROM history WHERE article=? AND snapshot IS NOT NULL').bind(draft.id).all()
   assert.equal(results.length, 1)
   assert.equal(results[0].version, 2)
@@ -1477,4 +1484,19 @@ test('search and the due list follow the language an agent names', async t => {
   const checked = await read('record_check', {id:live.id, lang:'en', reason})
   assert.deepEqual([checked.lang, checked.behind, checked.checked.reason], ['en', false, reason])
   assert.deepEqual(await read('list_due', {lang:'en'}), [])
+})
+
+test('an earlier text of a translation comes back only while its draft follows the same original', async t => {
+  const {env, call, json, save, publish, manage, translate} = bilingual(t)
+  const original = await publish(await save(guide))
+  const {article:draft} = await json(translate(original))
+  const first = await publish(draft)
+  const past = async () => (await json(call('/api/manage?history='+first.id, undefined, env.EDITOR_TOKEN))).history.filter(h => h.kept).map(h => h.version)
+  assert.deepEqual(await past(), [first.version])
+  const {article:reworded} = await json(manage({action:'save', article:{...first, body:'Open your profile.'}}))
+  assert.deepEqual(await past(), [first.version])
+  const moved = await publish(await save({...original, body:'Abre tu perfil.'}))
+  await json(manage({action:'save', article:{...reworded, basis:moved.publishedVersion}}))
+  assert.deepEqual(await past(), [])
+  assert.equal((await call('/api/manage?history='+first.id+'&version='+first.version, undefined, env.EDITOR_TOKEN)).status, 404)
 })

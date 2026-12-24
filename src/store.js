@@ -193,10 +193,21 @@ export async function behindTranslations(db, days, languages, lang) {
   })
 }
 
+// The published texts someone can take up again. One of a translation that followed another version of its original than the
+// draft does is left out: saved now, it would count as saying what the current original says.
+const kept = `h.snapshot IS NOT NULL AND json_extract(h.snapshot,'$.basis') IS json_extract(a.draft,'$.basis')`
 export async function history(db, article) {
-  const {results} = await db.prepare(`SELECT version,action,person,agent,reason,sources,time FROM history
-    WHERE article=? ORDER BY time DESC,rowid DESC LIMIT 50`).bind(article).all()
-  return results.map(entry)
+  const {results} = await db.prepare(`SELECT h.version,h.action,h.person,h.agent,h.reason,h.sources,h.time,${kept} AS kept
+    FROM history h JOIN answers a ON a.id=h.article WHERE h.article=? ORDER BY h.time DESC,h.rowid DESC LIMIT 50`).bind(article).all()
+  return results.map(row => ({...entry(row),kept:!!row.kept}))
+}
+
+export async function publishedText(db, article, version) {
+  const row = await db.prepare(`SELECT h.snapshot FROM history h JOIN answers a ON a.id=h.article
+    WHERE h.article=? AND h.version=? AND ${kept}`).bind(article,version).first()
+  if (!row) throw new Problem(404,'That text is not available. Reload to see the current history.')
+  const text = JSON.parse(row.snapshot)
+  return Object.fromEntries(Object.keys(limits).map(key => [key,text[key] ?? '']))
 }
 
 // Whether a draft just saved is the first since its article was created, published or withdrawn.

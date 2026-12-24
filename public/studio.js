@@ -441,6 +441,16 @@ function describe(change) {
   }
   return el
 }
+// Puts a text that was public before into the editor. Saving and publishing it are ordinary steps, with their own review.
+function takeUp(article,version) {
+  if (!canLeave()) return
+  run(async () => {
+    const {text} = await request('/api/manage?'+new URLSearchParams({history:article.id,version}))
+    for (const key of Object.keys(fields)) $(key).value = text[key]
+    changed()
+    return t('textTaken')
+  }).then(() => $('title').focus())
+}
 async function listChanges(list,since,limit) {
   const article = current
   list.replaceChildren()
@@ -451,6 +461,12 @@ async function listChanges(list,since,limit) {
     list.replaceChildren(...history.filter(change=>change.version>since).slice(0,limit).map(change=>{
       const item = element('li','')
       item.append(describe(change))
+      if (list === $('changes') && change.kept && change.version !== article.version) {
+        const use = element('button',t('useText'))
+        use.type = 'button'
+        use.onclick = () => takeUp(article,change.version)
+        item.append(use)
+      }
       return item
     }))
   } catch (error) {

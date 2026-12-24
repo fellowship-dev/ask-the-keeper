@@ -3,7 +3,7 @@ import {page, discovery, agentText} from './pages.js'
 import {suggest} from '../public/search.js'
 import {articlePath, languageBase} from '../public/format.js'
 import {record} from './analytics.js'
-import {Problem, database, behindTranslations, drafts, evidence, firstDraft, history, published, pairs, mutate, matchOriginal, recordCheck, checkDays} from './store.js'
+import {Problem, database, behindTranslations, drafts, evidence, firstDraft, history, publishedText, published, pairs, mutate, matchOriginal, recordCheck, checkDays} from './store.js'
 import {rpc} from './mcp.js'
 import {notice} from './notice.js'
 
@@ -108,6 +108,8 @@ async function route(req,env,access,ctx) {
   if (read) {
     const article = url.searchParams.get('history')
     const behind = url.searchParams.get('behind')
+    const version = url.searchParams.get('version')
+    if (article && version) return Response.json({text:await publishedText(db,article,Number(version))})
     // What changed in the original of one behind translation, from the list the agent tool returns.
     if (behind) return Response.json({behind:(await behindTranslations(db,days,langs)).find(item=>item.translation?.id===behind) ?? null})
     // A site with several languages also learns which ones it is configured for, offered to readers yet or not.
