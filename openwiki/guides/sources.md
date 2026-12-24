@@ -26,6 +26,18 @@ KEEPER_URL=https://YOUR-WORKER node sources.mjs ferry --dry-run
 
 It reads AGENT_TOKEN from the environment. It compares every source that starts with `ferry:` with the files at HEAD, and prints which ones changed and which guides rely on them. Without `--dry-run` it records each change with the last commit as the reason. It calls no model, saves no draft and publishes nothing. Run it after a merge or a release, or from a scheduler. A second run records nothing new. In a shallow checkout it cannot name the commit that changed a file, so give a CI checkout its full depth.
 
+### On GitHub, by itself
+
+[This workflow](../../.agents/skills/keep-current/assets/help-sources.yml) runs the check for you. On a pull request it records nothing and puts a notice on each changed file with the guides that rely on it, so you know before you merge. When the change reaches `main` it records it, and those guides come due.
+
+1. Copy `.agents/skills/keep-current` into your product's repository, and `assets/help-sources.yml` from it into `.github/workflows/`.
+2. In that file change `ferry` to the name your sources start with. If your users get releases and not `main`, name the branch or event they get.
+3. In the repository's settings, under **Secrets and variables → Actions**, add a variable KEEPER_URL with the address of your help center and a secret AGENT_TOKEN with [the agent key](../../docs/setup.md#bring-your-own-agent).
+
+Anyone who can push a branch to that repository can use the key: it reads and replaces drafts, and never publishes. The notices name guides, and in a public repository everyone can read them. Pull requests from forks and Dependabot are skipped, because GitHub gives them no secret.
+
+### Outside a repository
+
 For a source outside a repository, a person's agent calls `record_source` with its name, the new revision and what changed.
 
 ## Settle it

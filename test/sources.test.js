@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createServer} from 'node:http'
 import {execFile} from 'node:child_process'
-import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises'
+import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {basename, join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -357,6 +357,38 @@ test('the source check compares a checkout with the recorded revisions and names
     assert.match(error.stderr,/AGENT_TOKEN has a space or a line break/)
     return !error.stderr.includes('secret')
   })
+})
+
+test('on GitHub a changed source puts a notice on its file, and the workflow to copy records only a push', async t => {
+  const {env, call, written, due} = site(t)
+  const {run, repo, git, commit, script, connected} = await checkout(t,{call,env})
+  const read = async path => JSON.parse((await run(process.execPath,[script,'ferry',path],{cwd:repo})).stdout)
+  await writeFile(join(repo,'src/fares.js'),'// Fares\nexport const days = 7\nexport const bags = 2\n')
+  await commit('Bags')
+  await written({...refund,title:'Refunds: 100% back'},await read('src/fares.js#days'))
+  await written(luggage,await read('src/fares.js#bags'))
+  await written(pets,await read('desk.md'))
+  await writeFile(join(repo,'src/fares.js'),'// Fares\nexport const days = 14\nexport const bags = 2\n')
+  await rm(join(repo,'desk.md'))
+  await commit('Refund within 14 days')
+
+  const workflow = await readFile(new URL('../.agents/skills/keep-current/assets/help-sources.yml',import.meta.url),'utf8')
+  const [, command, option] = workflow.match(/- run: node \S+(\/scripts\/sources\.mjs ferry) \$\{\{ github\.event_name == 'pull_request' && '(--dry-run)' \|\| '' \}\}\n/)
+  assert.ok(command)
+  const job = (...args) => run(process.execPath,[script,'ferry',...args],{cwd:repo,env:{...connected,GITHUB_ACTIONS:'true'}})
+  const notices = [
+    '::notice file=desk.md,title=Help center::Compare this guide with the change: Can I bring my dog?',
+    '::notice file=src/fares.js,line=2,title=Help center::Compare this guide with the change: Refunds: 100%25 back'
+  ]
+  const planned = await job(option)
+  assert.deepEqual(planned.stderr.trim().split('\n').sort(),notices)
+  assert.equal(JSON.parse(planned.stdout).changed.length,2)
+  assert.deepEqual(await due(),[])
+  assert.deepEqual((await job()).stderr.trim().split('\n').sort(),notices)
+  assert.equal((await due()).length,2)
+  assert.equal((await job()).stderr,'','a second run has nothing to say')
+  const elsewhere = await run(process.execPath,[script,'ferry','--dry-run'],{cwd:repo,env:{...connected,GITHUB_ACTIONS:''}})
+  assert.equal(elsewhere.stderr,'')
 })
 
 test('a source can be one part of a file, and a change elsewhere in the file leaves its guide alone', async t => {

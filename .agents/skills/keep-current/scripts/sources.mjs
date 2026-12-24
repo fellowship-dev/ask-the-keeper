@@ -12,6 +12,7 @@
 // After a `#` comes a part of a file: in Markdown the section under the heading with that anchor, in any other file
 // every line that contains that text. Its revision is the Git hash of the part.
 // It needs Node.js and git, calls no model, saves no draft and publishes nothing.
+// On GitHub Actions it also puts a notice on each changed file, with the guides that rely on it.
 import {execFileSync} from 'node:child_process'
 
 const run = (args, input = '') => execFileSync('git', args, {encoding:'utf8', input, stdio:['pipe','pipe','pipe'], maxBuffer:64*1024*1024})
@@ -111,6 +112,14 @@ function lastChange(path) {
 }
 const message = error => String(error.stderr || error.message).trim()
 
+// GitHub reads these lines from a job's log and shows them in the pull request, beside the file.
+function notice({path, line, guides}) {
+  const text = value => String(value).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')
+  const field = value => text(value).replace(/:/g, '%3A').replace(/,/g, '%2C')
+  console.error('::notice file='+field(path.split('#')[0])+(line ? ',line='+line : '')+',title=Help center::'+
+    text('Compare '+(guides.length === 1 ? 'this guide' : 'these guides')+' with the change: '+guides.map(({title}) => title).join(' · ')))
+}
+
 function connect(address, token) {
   const url = new URL('/mcp', address)
   if (url.protocol !== 'https:' && !['127.0.0.1','localhost','[::1]'].includes(url.hostname)) throw new Error('KEEPER_URL must use https.')
@@ -153,16 +162,20 @@ async function main() {
   const changed = [], failed = []
   const current = mine.map(item => {
     const path = item.source.slice(name.length+1)
-    try { return {...item, path, now:revisionOf(path)} } catch (error) { failed.push({source:item.source, error:message(error)}); return null }
+    try {
+      const {revision:now, covers} = read(path)
+      return {...item, path, now, line:covers?.[0][0]}
+    } catch (error) { failed.push({source:item.source, error:message(error)}); return null }
   }).filter(Boolean)
   // Another product's checkout has none of them. Recording that every source was removed would be wrong for every guide.
   if (current.some(item => item.revision !== 'removed') && current.every(item => item.now === 'removed')) throw new Error('None of the '+name+': sources exists at HEAD. Run this in the checkout of '+name+'. If they are really gone, call record_source with the revision removed.')
-  for (const {source, path, now:revision, revision:before, guides} of current) {
+  for (const {source, path, line, now:revision, revision:before, guides} of current) {
     if (revision === before) continue
     try {
       const reason = ('Source check: '+(shallow ? 'changed at or before '+head : lastChange(path) || 'the path changed')).slice(0,300).toWellFormed()
       const due = dry ? guides.filter(guide => guide.revision && guide.revision !== revision)
         : (await call('record_source', {source, revision, reason})).guides
+      if (process.env.GITHUB_ACTIONS && due.length) notice({path, line, guides:due})
       changed.push({source, before, revision, reason, guides:due.map(({id, slug, title}) => ({id, slug, title}))})
     } catch (error) { failed.push({source, error:message(error)}) }
   }

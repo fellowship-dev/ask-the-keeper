@@ -1,0 +1,27 @@
+# Tells you which help center guides a change makes stale. Copy it to .github/workflows/ in your product's repository.
+# It needs this skill at .agents/skills/keep-current there, a repository variable KEEPER_URL and a repository secret
+# AGENT_TOKEN. Change `ferry` to the name your sources start with, and `main` to the branch your users get.
+name: Help sources
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: help-sources-${{ github.ref }}
+jobs:
+  compare:
+    # Pull requests from forks and from Dependabot do not receive the secret.
+    if: github.event_name == 'push' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # A pull request only shows what would come due. A push to the branch records it.
+      - run: node .agents/skills/keep-current/scripts/sources.mjs ferry ${{ github.event_name == 'pull_request' && '--dry-run' || '' }}
+        env:
+          KEEPER_URL: ${{ vars.KEEPER_URL }}
+          AGENT_TOKEN: ${{ secrets.AGENT_TOKEN }}
