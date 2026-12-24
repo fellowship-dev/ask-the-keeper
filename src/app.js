@@ -115,7 +115,7 @@ async function route(req,env,access,ctx) {
   if (path==='/api/pictures') {
     if (read) return Response.json({pictures:await pictures(db)})
     // A picture arrives as it is. JSON names one to remove, which changes public pages.
-    if (!json(req)) return Response.json({path:await savePicture(db,url.searchParams.get('name'),await received(req,largest),by.person)})
+    if (!json(req)) return Response.json({path:await savePicture(db,await received(req,largest),by.person)})
     check(by.role==='reviewer',403,'Only a reviewer can remove a picture.')
     await removePicture(db,(await payload(req)).remove)
     return Response.json({pictures:await pictures(db)})
