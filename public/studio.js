@@ -693,10 +693,11 @@ $('delete').onclick = () => {
     await request('/api/manage',{action:'delete',id,version})
     articles = articles.filter(a => a.id !== id)
     openArticle(null)
-    if (several()) {
+    // The draft is gone whether or not the list can be read again.
+    if (several()) try {
       articles = (await request('/api/manage')).articles
       openArticle(articles.find(a => a.id === guide.id) ?? null)
-    }
+    } catch { /* The next reload shows the languages as they are. */ }
     return t('deleted')
   // The page takes no focus while it works.
   }).then(() => $(current?.id === id ? 'delete' : 'title').focus({preventScroll:true}))
@@ -885,11 +886,14 @@ function previewBrand() {
 
 $('seeBrand').onclick = () => { brandDialog.scrollTop = 0 }
 // From what readers see, never from a draft: the names of this list are public.
-let listed = ''
+let listed = '', asked = 0
 async function showTopics() {
+  const turn = ++asked
   $('topicOrder').hidden = true
   try {
     const {site,articles,signals} = await request('/api/public')
+    // The dialog was opened again meanwhile: a late answer must not replace what the owner types.
+    if (turn !== asked) return
     const topics = topicList(rank(articles,'',signals,site.locale),site)
     $('topics').value = listed = topics.join('\n')
     $('topicOrder').hidden = topics.length < 2
