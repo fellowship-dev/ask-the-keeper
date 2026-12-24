@@ -459,6 +459,7 @@ export async function mutate(db, data, by, days, languages = []) {
         live = stored.live
       }
       else if (data.taken != null) {
+        if (relies) throw new Problem(400,'A text brought back keeps the sources it had. Send taken without relies.')
         const from = Number.isSafeInteger(data.taken) && await db.prepare("SELECT snapshot FROM history WHERE article=? AND version=? AND action='publish'")
           .bind(id,data.taken).first()
         if (!from) throw new Problem(400,'Name the published version this text comes from.')
