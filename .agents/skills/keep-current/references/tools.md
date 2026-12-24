@@ -35,6 +35,7 @@ The Worker accepts the key only when AGENT_TOKEN has at least 32 characters, dif
 - With both, it replaces the draft of that article and adds one to the version. Publishing adds one more, so the version you saved is not the version a reviewer publishes. It succeeds only when `version` equals the article's current version. A published guide keeps its public text until a reviewer publishes.
 - A replacement is complete. An omitted `category` or `keywords` becomes empty. An omitted `product` keeps its value and an empty string removes it. The address never changes.
 - `publishedVersion` is null for an article that is not published: never published, or withdrawn. When it equals `version`, no edit is waiting. When `version` is higher, a draft is waiting for review.
+- A save without `relies` whose text, topic, product, search terms and `basis` equal the published ones drops the waiting draft: both numbers move to the new version, nothing waits, and translations stay as current as they were.
 - A check changes no text and no version. Only a published article can be checked.
 
 ## Several languages

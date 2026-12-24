@@ -82,6 +82,13 @@ test('a changed source makes exactly the guides that rely on it due, and history
   assert.equal((await studio(money.id)).due, true)
   assert.equal((await studio(dog.id)).sourceChanges, undefined)
 
+  // A draft put back to the published text takes along what it rested on. The guide stays due.
+  const tried = await edit(money, {body:'Ask within 14 days.'}, [at(fares,'a2'), at(desk,'d1')])
+  const back = await edit(tried, {body:refund.body})
+  assert.deepEqual([back.version === back.publishedVersion, back.due, back.sourceChanges[0].draftWaiting], [true,true,false])
+  assert.deepEqual(back.relies, money.relies)
+  Object.assign(money, {version:back.version})
+
   // A saved draft keeps the guide due until a reviewer publishes, and says that it waits.
   const draft = await edit(money, {body:'Ask within 14 days.'}, [at(fares,'a2'), at(desk,'d1')])
   assert.equal((await read('list_due'))[0].sourceChanges[0].draftWaiting, true)
@@ -93,7 +100,7 @@ test('a changed source makes exactly the guides that rely on it due, and history
 
   const {history} = await json(call('/api/manage?history='+money.id, undefined, env.EDITOR_TOKEN))
   const saves = history.filter(entry => entry.action === 'save').map(entry => entry.sources)
-  assert.deepEqual(saves, [[fares+' @ a2', desk+' @ d1'], [fares+' @ a1', desk+' @ d1']])
+  assert.deepEqual(saves, [[fares+' @ a2', desk+' @ d1'], [], [fares+' @ a2', desk+' @ d1'], [fares+' @ a1', desk+' @ d1']])
 })
 
 test('a repeated revision, an unknown source and a revert each do what they say', async t => {
