@@ -73,6 +73,10 @@ test('votes require no browser state and the report keeps historical votes separ
   assert.equal(report.totals.no,2)
   assert.equal(report.totals.helpfulRate,1/3)
   assert.equal(report.totals.readRate,null)
+  // A person in Studio reads the same report.
+  assert.deepEqual((await json(call('/api/manage?report=7',undefined,env.EDITOR_TOKEN))).report,report)
+  assert.equal((await call('/api/manage?report=7')).status,401)
+  assert.equal((await call('/api/manage?report=0',undefined,env.EDITOR_TOKEN)).status,400)
 })
 
 test('bounded topic counters reject free text and reports cover only the requested window', async t=>{
@@ -1103,14 +1107,15 @@ test('a site without LANGUAGES gets the same Studio list and the same answers fr
   now += 1000
   const draft = await save({...guide, title:'Cerrar la cuenta'})
   now += 91*86400000
-  const before = await frozen.drafts(await frozen.database(env.DB), 90)
+  // The one field added since: a guide no reader ever saw says so.
+  const before = (await frozen.drafts(await frozen.database(env.DB), 90)).map(a => a.id === draft.id ? {...a,neverPublished:true} : a)
   const listed = await json(manage())
   // Studio's whole payload is the one from before languages, plus the three site fields the setup guide declares.
   assert.deepEqual(listed, {site:{name:'Guides', description:'Ayuda', accent:'#00685e', support:'', attribution:true, logo:'', favicon:'',
     revision:0, locale:'es', languages:['es'], default:'es', base:''}, articles:before})
   assert.deepEqual(await json(call('/api/manage?behind='+live.id, undefined, env.EDITOR_TOKEN)), {behind:null})
   assert.deepEqual(Object.keys(listed.articles[0]).sort(), ['body','category','change','checked','due','id','keywords','product',
-    'published','publishedVersion','sectionIds','slug','title','updated','version'])
+    'neverPublished','published','publishedVersion','sectionIds','slug','title','updated','version'].sort())
   assert.deepEqual(await read('list_drafts'), before)
   assert.deepEqual(await read('list_due'), [{id:live.id, slug:live.slug, title:guide.title,
     url:'https://guides.example/a/cambiar-correo', published:live.published, checked:null}])
@@ -1129,7 +1134,7 @@ test('a site without LANGUAGES gets the same Studio list and the same answers fr
   assert.deepEqual(revision, (await json(manage())).articles.find(a => a.id === draft.id))
   assert.deepEqual(Object.keys(revision).sort(), Object.keys(listed.articles[0]).sort())
   const checked = await read('record_check', {id:live.id, lang:'es', reason})
-  assert.deepEqual(Object.keys(checked).sort(), Object.keys(revision).sort())
+  assert.deepEqual([...Object.keys(checked),'neverPublished'].sort(), Object.keys(revision).sort())
   // An id without `lang` is accepted as it always was.
   assert.equal((await read('record_check', {id:live.id, reason})).version, live.version)
   assert.equal((await read('save_draft', {...guide, id:revision.id, version:revision.version, reason})).version, revision.version+1)
@@ -1549,4 +1554,36 @@ test('saving the published text again drops the waiting draft and leaves its tra
   // The same words that now follow the current original still wait for a reviewer.
   const {article:follows} = await json(manage({action:'save', article:{...translation, version:open.version, basis:other.version+1}}))
   assert.deepEqual([follows.updateWaiting, follows.version > follows.publishedVersion], [true,true])
+})
+
+test('a reviewer deletes a draft no reader ever saw, and nothing else', async t => {
+  const {env, call, json, save, publish, manage, translate} = bilingual(t)
+  const drafts = async () => (await json(call('/api/manage', undefined, env.EDITOR_TOKEN))).articles
+  const remove = ({id,version}, access) => access ? call('/api/manage',{action:'delete',id,version},undefined,undefined,access) : manage({action:'delete',id,version})
+  const original = await publish(await save(guide))
+  const {article:first} = await json(translate(original,{...english,slug:'change-email'}))
+  const {article:edited} = await json(manage({action:'save',article:{...first,body:'Open your account.'}}))
+  assert.deepEqual((await drafts()).map(a => [a.id,!!a.neverPublished]).sort(), [[original.id,false],[first.id,true]].sort())
+  assert.equal((await remove(edited,{mcp:false,role:'writer',person:'writer@example.org'})).status, 403)
+  assert.equal((await remove(first)).status, 409, 'someone changed it meanwhile')
+  assert.equal((await remove(original)).status, 409)
+  assert.equal((await manage({action:'delete',id:edited.id})).status, 400)
+  assert.deepEqual(await json(remove(edited)), {deleted:edited.id})
+  assert.equal((await remove(edited)).status, 409)
+  const [left,...others] = await drafts()
+  assert.deepEqual([left.id,left.version,left.languages.en,others], [original.id,original.version,{status:'missing'},[]])
+  for (const [table,id] of [['answers','id'],['translations','id'],['history','article'],['relies','article']]) {
+    assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM '+table+' WHERE '+id+'=?').bind(edited.id).first()).n, 0, table)
+  }
+  // The language and the address are free again.
+  const {article:again} = await json(translate(original,{...english,slug:'change-email'}))
+  const live = await publish(again)
+  // Readers have seen it: unpublishing is all there is, whatever is saved later.
+  const {article:withdrawn} = await json(manage({action:'unpublish',id:live.id,version:live.version}))
+  assert.equal(withdrawn.neverPublished, undefined)
+  assert.equal((await remove(withdrawn)).status, 409)
+  // A guide from before history existed cannot prove that nobody saw it.
+  const old = await save({...guide,title:'Vieja'})
+  await env.DB.prepare('DELETE FROM history WHERE article=?').bind(old.id).run()
+  assert.equal((await remove(old)).status, 409)
 })

@@ -2,8 +2,8 @@ import {branding, languages, saveBranding, brandImage, brandCSS} from './brandin
 import {page, discovery, agentText} from './pages.js'
 import {suggest} from '../public/search.js'
 import {articlePath, languageBase} from '../public/format.js'
-import {record} from './analytics.js'
-import {Problem, database, behindTranslations, drafts, evidence, firstDraft, history, publishedText, published, pairs, mutate, matchOriginal, recordCheck, checkDays} from './store.js'
+import {record, report} from './analytics.js'
+import {Problem, database, behindTranslations, discard, drafts, evidence, firstDraft, history, publishedText, published, pairs, mutate, matchOriginal, recordCheck, checkDays} from './store.js'
 import {rpc} from './mcp.js'
 import {notice} from './notice.js'
 import {largest, picture, pictures, removePicture, savePicture} from './pictures.js'
@@ -124,6 +124,8 @@ async function route(req,env,access,ctx) {
   if (read) {
     const article = url.searchParams.get('history')
     const behind = url.searchParams.get('behind')
+    const period = url.searchParams.get('report')
+    if (period) return Response.json({report:await report(db,Number(period))})
     const version = url.searchParams.get('version')
     if (article && version) return Response.json({text:await publishedText(db,article,Number(version))})
     // What changed in the original of one behind translation, from the list the agent tool returns.
@@ -139,8 +141,12 @@ async function route(req,env,access,ctx) {
     return ctx ? ctx.waitUntil(sent) : sent
   })
   if (agent) return rpc(db,data,publicOrigin,by,days,langs,tell)
-  check(by.role==='reviewer' || data.action==='save' || data.action==='check',403,'Only a reviewer can publish, unpublish or change branding.')
+  check(by.role==='reviewer' || data.action==='save' || data.action==='check',403,'Only a reviewer can publish, unpublish, delete a draft or change branding.')
   if (data.action==='branding') return Response.json({site:await saveBranding(db,env,data.site)})
+  if (data.action==='delete') {
+    await discard(db,data)
+    return Response.json({deleted:data.id})
+  }
   if (data.action==='check' || data.action==='match') {
     const actor = {...by,...evidence(data.reason,data.sources)}
     return Response.json({article:data.action==='check' ? await recordCheck(db,data.id,actor,days,langs,data.lang,data.relies) :

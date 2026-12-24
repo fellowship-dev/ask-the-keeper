@@ -25,6 +25,7 @@
         <select id="interface"></select>
       </div>
       <button id="agent" hidden data-t="agent"></button>
+      <button id="activity" data-t="activity"></button>
       <button id="pictures" data-t="pictures"></button>
       <button id="appearance" hidden data-t="appearance"></button>
       <button id="out" hidden data-t="logout"></button>
@@ -123,6 +124,9 @@
         </div>
         <p class="hint" id="check"></p>
       </div>
+      <div class="row" id="proposal" hidden>
+        <button id="delete" data-t="deleteDraft"></button>
+      </div>
       <div id="trail" hidden>
         <div id="lastChange"></div>
         <details id="past">
@@ -210,6 +214,12 @@
   <p role="status" id="feedback"></p>
   <div id="members"></div>
   <button id="backTeam" hidden data-t="backTeam"></button>
+</dialog>
+<dialog class="panel" id="usage" aria-labelledby="usageTitle">
+  <div class="row"><h1 id="usageTitle" data-t="activity"></h1><button autofocus data-close data-t="close"></button></div>
+  <p class="hint" data-t="activityHelp"></p>
+  <p role="status" id="usageNote"></p>
+  <div id="used"></div>
 </dialog>
 <dialog class="panel" id="gallery" aria-labelledby="galleryTitle">
   <div class="row"><h1 id="galleryTitle" data-t="pictures"></h1><button autofocus data-close data-t="close"></button></div>

@@ -274,6 +274,7 @@ function openArticle(article, start = null) {
   initial = JSON.stringify(values())
   $('state').textContent = pending ? t('newTranslation') : state(article)
   $('sharing').hidden = !hasLive(article)
+  $('proposal').hidden = writer() || !article?.neverPublished
   $('due').hidden = !article?.due
   $('sourceChanges').hidden = !article?.sourceChanges
   $('sourceChanges').textContent = article?.sourceChanges ? t('sourceChanged')+article.sourceChanges.map(({source,reason}) => source+(reason ? ' ('+reason+')' : '')).join(' · ') : ''
@@ -684,6 +685,17 @@ function transition(action) {
 }
 $('publish').onclick = () => { $('review').close(); transition('publish') }
 $('withdraw').onclick = () => { if (confirm(t('withdraw'))) transition('unpublish') }
+// An agent's proposal nobody wants, or a guide started by mistake. The original of a deleted translation stays open.
+$('delete').onclick = () => {
+  if (confirm(t('confirmDelete'))) run(async () => {
+    const {id,version} = current, guide = guideOf(current)
+    await request('/api/manage',{action:'delete',id,version})
+    articles = (await request('/api/manage')).articles
+    openArticle(articles.find(a => a.id === guide.id) ?? null)
+    $('title').focus({preventScroll:true})
+    return t('deleted')
+  })
+}
 // One form takes the reason for a check and for a translation that still matches its original.
 function ask(action) {
   const match = action === 'match'
@@ -817,6 +829,34 @@ async function showPictures(change) {
     if (change) $('gallery').querySelector('[data-close]').focus()
   } catch (error) {
     $('galleryNote').textContent = error.constructor === Error ? error.message : t('offline')
+  }
+}
+// The guides readers voted against come first, as in the agent's report. Each opens in the editor.
+$('activity').onclick = async () => {
+  $('used').replaceChildren()
+  $('usageNote').textContent = t('wait')
+  $('usage').showModal()
+  try {
+    const {report} = await request('/api/manage?report=28')
+    const {searches,misses} = report.totals
+    const seen = report.articles.map(row => ({...row,article:articles.find(a => a.slug === row.slug)}))
+      .filter(({article,view,yes,no}) => article && view+yes+no)
+    $('usageNote').textContent = !searches && !seen.length ? t('noActivity') : t('searches')+searches+(misses ? ' · '+t('misses')+misses : '')
+    $('used').replaceChildren(...seen.map(({article,view,read,yes,no}) => {
+      const row = element('section',''), open = element('button',article.title)
+      open.type = 'button'
+      open.onclick = () => {
+        if (!canLeave()) return
+        $('usage').close()
+        notice()
+        openArticle(article)
+        $('title').focus({preventScroll:true})
+      }
+      row.append(open,element('small',[t('views')+view,t('reads')+read,t('yesVotes')+yes,t('noVotes')+no].join(' · ')))
+      return row
+    }))
+  } catch (error) {
+    $('usageNote').textContent = error.constructor === Error ? error.message : t('offline')
   }
 }
 $('pictures').onclick = () => {
