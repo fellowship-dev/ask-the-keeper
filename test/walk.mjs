@@ -205,7 +205,10 @@ async function studio(editor, visitor, device) {
   await editor.locator('#shown img').first().evaluate(img => img.decode())
   await capture(editor,device+'-pictures')
   editor.once('dialog', dialog => dialog.accept())
-  await editor.locator('#shown section',{hasText:title}).getByRole('button').click()
+  const unwanted = editor.locator('#shown section',{hasText:title})
+  // Two pictures no guide shows differ only by who added them and when.
+  assert.ok((await unwanted.getByRole('button').getAttribute('aria-label')).endsWith(' · '+await unwanted.locator('small').textContent()))
+  await unwanted.getByRole('button').click()
   await editor.locator('#galleryNote',{hasText:'Picture removed'}).waitFor()
   assert.equal(await editor.locator('#shown section').count(),0)
   assert.ok(await editor.locator('#gallery [data-close]').evaluate(button => button === document.activeElement),'focus stays in the dialog')

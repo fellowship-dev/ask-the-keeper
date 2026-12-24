@@ -136,9 +136,10 @@ test('a pasted address names one published original, or nothing',async()=>{
   const {slugAt}=await import('../public/format.js')
   const items=[{slug:'install',alternates:{es:'/es/a/instalar'}},{slug:'fares'}]
   for (const line of ['install',' https://help.example.org/a/install ','https://old.example.org/a/install/','https://help.example.org/a/install.md',
-    'https://help.example.org/a/install?x=1#step-2','/a/install','https://help.example.org/es/a/instalar']) assert.equal(slugAt(line,items),'install',line)
+    'https://help.example.org/a/install?x=1#step-2','/a/install?ids=1,2','/a/install#:~:text=Open,Save','/a/install','https://help.example.org/es/a/instalar']) assert.equal(slugAt(line,items),'install',line)
   for (const line of ['','https://help.example.org/','https://help.example.org/a/','https://example.org/blog/install','/a/install /a/fares',
-    '/a/install, /a/fares','/a/install,/a/fares','gone']) assert.equal(slugAt(line,items),null,line)
+    '/a/install, /a/fares','/a/install,/a/fares','/a/install;/a/fares',
+    '/a/install#step-2 /a/fares','/a/install?x=1,/a/fares','/a/install#x|/a/fares','install,fares','install fares','/a/install#a;/a/fares#b','gone']) assert.equal(slugAt(line,items),null,line)
   assert.equal(slugAt('https://help.example.org/a/gone#x',items,['gone']),'gone')
 })
 

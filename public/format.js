@@ -175,7 +175,10 @@ export function topicList(articles, site) {
 // The original an address leads to, also when it was copied from another language, from another host of this
 // help center or with a section at its end. A guide listed before keeps its place while it is not published.
 export function slugAt(line, articles, listed = []) {
-  const [,slug] = line.trim().replace(/[?#].*$/,'').match(/^(?:[^\s,]*\/a\/)?([^\s,/]+?)(?:\.md)?\/?$/) ?? []
+  const address = line.trim()
+  // Two addresses on one line: keeping only the first would lose the other without a word.
+  if (/\s/.test(address) || address.split('/a/').length > 2) return null
+  const [,slug] = address.replace(/[?#].*$/,'').match(/^(?:[^,]*\/a\/)?([^,/]+?)(?:\.md)?\/?$/) ?? []
   const guide = articles.find(a => a.slug === slug || Object.values(a.alternates ?? {}).some(path => path.split('/').pop() === slug))
   return guide?.slug ?? (listed.includes(slug) ? slug : null)
 }
