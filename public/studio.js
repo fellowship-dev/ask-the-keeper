@@ -1,5 +1,5 @@
 import {previewReader} from './preview.js'
-import { render, articlePath, compared, languageBase, topicList } from './format.js'
+import { render, articlePath, compared, languageBase, slugAt, topicList } from './format.js'
 import {rank} from './search.js'
 import {strings, text, shipped} from './strings.js'
 import {copy, column} from './copy.js'
@@ -927,7 +927,7 @@ function previewBrand() {
 
 $('seeBrand').onclick = () => { brandDialog.scrollTop = 0 }
 // From what readers see, never from a draft: the names of this list are public.
-let listed = '', leading = '', asked = 0, live = []
+let listed = '', leading = '', asked = 0, address = null
 async function showOrder() {
   const turn = ++asked
   $('topicOrder').hidden = $('guideOrder').hidden = true
@@ -939,20 +939,13 @@ async function showOrder() {
     const topics = topicList(rank(articles,'',signals,site.locale),site)
     $('topics').value = listed = topics.join('\n')
     $('topicOrder').hidden = topics.length < 2
-    live = articles
+    address = line => slugAt(line,articles,site.guides)
     $('firstGuides').value = leading = (site.guides ?? []).map(slug => location.origin+articlePath(slug)).join('\n')
     $('guideOrder').hidden = articles.length < 2
   } catch {
     // The order stays as it is, and the other settings can be changed.
     if (turn === asked) $('orderNote').textContent = t('orderFailed')
   }
-}
-// The guide an address leads to, also when it was copied from another language or has a section at its end.
-// A line that was there before stays, whether its guide is published at the moment or not.
-function addressed(line) {
-  const slug = line.trim().split(/[?#]/)[0].replace(/\/+$/,'').replace(/\.md$/,'').split('/').pop()
-  const guide = live.find(a => a.slug === slug || Object.values(a.alternates ?? {}).some(path => path.split('/').pop() === slug))
-  return guide?.slug ?? (leading.split('\n').includes(line) ? slug : null)
 }
 $('appearance').onclick = () => {
   $('brandForm').reset()
@@ -1065,12 +1058,12 @@ $('brandForm').onsubmit = async event => {
   if (!$('topicOrder').hidden && $('topics').value !== listed) site.topics = $('topics').value.split('\n')
   if (!$('guideOrder').hidden && $('firstGuides').value !== leading) {
     const lines = $('firstGuides').value.split('\n').filter(line => line.trim())
-    const unknown = lines.find(line => !addressed(line))
+    const unknown = lines.find(line => !address(line))
     if (unknown) {
       $('brandError').textContent = t('noSuchGuide')+unknown.trim()
       return $('firstGuides').focus()
     }
-    site.guides = lines.map(addressed)
+    site.guides = lines.map(address)
   }
   lockBrand(true)
   $('brandError').textContent = t('wait')

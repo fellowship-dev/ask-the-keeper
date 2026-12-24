@@ -172,6 +172,14 @@ export function topicList(articles, site) {
   return [...new Set([...site.topics ?? [],...articles.map(a => a.category || text(site.locale).general)])].slice(0,100)
 }
 
+// The original an address leads to, also when it was copied from another language, from another host of this
+// help center or with a section at its end. A guide listed before keeps its place while it is not published.
+export function slugAt(line, articles, listed = []) {
+  const [,slug] = line.trim().replace(/[?#].*$/,'').match(/^(?:[^\s,]*\/a\/)?([^\s,/]+?)(?:\.md)?\/?$/) ?? []
+  const guide = articles.find(a => a.slug === slug || Object.values(a.alternates ?? {}).some(path => path.split('/').pop() === slug))
+  return guide?.slug ?? (listed.includes(slug) ? slug : null)
+}
+
 // What the owner listed first, in that order. The rest follows as it comes.
 function inOrder(items, listed = [], name) {
   const place = item => listed.includes(name(item)) ? listed.indexOf(name(item)) : listed.length
