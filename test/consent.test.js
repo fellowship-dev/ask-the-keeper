@@ -25,7 +25,7 @@ test('the consent page says who, which app, what it can and cannot do and how it
     'List articles due for a check',
     'Record checks of published articles',
     'It cannot publish, change branding or manage the team. It gets no access to your Google account, mail or files: this help center only uses your email address.',
-    'The connection ends after 30 days. To end it sooner, disconnect it in the app. The app answers on this device, so allow it only if it is the one you just opened.',
+    'The connection ends after 30 days. To end it sooner, disconnect it in the app or ask the owner of this help center. The app answers on this device, so allow it only if it is the one you just opened.',
     'Cancel',
     'Allow access',
     'Details',
@@ -46,9 +46,9 @@ test('the consent page says who, which app, what it can and cannot do and how it
   assert.doesNotMatch(html,/<script|undefined|\{\w+\}/)
 })
 
-test('a redirect to another host has no word about this device, outside Details or inside', () => {
+test('a redirect to another host names the host before the choices and has no word about this device', () => {
   const shown = lines(page({LOCALE:'en'},site,email,hosted,'h'))
-  assert.equal(shown[9],'The connection ends after 30 days. To end it sooner, disconnect it in the app. Allow it only if you started this connection yourself.')
+  assert.equal(shown[9],'The connection ends after 30 days. To end it sooner, disconnect it in the app or ask the owner of this help center. You then return to agents.example.org, so allow it only if you started this connection there.')
   assert.deepEqual(shown.slice(12,15),['Details','Return to agents.example.org','https://agents.example.org/callback'])
   assert.equal(shown.length,17)
   for (const key of ['local','loopback']) assert.ok(!shown.join(' ').includes(consent[key][0]),key)
@@ -59,7 +59,7 @@ test('the consent page speaks the default language of the site, and none of anot
   for (const [env,lang] of sites) for (const app of [local,hosted]) {
     const html = page(env,site,email,app,'h')
     const several = env.LANGUAGES?.includes(',')
-    const hidden = [several ? 'drafts' : 'draftsLanguages',several ? 'due' : 'dueLanguages',...app.redirectIsLoopback ? ['own'] : ['local','loopback']]
+    const hidden = [several ? 'drafts' : 'draftsLanguages',several ? 'due' : 'dueLanguages',...app.redirectIsLoopback ? ['returns'] : ['local','loopback']]
     const column = shipped.indexOf(lang)
     assert.match(html,new RegExp('<html lang="'+lang+'">'))
     const shown = lines(html)
@@ -78,6 +78,6 @@ test('the app name, the site name, the address and the handle are escaped', () =
   const bad = '<img src=x onerror=alert(1)>$&"'
   const html = page({LOCALE:'en'},{name:bad},bad,{...hosted,clientName:bad,redirectHost:bad,redirectUri:bad},bad)
   assert.doesNotMatch(html,/<img/)
-  assert.equal(html.split('&lt;img src=x onerror=alert(1)&gt;$&amp;&quot;').length,7)
+  assert.equal(html.split('&lt;img src=x onerror=alert(1)&gt;$&amp;&quot;').length,8)
   assert.match(html,/<strong><bdi>&lt;img/)
 })

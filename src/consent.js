@@ -19,7 +19,7 @@ export function page(env,site,email,app,handle) {
     <p>${t('asks').replace('{app}',()=>'<strong><bdi>'+escape(app.clientName)+'</bdi></strong>')}</p>
     <ul>${can.map(item=>'<li>'+item+'</li>').join('')}</ul>
     <p>${t('limits')} ${t('google')}</p>
-    <p class="hint">${t('duration')} ${app.redirectIsLoopback ? t('local') : t('own')}</p>
+    <p class="hint">${t('duration')} ${app.redirectIsLoopback ? t('local') : t('returns').replace('{host}',()=>'<strong>'+escape(app.redirectHost)+'</strong>')}</p>
     <input type="hidden" name="handle" value="${escape(handle)}">
     <div class="row"><button name="decision" value="deny">${t('cancel')}</button>
     <button class="primary" name="decision" value="approve">${t('allow')}</button></div>
