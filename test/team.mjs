@@ -230,7 +230,8 @@ try {
     await shot('role-changed')
     // The same with the list of pictures open: Remove goes.
     assert.equal((await update('editor@example.org',{action:'role',id,role:'reviewer'})).status(),200)
-    assert((await ctx.request.post('/api/pictures',{headers:{origin:baseURL,...who(member),'content-type':'image/png'},data:Buffer.from('\x89PNG\r\n\x1a\n','latin1')})).ok())
+    const pictures = (as,type,data)=>ctx.request.post('/api/pictures',{headers:{origin:baseURL,...as,'content-type':type},data})
+    const {path} = await (await pictures(who(member),'image/png',Buffer.from('\x89PNG\r\n\x1a\n','latin1'))).json()
     await p.reload()
     await p.locator('#workspace').waitFor()
     await p.click('#options')
@@ -241,6 +242,8 @@ try {
     await p.click('#shown button')
     await p.locator('#galleryNote',{hasText:/A reviewer has to do this|Esto lo debe hacer un revisor/}).waitFor()
     assert(await p.locator('#shown button').isHidden())
+    // The next walk shares this database and expects no picture.
+    assert.equal((await pictures(owner,'application/json',{remove:path})).status(),200)
     await p.setExtraHTTPHeaders(owner)
     await p.goto('/studio')
     await p.click('#team')
