@@ -4,9 +4,14 @@ A guide rests on something: the file that sets a limit, the page that states a p
 
 A source has a name and a revision, both plain text. For a file or folder in a Git repository use `NAME:path` and its Git hash, for example `ferry:src/fares.js`. For anything else use a name your team recognizes and a version or date, such as `Fares policy` and `2026-04`. Name what decides the text, not everything you opened. A folder as a source makes the guide due for any change inside it.
 
+A file that many guides share makes all of them due each time. Point at the part a guide rests on instead, after a `#`:
+
+- `ferry:docs/fares.md#refunds` is one section of a Markdown file: the heading with that anchor and everything under it, up to the next heading of the same level.
+- `ferry:src/limits.js#CUTOFF` is every line of any other file that contains `CUTOFF`. A value on the next line is not covered.
+
 ## Name the sources of a guide
 
-- **While writing.** Pass `relies` to `save_draft`: `[{"source":"ferry:src/fares.js","revision":"HASH"}]`. They take effect when a reviewer publishes that draft. In a checkout, `git rev-parse HEAD:src/fares.js` prints the hash.
+- **While writing.** Pass `relies` to `save_draft`: `[{"source":"ferry:src/fares.js","revision":"HASH"}]`. They take effect when a reviewer publishes that draft. In a checkout, `node sources.mjs ferry src/fares.js 'docs/fares.md#refunds'` prints this list with the hashes, for as many paths as you give it. The script is [the source check](../../.agents/skills/keep-current/scripts/sources.mjs) below. It needs no key for this.
 - **For a guide that is already right.** Compare it with its sources and pass `relies` to `record_check`. The text, its version and its translations stay as they are.
 
 The list in a draft replaces the one before. A check can add sources and confirm them, and is refused when it leaves one out. To remove a source, name the rest in the next draft, or record a check with an empty list and then one with the rest. Without `relies` a saved draft leaves the sources alone. A guide takes up to 20. Only an original names sources. Its translations [follow the original](../../docs/setup.md#when-the-original-changes).
@@ -39,6 +44,7 @@ Every recorded revision stays, with who recorded it, when and why. The history o
 ## Limits
 
 - The help center does not read your repository or any other source. It knows what your script or agent records.
-- A change is noticed for the whole file or folder, not for a line in it. A guide can come due for an edit that does not touch it. A check settles that.
+- A guide can come due for an edit that does not touch it, more often the larger its source is. A check settles that.
+- A renamed heading or name counts as removed, and the guide comes due. Swap the source for the new part as described [above](#name-the-sources-of-a-guide).
 - A change that no named source covers is not noticed. The [other jobs](keep-current.md) and REVIEW_DAYS still find it.
 - Studio shows changed sources and settles them. Naming them takes an agent.
