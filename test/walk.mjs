@@ -282,7 +282,7 @@ async function studio(editor, visitor, device) {
   await editor.locator('#applyBrand').click()
   await editor.locator('#brandError',{hasText:'No published guide has this address'}).waitFor()
   await editor.locator('#firstGuides:focus').waitFor()
-  await editor.screenshot({path:'test-results/'+device+'-guide-order.png'})
+  await editor.screenshot({path:'test-results/'+device+'-guide-order.jpg'})
   await editor.locator('#firstGuides').fill(new URL(leading,visitor.url()).href+'#top')
   await editor.locator('#coast').uncheck()
   assert.equal(await editor.locator('#readerPreview .coast').count(),0)
