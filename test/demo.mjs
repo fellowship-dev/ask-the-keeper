@@ -263,7 +263,7 @@ try {
   await editor.locator('#differences ins').first().waitFor()
   assert(!(await editor.locator('#differences').innerText()).includes('General'))
   await editor.locator('#back').click()
-  // Several saves later, the last one by hand: that edit, then the latest reason. The rest is folded away.
+  // Several saves later, the last one by hand: that edit, then the latest reason. The rest is folded, and open because the first save gave a reason too.
   const {slug} = (await tool('list_drafts')).find(a=>a.title==='Is there a lost and found?')
   const linked = 'Only a folding one. Left something? See [lost and found](/a/'+slug+'), [bicycles](/a/bikes) or [canoes](/a/canoes).'
   const warned = 'Confirm the size limit at the gate before publishing'
@@ -280,8 +280,8 @@ try {
     await editor.locator('#publish:enabled').waitFor()
     assert.equal(await editor.locator('#reviewChanges>li').count(),2)
     await inSight(editor.locator('#reviewChanges>li').last().filter({hasText:warned}))
-    assert.equal(await editor.locator('#earlier').getAttribute('open'),null)
     assert.equal(await editor.locator('#earlierChanges>li').count(),1)
+    assert(await editor.locator('#earlierChanges>li',{hasText:kayak.reason}).isVisible())
     assert.equal(await editor.locator('#publicNote strong').innerText(),'Readers cannot open these linked guides: “Is there a lost and found?”, “/a/canoes”.')
     await shot(editor,device+'-closed-links')
     await editor.locator('#back').click()

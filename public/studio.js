@@ -634,22 +634,22 @@ async function listChanges() {
   }))
 }
 // Above the text under review: the newest change and the newest one with a reason, which a reviewer's own edit may have followed.
-// The others since the last publish are folded away, so that the text stays near.
+// The others since the last publish are folded, so that the text stays near, unless one of them gives a reason too.
 async function showReasons() {
   const article = current
   const show = changes => {
     const reason = changes.find(change => change.reason)
     const first = changes.filter((change,i) => !i || change === reason)
-    const others = changes.filter(change => !first.includes(change))
+    const others = changes.filter(change => !first.includes(change)).slice(0,10-first.length)
     $('reviewChanges').replaceChildren(...first.map(changeItem))
     $('earlierChanges').replaceChildren(...others.map(changeItem))
-    $('earlier').open = false
+    $('earlier').open = others.some(change => change.reason)
     $('earlier').hidden = !others.length
   }
   // The newest one is known before the history arrives, and stays if it never does.
   show(article?.change && waits(article) ? [article.change] : [])
   const history = article && await historyOf(article)
-  if (history) show(history.filter(change => change.version > (article.publishedVersion ?? 0)).slice(0,10))
+  if (history) show(history.filter(change => change.version > (article.publishedVersion ?? 0)))
 }
 $('past').ontoggle = async () => {
   if ($('past').open) await listChanges()
