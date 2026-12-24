@@ -19,7 +19,7 @@ In a checkout of your product, at the revision your users have, run [the source 
 KEEPER_URL=https://YOUR-WORKER node sources.mjs ferry --dry-run
 ```
 
-It reads AGENT_TOKEN from the environment. It compares every source that starts with `ferry:` with the files at HEAD, and prints which ones changed and which guides rely on them. Without `--dry-run` it records each change with the last commit as the reason. It calls no model, saves no draft and publishes nothing. Run it after a merge or a release, or from a scheduler. A second run records nothing new. It needs the history of the branch to name the right commit, so give a CI checkout its full depth.
+It reads AGENT_TOKEN from the environment. It compares every source that starts with `ferry:` with the files at HEAD, and prints which ones changed and which guides rely on them. Without `--dry-run` it records each change with the last commit as the reason. It calls no model, saves no draft and publishes nothing. Run it after a merge or a release, or from a scheduler. A second run records nothing new. In a shallow checkout it cannot name the commit that changed a file, so give a CI checkout its full depth.
 
 For a source outside a repository, a person's agent calls `record_source` with its name, the new revision and what changed.
 
@@ -27,8 +27,8 @@ For a source outside a repository, a person's agent calls `record_source` with i
 
 `list_due` puts these guides first and lists what changed under `sourceChanges`. Studio marks them **Check due** and names the source and the reason under the title. For each guide, one of two things is true.
 
-- **The text is still right.** Record a check, or choose **Still correct** in Studio. The guide now follows the latest revision of all its sources.
-- **The text is wrong.** Save a draft with `relies` at the new revisions. The guide stays due, with `draftWaiting` true, until a reviewer publishes it. An edit published without `relies` does not settle a change.
+- **The text is still right.** Choose **Still correct** in Studio, or call `record_check` with the arguments under `check` in its `list_due` entry: every source at its latest revision. Send them once you have read those revisions. If a source changes again in between, the check is refused.
+- **The text is wrong.** Save a draft with `relies` at the new revisions. The guide stays due, with `draftWaiting` true, until a reviewer publishes it. A later edit of that draft keeps its sources. An edit published without `relies` in it or in the draft it started from does not settle a change.
 
 If the source goes back to the revision the guide follows, the guide is no longer due.
 

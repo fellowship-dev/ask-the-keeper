@@ -271,11 +271,11 @@ export async function languageOf(db, id, first) {
   return row && {lang:row.lang ?? first, original:!row.lang}
 }
 
-// A revision enters the record only through record_source or as the first one a guide names. A guide cannot
-// quietly move a source forward, or back to what an agent read earlier.
+// A revision enters the record through record_source, or from a guide that names a source no other guide names.
+// So one guide's draft cannot quietly move a source forward for the others, or back to what an agent read earlier.
 async function unmoved(db, relies) {
   const {results} = await db.prepare(`SELECT source,revision FROM revisions WHERE seq IN
-    (SELECT MAX(seq) FROM revisions WHERE source IN (SELECT value FROM json_each(?)) GROUP BY source)`)
+    (SELECT MAX(seq) FROM revisions WHERE source IN (SELECT source FROM relies WHERE source IN (SELECT value FROM json_each(?))) GROUP BY source)`)
     .bind(JSON.stringify(relies.map(item => item.source))).all()
   for (const {source,revision} of results) {
     if (relies.find(item => item.source === source).revision !== revision) {
@@ -284,17 +284,20 @@ async function unmoved(db, relies) {
   }
 }
 const cited = (by, relies) => relies?.length ? {...by,sources:[...by.sources ?? [],...relies.map(item => item.source+' @ '+item.revision)]} : by
-// Statements that write the sources of an article under the same condition as the change they belong to.
+// Statements that replace the sources of an article's live text or of its draft, under the condition of the change they belong to.
 function rest(db, article, relies, column, by, state, ...args) {
-  const first = item => db.prepare(`INSERT INTO revisions(source,revision,person,agent,reason,time)
-    SELECT ?,?,?,?,?,? WHERE ${state} AND NOT EXISTS (SELECT 1 FROM revisions WHERE source=?)`)
-    .bind(item.source,item.revision,by.person,by.agent ?? null,by.reason ?? null,Date.now(),...args,item.source)
-  const other = column === 'follows' ? 'drafted' : 'follows'
+  const list = JSON.stringify(relies.map(item => item.source))
+  // A source the check of a live text adds holds for the draft made from that text too, if the draft has a list.
+  const other = column === 'follows' ? '(SELECT ? WHERE EXISTS (SELECT 1 FROM relies WHERE article=? AND drafted IS NOT NULL))' : 'NULL'
   return [
-    db.prepare(`DELETE FROM relies WHERE article=? AND ${other} IS NULL AND ${state}`).bind(article,...args),
-    db.prepare(`UPDATE relies SET ${column}=NULL WHERE article=? AND ${state}`).bind(article,...args),
-    ...relies.flatMap(item => [first(item),db.prepare(`INSERT INTO relies(article,source,${column}) SELECT ?,?,? WHERE ${state}
-      ON CONFLICT(article,source) DO UPDATE SET ${column}=excluded.${column}`).bind(article,item.source,item.revision,...args)])
+    ...relies.map(item => db.prepare(`INSERT INTO revisions(source,revision,person,agent,reason,time) SELECT ?,?,?,?,?,? WHERE ${state}
+      AND NOT EXISTS (SELECT 1 FROM relies WHERE source=?) AND ? IS NOT (SELECT revision FROM revisions WHERE source=? ORDER BY seq DESC LIMIT 1)`)
+      .bind(item.source,item.revision,by.person,by.agent ?? null,by.reason ?? null,Date.now(),...args,item.source,item.revision,item.source)),
+    ...relies.map(item => db.prepare(`INSERT INTO relies(article,source,${column},${column === 'follows' ? 'drafted' : 'follows'})
+      SELECT ?,?,?,${other} WHERE ${state} ON CONFLICT(article,source) DO UPDATE SET ${column}=excluded.${column}`)
+      .bind(article,item.source,item.revision,...(column === 'follows' ? [item.revision,article] : []),...args)),
+    db.prepare(`UPDATE relies SET ${column}=NULL WHERE article=? AND source NOT IN (SELECT value FROM json_each(?)) AND ${state}`).bind(article,list,...args),
+    db.prepare(`DELETE FROM relies WHERE article=? AND follows IS NULL AND drafted IS NULL AND ${state}`).bind(article,...args)
   ]
 }
 
@@ -324,12 +327,14 @@ export async function recordCheck(db, id, by, days, languages, lang, list) {
   await guard(db,id,lang,null,languages)
   if (relies) await originalOnly(db,id)
   if (relies) await unmoved(db,relies)
+  // Only the revisions someone compared settle a changed source, never whatever is recorded by now.
+  else if ((await db.prepare(current+' WHERE a.id=?').bind(id).all()).results.some(row => described(row,days,languages).sourceChanges)) {
+    throw new Problem(409,'A source of this guide changed. Give relies: every source it rests on, each at the revision you compared.','sourceMoved')
+  }
   const live = 'EXISTS (SELECT 1 FROM answers WHERE id=? AND live IS NOT NULL)'
   const results = await db.batch([
     log(db,'check',cited(by,relies),null,'liveVersion','live IS NOT NULL',id),
-    // A check that names no sources compared the guide with all of them as they are now.
-    ...(relies ? rest(db,id,relies,'follows',by,live,id) : [db.prepare(`UPDATE relies SET follows=(SELECT revision FROM revisions
-      WHERE source=relies.source ORDER BY seq DESC LIMIT 1) WHERE article=? AND follows IS NOT NULL AND ${live}`).bind(id,id)]),
+    ...(relies ? rest(db,id,relies,'follows',by,live,id) : []),
     db.prepare(current+' WHERE a.id=?').bind(id)
   ])
   const written = results[0].results[0], row = results.at(-1).results[0]
@@ -360,6 +365,8 @@ export async function mutate(db, data, by, days, languages = []) {
   if (relies) {
     if (a.translates != null) throw new Problem(400,'Only an original names its sources. A translation follows its original.')
     if (a.id != null) await originalOnly(db,a.id)
+    // A refused save must leave its sources unwritten.
+    if (a.basis != null) throw new Problem(400,'Only a translation has a basis.')
     await unmoved(db,relies)
   }
   if (action !== 'save' || a.id != null) {

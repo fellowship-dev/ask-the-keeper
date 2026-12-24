@@ -1,6 +1,6 @@
 import {report} from './analytics.js'
 import {rank} from '../public/search.js'
-import {articlePath, languageBase} from '../public/format.js'
+import {articlePath, compared, languageBase} from '../public/format.js'
 import {behindTranslations, drafts, dueArticles, evidence, languageOf, mutate, published, recordCheck, recordSource, sourceList, Problem} from './store.js'
 
 const string = {type:'string'}
@@ -25,9 +25,9 @@ const tools = [
     {id:string,version:{type:'integer'},title:string,body:string,product:string,category:string,keywords:string,
       translates:string,lang,basis:{type:'integer'},reason,sources,relies},
     ['title','body','reason']),
-  tool('list_due','Published articles due for a check, the longest wait first. An article is due when a source it relies on has changed, or when the newer of its last publish and its last check is older than REVIEW_DAYS days. Those with a changed source come first and list them under `sourceChanges`: the `source`, the revision the text `follows`, the latest `revision`, why it changed, and `draftWaiting`, true when a saved draft already follows it and only needs a reviewer. Each has its public URL, when it was published and its last check under `checked`. Compare each with the real product, then call record_check or save_draft. `lang` filters the list.',{lang}),
+  tool('list_due','Published articles due for a check, the longest wait first. An article is due when a source it relies on has changed, or when the newer of its last publish and its last check is older than REVIEW_DAYS days. Those with a changed source come first and list them under `sourceChanges`: the `source`, the revision the text `follows`, the latest `revision`, why it changed, and `draftWaiting`, true when a saved draft already follows it and only needs a reviewer. They also have `check`: the id and the `relies` to give record_check, or save_draft with the correction, once you have compared the article with every source in it. Each has its public URL, when it was published and its last check under `checked`. Compare each with the real product, then call record_check or save_draft. `lang` filters the list.',{lang}),
   tool('list_behind','Translations to write on a site with several languages: for each published original, every language where the translation is missing, or is published from an older version of the original. Each has `save`, the arguments to pass to save_draft for that translation beside its text, reason and sources: `translates`, `lang` and `basis` for a missing one, its own `id`, `version`, `lang` and `basis` for an existing one. Each also has the live `original` to translate from, with its id as `originalId`, and `translation`: null when it is missing, otherwise its id, version and basis. A behind one also has `changed`, the headings of the sections of the original that changed or were added since the version the translation followed, `removed`, the headings that are gone, and `fields`, what else changed among title, product, category, keywords, opening (the text before the first heading) and order (the sequence of the sections). Translate only those and save with save_draft and the `save` arguments: `originalId` is the article in the default language and never the place for a translation. `lang` filters the list.',{lang}),
-  tool('record_check','Record that you compared a published article with the real product and it is still correct. Give what you compared as the reason and add the sources you used. Both are recorded with the person who connected you, or as the agent key when you use it. A check changes no text and publishes nothing. A check settles every source the article relies on at its latest revision. With `relies` it also sets which sources those are, without touching the text. If the article is wrong, use save_draft instead. An id in another language than `lang` is refused.',
+  tool('record_check','Record that you compared a published article with the real product and it is still correct. Give what you compared as the reason and add the sources you used. Both are recorded with the person who connected you, or as the agent key when you use it. A check changes no text and publishes nothing. `relies` sets the sources the article rests on, without touching the text. When one of them changed it is required: read each at its latest revision, then pass the list from `check` in list_due. If the article is wrong, use save_draft instead. An id in another language than `lang` is refused.',
     {id:string,lang,reason,sources,relies},['id','reason']),
   tool('list_sources','Every source a published or draft guide relies on, at its latest recorded revision, with the guides that name it and the revision each follows. Compare with the real sources, then call record_source for each one that changed.',{}),
   tool('record_source','Record that a source changed: its name as list_sources gives it, its new revision and what changed as the reason. Returns the guides that are now due because of it and no others. Recording the same revision again changes nothing. A source no guide relies on is not recorded. Going back to an earlier revision is a change, and settles the guides that still follow it. This edits and publishes nothing.',
@@ -60,8 +60,9 @@ export async function rpc(db,msg,origin,by,days,languages) {
   const [first] = languages
   const url = (slug,code)=>origin+articlePath(slug,languageBase(code ?? first,first))
   const spoken = list=>args.lang===undefined ? list : list.filter(a=>(a.lang ?? first)===args.lang)
-  const listed = ({id,slug,title,published,checked,lang,sourceChanges})=>
-    ({id,slug,title,...(lang && {lang}),url:url(slug,lang),published,checked,...(sourceChanges && {sourceChanges})})
+  const listed = ({id,slug,title,published,checked,lang,sourceChanges,relies})=>
+    ({id,slug,title,...(lang && {lang}),url:url(slug,lang),published,checked,
+      ...(sourceChanges && {sourceChanges,check:{id,...(lang && {lang}),relies:compared(relies,sourceChanges)}})})
   try {
     let value
     // Without `lang` nothing says which language the text is in, and the id of an original would take its translation's text.

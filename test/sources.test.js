@@ -93,9 +93,16 @@ test('a check settles the sources, can name them without touching the text, and 
   assert.deepEqual(checked.checked.sources, [fares+' @ a1'])
   await moved(fares,'a2')
   assert.deepEqual(await due(), [refund.title])
-  await read('record_check', {id:live.id, reason})
+  // A check has to say which revision was compared. One recorded since is not settled by it.
+  assert.match(await refused('record_check', {id:live.id, reason}), /A source of this guide changed\. Give relies/)
+  const [{check}] = await read('list_due')
+  assert.deepEqual(check, {id:live.id, relies:[at(fares,'a2')]})
+  await moved(fares,'a3')
+  assert.match(await refused('record_check', {...check, reason}), /ferry:src\/fares\.js is recorded at revision a3/)
+  assert.deepEqual(await due(), [refund.title])
+  await read('record_check', {...(await read('list_due'))[0].check, reason})
   assert.deepEqual(await due(), [])
-  assert.deepEqual((await studio(live.id)).relies, [at(fares,'a2')])
+  assert.deepEqual((await studio(live.id)).relies, [at(fares,'a3')])
   // An empty list lets go of every source.
   assert.equal((await read('record_check', {id:live.id, reason, relies:[]})).relies, undefined)
   assert.deepEqual(await read('list_sources'), [])
@@ -129,6 +136,51 @@ test('a draft can only follow the recorded revision, and a refused save writes n
     const {error, result} = await use('save_draft', {...pets, reason, relies})
     assert.ok(error?.code === -32602 || result?.isError, JSON.stringify(relies))
   }
+})
+
+test('a source no guide names any more can be named again at the revision it has now', async t => {
+  const {read, due, written, moved} = site(t)
+  const live = await written(refund, [at(fares,'a1')])
+  await read('record_check', {id:live.id, reason, relies:[]})
+  assert.equal((await moved(fares,'a2')).recorded, false)
+  assert.deepEqual((await read('record_check', {id:live.id, reason, relies:[at(fares,'a2')]})).relies, [at(fares,'a2')])
+  assert.equal((await read('list_sources'))[0].revision, 'a2')
+  assert.equal((await moved(fares,'a1')).recorded, true)
+  assert.deepEqual(await due(), [refund.title])
+})
+
+test('a refused basis writes no source, so a waiting edit cannot settle the change', async t => {
+  const {refused, due, written, edit, moved, publish} = site(t)
+  const live = await written(refund, [at(fares,'a1')])
+  await moved(fares,'a2')
+  const typo = await edit(live, {title:'How do I get a refund'})
+  assert.equal(await refused('save_draft', {title:refund.title, body:refund.body, id:live.id, version:typo.version, reason, basis:1,
+    relies:[at(fares,'a2')]}), 'Only a translation has a basis.')
+  await publish(typo)
+  assert.deepEqual(await due(), [typo.title])
+})
+
+test('a draft keeps its own list: replaced by the next one, dropped sources go on publish, added checks stay', async t => {
+  const {read, studio, written, edit, publish} = site(t)
+  const live = await written(refund, [at(fares,'a1'), at(desk,'d1')])
+  const first = await edit(live, {}, [at(fares,'a1'), at('ferry:old.js','o1')])
+  const second = await edit(first, {}, [at(fares,'a1')])
+  // A check of the live text while the draft waits: its new source holds for the draft too.
+  await read('record_check', {id:live.id, reason, relies:[at(fares,'a1'), at(desk,'d1'), at('ferry:tax.js','t1')]})
+  assert.deepEqual((await studio(live.id)).relies, [{...at(desk,'d1')}, {...at(fares,'a1'), drafted:'a1'}, {...at('ferry:tax.js','t1'), drafted:'t1'}])
+  assert.deepEqual((await publish(second)).relies, [at(fares,'a1'), at('ferry:tax.js','t1')])
+})
+
+test('a check leaves a source only the draft names to the draft, and a withdrawn guide is never due', async t => {
+  const {read, due, studio, written, edit, moved, change} = site(t)
+  const live = await written(refund, [at(fares,'a1')])
+  const draft = await edit(live, {}, [at(desk,'d1')])
+  await read('record_check', {id:live.id, reason, relies:[at(fares,'a1')]})
+  assert.deepEqual((await studio(live.id)).relies, [{source:desk, revision:null, drafted:'d1'}, at(fares,'a1')])
+  await moved(fares,'a2')
+  assert.deepEqual(await due(), [refund.title])
+  await change({action:'unpublish', id:live.id, version:draft.version})
+  assert.deepEqual([await due(), (await studio(live.id)).sourceChanges], [[], undefined])
 })
 
 test('sources stay out of everything a reader can fetch, and a changed one leads the queue', async t => {
@@ -218,7 +270,19 @@ test('the source check compares a checkout with the recorded revisions and names
   await rm(join(repo,'desk.md'))
   await commit('Drop the desk notes')
   assert.equal((await check('ferry')).changed[0].revision,'removed')
+  // A failure on one source keeps the others and is reported.
+  await read('record_check',{id:(await read('list_drafts')).find(a => a.title === pets.title).id,reason,relies:[at('ferry:/desk.md','x')]})
+  await assert.rejects(check('ferry','--dry-run'),error => {
+    const {failed,compared} = JSON.parse(error.stdout)
+    return compared === 3 && failed.length === 1 && failed[0].source === 'ferry:/desk.md'
+  })
+  await assert.rejects(check('harbour'),/None of the harbour: sources exists at HEAD/)
   await assert.rejects(check('fery'),/No guide names a source that starts with fery:/)
   await assert.rejects(check(),/Usage/)
-  assert.equal((await read('list_sources')).length,4)
+  const started = env => run(process.execPath,[script,'ferry'],{cwd:repo,env:{...process.env,...env}})
+  await assert.rejects(started({KEEPER_URL:'http://guides.example',AGENT_TOKEN:'x'.repeat(32)}),/KEEPER_URL must use https/)
+  await assert.rejects(started({KEEPER_URL:'https://guides.example',AGENT_TOKEN:'secret\nvalue'}),error => {
+    assert.match(error.stderr,/AGENT_TOKEN has a space or a line break/)
+    return !error.stderr.includes('secret')
+  })
 })

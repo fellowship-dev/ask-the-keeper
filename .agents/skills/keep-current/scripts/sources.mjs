@@ -17,6 +17,7 @@ function revisionOf(path) {
   return entry ? entry.split(/\s+/)[2] : 'removed'
 }
 const lastChange = path => git('log', '-1', '--format=%h %s', 'HEAD', '--', ':(top,literal)'+path)
+const message = error => String(error.stderr || error.message).trim()
 
 function connect(address, token) {
   const url = new URL('/mcp', address)
@@ -38,23 +39,33 @@ async function main() {
   if (!name || name.startsWith('-') || name.includes(':') || rest.some(arg => arg !== '--dry-run')) throw new Error('Usage: node sources.mjs NAME [--dry-run]')
   const {KEEPER_URL, AGENT_TOKEN} = process.env
   if (!KEEPER_URL || !AGENT_TOKEN) throw new Error('Set KEEPER_URL and AGENT_TOKEN.')
-  git('rev-parse', '--verify', 'HEAD')
+  if (/\s/.test(AGENT_TOKEN)) throw new Error('AGENT_TOKEN has a space or a line break in it.')
+  const head = git('rev-parse', '--short', '--verify', 'HEAD')
+  // A shallow clone knows the right revisions but not which commit changed a file.
+  const shallow = git('rev-parse', '--is-shallow-repository') === 'true'
   const call = connect(KEEPER_URL, AGENT_TOKEN)
   const all = await call('list_sources')
   const mine = all.filter(({source}) => source.startsWith(name+':'))
   // A misspelled name would otherwise report that nothing changed.
   if (all.length && !mine.length) throw new Error('No guide names a source that starts with '+name+':')
-  const changed = []
-  for (const {source, revision:before, guides} of mine) {
-    const path = source.slice(name.length+1)
-    const revision = revisionOf(path)
+  const changed = [], failed = []
+  const read = mine.map(item => {
+    const path = item.source.slice(name.length+1)
+    try { return {...item, path, now:revisionOf(path)} } catch (error) { failed.push({source:item.source, error:message(error)}); return null }
+  }).filter(Boolean)
+  // Another product's checkout has none of them. Recording that every source was removed would be wrong for every guide.
+  if (read.length && read.every(item => item.now === 'removed')) throw new Error('None of the '+name+': sources exists at HEAD. Run this in the checkout of '+name+'. If they are really gone, call record_source with the revision removed.')
+  for (const {source, path, now:revision, revision:before, guides} of read) {
     if (revision === before) continue
-    const reason = [...'Source check: '+(lastChange(path) || 'the path changed')].slice(0,300).join('')
-    const due = dry ? guides.filter(guide => guide.revision && guide.revision !== revision)
-      : (await call('record_source', {source, revision, reason})).guides
-    changed.push({source, before, revision, reason, guides:due.map(({id, slug, title}) => ({id, slug, title}))})
+    try {
+      const reason = ('Source check: '+(shallow ? 'changed at or before '+head : lastChange(path) || 'the path changed')).slice(0,300).toWellFormed()
+      const due = dry ? guides.filter(guide => guide.revision && guide.revision !== revision)
+        : (await call('record_source', {source, revision, reason})).guides
+      changed.push({source, before, revision, reason, guides:due.map(({id, slug, title}) => ({id, slug, title}))})
+    } catch (error) { failed.push({source, error:message(error)}) }
   }
-  console.log(JSON.stringify({compared:mine.length, otherSources:all.length-mine.length, recorded:!dry, changed}, null, 2))
+  console.log(JSON.stringify({compared:mine.length, otherSources:all.length-mine.length, recorded:!dry, changed, ...(failed.length && {failed})}, null, 2))
+  if (failed.length) process.exitCode = 1
 }
 
-main().catch(error => { console.error(error.message); process.exitCode = 1 })
+main().catch(error => { console.error(message(error)); process.exitCode = 1 })
