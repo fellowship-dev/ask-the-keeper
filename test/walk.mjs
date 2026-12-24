@@ -64,6 +64,20 @@ async function reader(page, device) {
   assert(await page.locator('#content').isHidden())
   await capture(page, device+'-closest')
   await input.press('Escape')
+  // One word of a title is enough for the page, which calls it a guess. A ticket form is offered nothing.
+  const single = 'Any luggage room for my bicycle?'
+  await input.fill(single)
+  const guess = page.waitForRequest(req=>req.url().endsWith('/api/events') && req.postDataJSON().event==='miss')
+  await input.press('Enter')
+  await guess
+  assert.deepEqual(await page.locator('#results a').evaluateAll(links=>links.map(a=>a.getAttribute('href'))),['/a/bikes'])
+  assert.equal(await page.locator('#status').innerText(),strings.en.closest)
+  assert.equal(new URL(page.url()).pathname,'/')
+  // The topics stay in view below a guess.
+  await page.locator('#content .group').first().waitFor()
+  await capture(page, device+'-closest-one-word')
+  assert.deepEqual(await (await page.request.post('/api/suggest',{data:{query:single}})).json(),{articles:[]})
+  await input.press('Escape')
   await input.fill('sailng')
   const first = page.locator('#results a').first()
   await first.waitFor()
@@ -90,10 +104,10 @@ async function reader(page, device) {
   assert(response.ok())
   assert.equal('query' in response.request().postDataJSON(),false)
   await page.locator('.vote button').first().waitFor({state:'detached'})
-  assert.equal(events.filter(e=>e.event==='miss').length,3)
+  assert.equal(events.filter(e=>e.event==='miss').length,4)
   assert.equal(events.filter(e=>e.event==='search').length,1)
   assert.equal(events.filter(e=>e.event==='first_open').length,1)
-  assert.doesNotMatch(JSON.stringify(events), /sailng|zzzzzzzzz|yyyyyyyyy|allowed/)
+  assert.doesNotMatch(JSON.stringify(events), /sailng|zzzzzzzzz|yyyyyyyyy|allowed|luggage|bicycle/)
   assert.deepEqual(await page.context().cookies(),[])
   await page.goBack()
   await first.waitFor()

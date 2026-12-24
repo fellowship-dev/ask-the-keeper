@@ -12,7 +12,7 @@ The response shape is `{"articles":[{"title":"Where is my boarding pass?","url":
 
 Return up to three links. Show titles as text and keep the original form and send action available if suggestions fail, time out or miss the task. Debounce, cancel older requests and ignore late results. Apply rate limits at your integration boundary. To keep the question inside your network, cache GET /api/public server-side and call `suggest(catalog, query, product)` from public/search.js instead. For another language cache `GET /api/public?lang=en` and build each link from `site.base`, `/a/` and the slug. It returns article objects. Expose only their title and canonical article URL.
 
-Ranking uses the existing lexical search, then tries combinations of at least two matching terms from the first 16 distinct substantive words. No LLM, embeddings or guaranteed meaning match. Test actual phrasing, misspellings, similar questions requiring different actions and questions with no answer before enabling a form. A click alone cannot establish a prevented ticket.
+Ranking uses the existing lexical search, then tries combinations of at least two matching terms from the first 16 distinct substantive words. In a question of several such words one match is not enough here: a form must not offer a guess. The help center's own search page also offers guides that have one of the words in the title, search terms or address, under a line that says there is no full match. No LLM, embeddings or guaranteed meaning match. Test actual phrasing, misspellings, similar questions requiring different actions and questions with no answer before enabling a form. A click alone cannot establish a prevented ticket.
 
 ## Check a question set before enabling a form
 

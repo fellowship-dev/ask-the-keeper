@@ -156,15 +156,17 @@ function suggest(restored = null) {
   const {signals, site:{locale}} = catalog
   const exact = rank(articles, query, signals, locale)
   // A question with a word no guide uses still gets the guides a support form would suggest.
-  const matches = exact.length ? exact : closest({articles, signals}, query, undefined, locale)
+  const near = exact.length ? exact : closest({articles, signals}, query, undefined, locale)
+  // "No matches" leaves no next step, so here one word in a title or the search terms is enough. The line above calls it a guess.
+  const matches = near.length ? near : closest({articles, signals}, query, undefined, locale, {oneWord:true})
+  // The topics, or the guide being read, stay in view below a guess and when nothing matches.
+  if (!near.length) content.hidden = false
   if (!interaction) {
     // Closest guides stay a miss in the report: no guide has the reader's words.
     interaction = {query,found:exact.length>0}
     settleTimer = setTimeout(settle,1500)
   }
   if (!matches.length) {
-    // The topics, or the guide being read, stay in view.
-    content.hidden = false
     status.textContent = t.noMatches
     add(results, 'button', t.clearSearch).onclick = clearSearch
     return
@@ -200,7 +202,7 @@ function keyboard(event) {
   }
 }
 
-// Under a search with no match the topics stay in view. A guide opened from them ends that search.
+// Under a guess and a search with no match the topics stay in view. A guide opened from them ends that search.
 content.addEventListener('click', event => {
   if (event.target.closest('a')) settle()
 })

@@ -138,7 +138,20 @@ export function rank(articles, query = '', signals = {}, lang) {
 const conversational = shared('me my again please still another asks just want need otra otro otras otros vez pide quiero necesito favor todavia tengo hacer hago ayuda pueden podrias',
   'bitte danke hallo nochmal noch wieder immer schon brauche brauchen moechte mochte wollen wuerde wurde koennte konnte gerne mal einfach leider hilfe helfen mache machen geht')
 
-export function suggest({articles,signals}, query, product, lang) {
+// Function words say nothing about a guide when one word is all there is. They count as clues elsewhere, so a form
+// keeps its answers. Contractions leave the pieces "s", "t" or "don".
+const grammar = shared('when why who which it this that these those there here he she him her his they them their we us our if or but not no than then so as at by into about after before over under without be am been was were will would could should may might must did has have had get got much many some any all too very also only just now s t m d ll ve re don dont doesn doesnt didn didnt isn isnt cant ' +
+  'yo tu tus su sus nos lo le les te si ni o u e pero por porque con sin sobre entre hasta desde hacia segun al este esta esto estos estas ese esa eso esos esas aqui ahi alli quien quienes cuales cuanto cuanta cuantos cuantas unos unas muy mas menos mucho mucha muchos muchas todo toda todos todas algo algun alguna nada ser son era fue estan estoy hay ha han puede debo debe tiene tienen ya tambien solo cada antes despues usted ustedes',
+  'dieser diese dieses diesem diesen jeder jede jedes alle alles etwas nichts jemand sein seine seinen seiner unser unsere euer eure wem wen wessen warum wieso weshalb woher wohin womit wieviel viel viele mehr weniger sehr so nur doch also denn dann weil damit falls hier dort jetzt gibt gab war waren wurden werden hatte hatten seid ohne gegen seit vor unter hinter neben zwischen wegen uber ueber wahrend waehrend bevor nachdem beim ins ans')
+
+// The title or the search terms hold the word, whole or as a beginning. Three letters begin too many
+// other words to be the only reason for a guide: "car" is not "card".
+const names = (article, term, lang) => !listed(grammar,lang).has(term) && fields(article,lang).headings.slice(0,2).flat()
+  .some(word => word===term || (term.length>=4 && word.startsWith(term)))
+
+// `oneWord` also offers, when no guide has two clues, the guides whose title or search terms hold one.
+// The reader asks for it, where the page calls them a guess. A ticket form never does.
+export function suggest({articles,signals}, query, product, lang, {oneWord = false} = {}) {
   const scope = product===undefined ? articles : articles.filter(a=>a.product===product)
   const tokens = words(query,lang)
   const terms = [...new Set(tokens.filter(t=>!listed(noise,lang).has(t)))]
@@ -146,17 +159,18 @@ export function suggest({articles,signals}, query, product, lang) {
   const strict = rank(scope,query,signals,lang)
   if (strict.length || terms.length<2) return strict.slice(0,3)
   const typed = umlautsKept(query,tokens,lang)
-  const clues = terms.filter(term=>!listed(conversational,lang).has(term)).slice(0,16).map(term=>rank(scope,typed[tokens.indexOf(term)],signals,lang))
+  const clues = terms.filter(term=>!listed(conversational,lang).has(term)).slice(0,16)
   const scores = new Map()
-  for (const matches of clues) {
-    matches.forEach((article,i)=>{
-      const result = scores.get(article) ?? {article,count:0,score:0}
+  for (const term of clues) {
+    rank(scope,typed[tokens.indexOf(term)],signals,lang).forEach((article,i)=>{
+      const result = scores.get(article) ?? {article,count:0,score:0,named:false}
       result.count++
       result.score += 1/(i+1)
+      result.named ||= oneWord && names(article,term,lang)
       scores.set(article,result)
     })
   }
-  return [...scores.values()].filter(r=>r.count>=2)
-    .sort((a,b)=>b.count-a.count || b.score-a.score)
-    .slice(0,3).map(r=>r.article)
+  const found = [...scores.values()].sort((a,b)=>b.count-a.count || b.score-a.score)
+  const several = found.filter(r=>r.count>=2)
+  return (several.length || !oneWord ? several : found.filter(r=>r.named)).slice(0,3).map(r=>r.article)
 }
