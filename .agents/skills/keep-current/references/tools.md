@@ -72,6 +72,7 @@ A call the store rejects comes back as a tool result with `isError` true and the
 | Check the article fields and length limits. | A blank `title` or `body`, or a field over its limit. |
 | SOURCE is recorded at revision REVISION. Read it again, or call record_source with its new revision first. | `relies` named another revision than the latest recorded one. |
 | This guide also names SOURCE. Add it at the revision you compared. To remove a source, record a check with an empty list first. | `relies` in `record_check` left out a source, perhaps one added since you read the guide. |
+| A guide names up to 20 sources, those of its waiting draft included. | The check would add too many. Name a folder or fewer files, or let a reviewer publish the draft first. |
 | A source of this guide changed. Give relies: every source it rests on, each at the revision you compared. | `record_check` without `relies` for a guide with `sourceChanges`. Read each source, then pass the entry's `check`. |
 | Only an original names its sources. A translation follows its original. | `relies` was sent for a translation. |
 | ID required. | `record_check` received no `id`. |

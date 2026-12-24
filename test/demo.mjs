@@ -136,6 +136,13 @@ try {
   await shot(editor,'desktop-waiting')
   await dues.click()
   assert.equal(await editor.locator('#articles button').count(),total)
+  // A guide saved for the first time is in the list, whatever was selected before.
+  await dues.click()
+  await editor.locator('#new').click()
+  for (const [field,text] of [['title','Is there a lost and found?'],['body','Ask at the ticket counter.'],['category','At the pier']]) await editor.locator('#'+field).fill(text)
+  await editor.locator('#save').click()
+  await editor.locator('#articles button',{hasText:'Is there a lost and found?'}).waitFor()
+  assert.equal(await editor.locator('#articles button').count(),total+1)
   await entry.click()
   await editor.locator('#due').waitFor()
   assert.equal(await editor.locator('#title').getAttribute('aria-describedby'),'state due')

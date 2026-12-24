@@ -182,6 +182,27 @@ test('a check read before a source was added cannot take it away', async t => {
   assert.deepEqual((await studio(live.id)).relies, [at(desk,'d1'), at(fares,'a2')])
 })
 
+test('of two checks at once neither takes away what the other added, and a guide stays within 20 sources', async t => {
+  const {env, read, refused, studio, written, edit} = site(t)
+  const live = await written(refund, [at(fares,'a1')])
+  const {batch} = env.DB
+  env.DB.batch = async statements => {
+    env.DB.batch = batch
+    await read('record_check', {id:live.id, reason, relies:[at(fares,'a1'), at(desk,'d1')]})
+    return batch(statements)
+  }
+  assert.match(await refused('record_check', {id:live.id, reason:'Late', relies:[at(fares,'a1'), at('ferry:tax.js','t1')]}), /^This guide also names ferry:docs\/desk\.md\./)
+  const after = await studio(live.id)
+  assert.deepEqual([after.relies, after.checked.reason], [[at(desk,'d1'), at(fares,'a1')], reason])
+
+  const many = (name, count) => Array.from({length:count}, (_,i) => at('ferry:'+name+i,'1'))
+  await edit(live, {}, many('draft',17))
+  const more = count => ({id:live.id, reason, relies:[at(fares,'a1'), at(desk,'d1'), ...many('more',count)]})
+  assert.equal(await refused('record_check', more(2)), 'A guide names up to 20 sources, those of its waiting draft included.')
+  assert.equal((await studio(live.id)).relies.length, 19)
+  await read('record_check', more(1))
+})
+
 test('of two saves of one version only the one that wins writes its sources', async t => {
   const {env, studio, written, moved} = site(t)
   const live = await written(refund, [at(fares,'a1')])
