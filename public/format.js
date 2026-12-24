@@ -9,6 +9,8 @@ export function escape(value) {
 // A link or media address on this site: one leading slash, no backslash.
 const local = String.raw`\/(?![\/\\])[^\s)\\]*`
 export const localLink = new RegExp(String.raw`\]\((${local})\)`, 'g')
+// Bold and code come first, as in `pattern`: a link written inside them is text.
+const address = new RegExp(String.raw`\*\*[^*\n]+\*\*|\`[^\`\n]+\`|\]\((https?:\/\/[^\s)]+|${local})\)`, 'gi')
 const pattern = new RegExp(String.raw`\*\*([^*\n]+)\*\*|\`([^\`\n]+)\`|(!?)\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|${local})\)`, 'gi')
 
 function inline(line, textOnly = false) {
@@ -93,6 +95,18 @@ export const compared = (relies, changes) => relies.filter(item => item.revision
 // The default language keeps bare addresses. Every other language lives under its code.
 export const languageBase = (lang, first) => lang === first ? '' : '/' + lang
 export const articlePath = (slug, base = '') => base + '/a/' + encodeURIComponent(slug)
+
+// A translation keeps the links of its original. Each one opens the guide in the language being read where that is
+// published, at its start, because sections are numbered per text. A link to its own original stays: it was put there on purpose.
+// Guides that name the site's full address are treated the same.
+export function followLanguage(item, articles, site, origin) {
+  const own = new Map(articles.filter(a => a.slug !== item.slug && a.alternates?.[site.default])
+    .map(a => [a.alternates[site.default], articlePath(a.slug, site.base)]))
+  return own.size ? item.body.replace(address, (link, href) => {
+    const to = href && own.get((href.startsWith(origin + '/') ? href.slice(origin.length) : href).split('#')[0])
+    return to ? '](' + to + ')' : link
+  }) : item.body
+}
 
 // The other languages as plain links: the same guide where it is published, otherwise that language's home.
 export function languageLinks(site, alternates = {}) {
