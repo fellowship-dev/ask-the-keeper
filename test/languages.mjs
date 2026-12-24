@@ -328,6 +328,9 @@ async function studio(page, device, ui) {
   assert.equal(await page.locator('#state').innerText(), t('withheld'))
   assert.equal(await page.locator('#live:visible').count(), 0)
   await publish(offline)
+  // Publishing it again is a new version, so its translation follows that one before the next pass.
+  const {id,version,lang} = (await listed()).find(a => a.slug === sailing.slug)
+  await manage({action:'match',id,version,lang,reason:'The original is back with the same text'})
   assert.deepEqual((await catalog('en')).articles.map(a => a.slug).sort(), Object.values(translated).sort())
 }
 
