@@ -1,6 +1,6 @@
 ---
 name: keep-current
-description: Keep an Ask the Keeper help center in step with the product it documents. Use after a pull request merges into the product repository to propose guide edits as drafts, on a schedule to compare the guides that are due with the real product and record a check or a correction, or on a site with several languages to translate what changed in an original. It saves drafts and records checks. A reviewer publishes in Studio.
+description: Keep an Ask the Keeper help center in step with the product it documents. Use after a pull request merges into the product repository to propose guide edits as drafts, on a schedule to compare the guides that are due with the real product and record a check or a correction, once to name the sources of guides that have none, or on a site with several languages to translate what changed in an original. It saves drafts and records checks. A reviewer publishes in Studio.
 ---
 
 # Keep the help center current
@@ -11,7 +11,7 @@ You work for the team that owns the help center, in their environment: a CI job,
 
 Read [the tool reference](references/tools.md) for the two ways to connect, every argument, limit and error text. Ask for a list of tools and expect search, usefulness_report, list_drafts, save_draft, list_due, list_behind, record_check, list_sources and record_source. An older installation lacks the last two: then skip every step that names a source. Stop if save_draft or record_check is missing. A job without an MCP client calls each tool with `node SKILL/scripts/keeper.mjs TOOL ARGUMENTS.json`, where SKILL is this skill's folder.
 
-On a site with several languages every entry of `list_drafts` has a `lang`. There, send `lang` with every `save_draft` and `record_check`: the language of the text you are saving or checked. A call with an `id` and no `lang` is refused. A call whose `id` belongs to another language is refused, and the message names the right `id`. The `id` of an original with the original's own language edits the original itself, so never answer a refusal by adding the language the message names to a translation's text: save a translation with the `save` arguments of its `list_behind` entry. The first two jobs work on the originals, in the default language. The third brings the translations after them.
+On a site with several languages every entry of `list_drafts` has a `lang`. There, send `lang` with every `save_draft` and `record_check`: the language of the text you are saving or checked. A call with an `id` and no `lang` is refused. A call whose `id` belongs to another language is refused, and the message names the right `id`. The `id` of an original with the original's own language edits the original itself, so never answer a refusal by adding the language the message names to a translation's text: save a translation with the `save` arguments of its `list_behind` entry. The jobs before the last work on the originals, in the default language. The last brings the translations after them.
 
 Ask the owner which level applies to merged changes. Use **User-facing changes** when they have not said. The level lives in your instructions. The help center has no setting for it.
 
@@ -38,6 +38,17 @@ A reason says what changed for the user and which automation saved it. Sources n
 > sources: ["https://example.org/cove-ferry/app/pull/212"]
 
 Reasons and sources are private to the team. Titles, bodies and keywords become public when a reviewer publishes. Put no customer name, secret, key or customer or account identifier in any of them. The pull request link belongs in `sources` only. Without a link, name its number and commit there.
+
+## Name the sources of guides that have none
+
+Until a guide names its sources, a changed one goes unnoticed. Do this once when the help center starts to follow a repository, and again for guides written in Studio. Work in a checkout of the product at the released revision.
+
+1. Call `list_drafts`. Take each published original: `publishedVersion` is set, `translates` is not, and `relies` is empty. Read its published text at its public address plus `.md`: `/a/SLUG.md`.
+2. List the statements a change in the product could make untrue: labels, numbers, limits, steps, defaults, outcomes. For each, find the place that decides it. Prefer the code or the setting to a document that repeats it.
+3. Name the smallest part that decides it: `src/limits.js#CUTOFF` for a line, `docs/fares.md#refunds` for a section. Name a whole file only when most of it decides the guide. Many guides on one large file all come due for every change to it, and the team stops reading the list. Leave out what you opened and did not need. Fewer than ten is usual, 20 is the limit.
+4. Run `node SKILL/scripts/sources.mjs NAME PATH...` for them. It prints `relies` and says which lines each part covers. Read those lines and compare them with the guide.
+5. If every statement they decide is right, call `record_check` with `relies` and a `reason` that says what you compared. If one is wrong, save a correction as in step 5 of **On a schedule**, with the same `relies`: they take effect when it is published.
+6. End with a report: each guide with its sources, each statement you found no source for, each correction, and any source that more than a third of the guides share.
 
 ## When a source changes
 
