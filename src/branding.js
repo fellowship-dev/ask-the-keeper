@@ -29,6 +29,13 @@ export async function branding(db,env,lang) {
   if (locale !== first) {
     const {total} = await db.prepare('SELECT COUNT(*) AS total FROM answers WHERE live IS NOT NULL AND id NOT IN (SELECT id FROM translations)').first()
     site.untranslated = total - links.filter(pair => pair.lang === locale).length
+    // The order names topics of the originals. A translated topic takes the place of the one it translates.
+    if (site.topics?.length) {
+      const {results} = await db.prepare(`SELECT DISTINCT json_extract(o.live,'$.category') AS original,json_extract(a.live,'$.category') AS topic
+        FROM translations t JOIN answers a ON a.id=t.id JOIN answers o ON o.id=t.origin WHERE t.lang=? AND a.live IS NOT NULL AND o.live IS NOT NULL
+        ORDER BY topic`).bind(locale).all()
+      site.topics = site.topics.flatMap(name => results.filter(row => row.original === name).map(row => row.topic))
+    }
   }
   return site
 }
@@ -50,6 +57,12 @@ function overrides(value,others) {
     if (Object.keys(entry).length) kept[code] = entry
   }
   return Object.keys(kept).length ? kept : undefined
+}
+
+// Topics in the order the home page shows them, named as in the guides. A name no guide uses does nothing.
+function ordered(topics) {
+  if (!Array.isArray(topics) || topics.length > 100 || topics.some(name => typeof name !== 'string' || name.length > 64)) invalid()
+  return [...new Set(topics.map(name => name.trim()).filter(Boolean))]
 }
 
 function invalid() { throw new Problem(400,'Check the brand fields and HTTPS support link.') }
@@ -91,6 +104,7 @@ export async function saveBranding(db,env,site) {
   }
   const conflict = () => {throw new Problem(409,'Settings changed. Reload before publishing.')}
   if (site.revision !== previous.revision) conflict()
+  const topics = site.topics === undefined ? previous.topics : ordered(site.topics)
   const logo = image(site.logo,previous.logo,false)
   const favicon = image(site.favicon,previous.favicon,true)
   const revision = previous.revision + 1
@@ -107,7 +121,7 @@ export async function saveBranding(db,env,site) {
     wordmark:logo===null ? !!previous.wordmark : !!logo.wide,
     logo:site.logo?'/brand/logo.png?v='+revision:'',
     favicon:site.favicon?'/brand/favicon.png?v='+revision:'',
-    ...(i18n && {i18n})
+    ...(i18n && {i18n}), ...(topics?.length && {topics})
   }
   const row = await db.prepare(`INSERT INTO branding (id,settings,logo,favicon,revision)
     VALUES (1,?,?,?,?) ON CONFLICT(id) DO UPDATE SET settings=excluded.settings,
