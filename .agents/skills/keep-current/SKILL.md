@@ -43,12 +43,13 @@ Reasons and sources are private to the team. Titles, bodies and keywords become 
 
 Until a guide names its sources, a changed one goes unnoticed. Do this once when the help center starts to follow a repository, and again for guides written in Studio. Work in a checkout of the product at the released revision.
 
-1. Call `list_drafts`. Take each published original: it has a `publishedVersion`, and no `translates` and no `relies`. Read its published text at its public address plus `.md`: `/a/SLUG.md`.
-2. List the statements a change in the product could make untrue: labels, numbers, limits, steps, defaults, outcomes. For each, find the place that decides it. Prefer the code or the setting to a document that repeats it.
-3. Name the smallest part that decides it: `src/limits.js#CUTOFF` for a line, `docs/fares.md#refunds` for a section. Name a whole file only when most of it decides the guide. Many guides on one large file all come due for every change to it, and the team stops reading the list. Leave out what you opened and did not need. Fewer than ten is usual, 20 is the limit.
-4. Run `node SKILL/scripts/sources.mjs NAME PATH...` for them. It prints `relies` and says which lines each part covers. Read those lines and compare them with the guide.
-5. If every statement they decide is right, call `record_check` with `relies` and a `reason` that says what you compared. If one is wrong, save a correction as in step 5 of **On a schedule**, with the same `relies`: they take effect when it is published.
-6. End with a report: each guide with its sources, each statement you found no source for, each correction, and any source that more than a third of the guides share.
+1. Call `list_drafts`. Take each published original: it has a `publishedVersion`, and no `translates` and no `relies`. Read the published text of all of them first, at their public address plus `.md`: `/a/SLUG.md`. Guides share files, so then read each file once.
+2. For each guide list the statements a change in the product could make untrue: labels, numbers, limits, steps, defaults, outcomes. For each, find the place that decides it. Prefer the code or the setting to a document that repeats it.
+3. Name the smallest part that decides it: `src/limits.js#CUTOFF` for a line, `docs/fares.md#refunds` for a section. A part covers only the lines that contain its text, so take the text from the line with the value, not from the name of the function around it. Name a whole file only when most of it decides the guide, because a large one makes many guides due for every change to it. Up to 20 fit. Start with what would mislead a reader most, such as a limit, a step or an outcome. A label comes after those, and a file you only opened not at all.
+4. Run `node SKILL/scripts/sources.mjs NAME PATH...` for them. It prints `relies` and says which lines each part covers. Read those lines. If one of them is not what you meant, use a longer text.
+5. Compare the guide with them. If nothing in it is untrue, call `record_check` with `relies` and a `reason` that says what you compared. A statement you found no source for does not hold back the check. Neither does one that is true and leaves something out, unless a reader would act wrongly on it. Report both.
+6. If a statement is untrue, call `save_draft` with the entry's `id` and `version`, every field, only that statement corrected, a `reason` and the same `relies`. They take effect when a reviewer publishes the draft.
+7. End with a report: each guide with its sources, each statement without one, each correction, and each statement that leaves something out.
 
 ## When a source changes
 
