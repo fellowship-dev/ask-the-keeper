@@ -91,7 +91,7 @@ export function render(container, body, sectionIds) {
 export const compared = (relies, changes) => relies.filter(item => item.revision).map(({source,revision}) =>
   ({source,revision:changes.find(change => change.source === source)?.revision ?? revision}))
 
-// The links and pictures of this site with their full address, for a copy that is read elsewhere. A link shown in code stays as it is written.
+// The links and pictures of this site with their full address, for a copy that is read elsewhere. A link inside code or bold is text on the page and stays as it is written.
 export const fullAddresses = (body, origin) => body.replace(address, (text, href) => href?.startsWith('/') ? '](' + origin + href + ')' : text)
 
 // The default language keeps bare addresses. Every other language lives under its code.
