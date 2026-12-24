@@ -25,6 +25,7 @@
         <select id="interface"></select>
       </div>
       <button id="agent" hidden data-t="agent"></button>
+      <button id="pictures" data-t="pictures"></button>
       <button id="appearance" hidden data-t="appearance"></button>
       <button id="out" hidden data-t="logout"></button>
     </div>
@@ -84,6 +85,8 @@
             <button type="button" data-format="list" data-t="list"></button>
             <button type="button" data-format="code" data-t="code"></button>
             <button type="button" data-format="link" data-t="link"></button>
+            <button type="button" id="addPicture" data-t="picture"></button>
+            <input type="file" id="pictureFile" hidden accept="image/png,image/jpeg,image/webp">
           </div>
           <textarea id="body" rows="9" required></textarea>
         </div>
@@ -207,6 +210,12 @@
   <p role="status" id="feedback"></p>
   <div id="members"></div>
   <button id="backTeam" hidden data-t="backTeam"></button>
+</dialog>
+<dialog class="panel" id="gallery" aria-labelledby="galleryTitle">
+  <div class="row"><h1 id="galleryTitle" data-t="pictures"></h1><button autofocus data-close data-t="close"></button></div>
+  <p class="hint" data-t="picturesHelp"></p>
+  <p role="status" id="galleryNote"></p>
+  <div id="shown"></div>
 </dialog>
 <dialog class="panel" id="correctDialog" aria-labelledby="correctTitle">
   <div class="row"><h1 id="correctTitle"></h1><button data-close data-t="close"></button></div>

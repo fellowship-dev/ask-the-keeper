@@ -134,7 +134,7 @@ A read is 15 seconds visible on the page. Counts include repeated visits and vot
 
 ## Public discovery
 
-The Worker renders HTML and serves /sitemap.xml and /robots.txt. For agents it also serves each published article as Markdown at its address plus `.md`, and an index of them at /llms.txt. Drafts and withdrawn articles are never included. With [several languages](#offer-more-than-one-language) each has its own addresses and the sitemap covers them all. Set PUBLIC_ORIGIN to the final HTTPS origin if you also serve another hostname. Only publish content that can be indexed. Do not create an indexable copy on a second domain. Add links to related guides and submit the sitemap to Search Console. For local images or silent video, deploy public/media files and write `![Description](/media/example.webp)` or `![Walkthrough](/media/example.webm)`. Include the steps as text.
+The Worker renders HTML and serves /sitemap.xml and /robots.txt. For agents it also serves each published article as Markdown at its address plus `.md`, and an index of them at /llms.txt. Drafts and withdrawn articles are never included. With [several languages](#offer-more-than-one-language) each has its own addresses and the sitemap covers them all. Set PUBLIC_ORIGIN to the final HTTPS origin if you also serve another hostname. Only publish content that can be indexed. Do not create an indexable copy on a second domain. Add links to related guides and submit the sitemap to Search Console. For images and video see [Add pictures](#add-pictures).
 
 For small libraries only. Catalog requests read published articles and aggregate their votes. MCP search also ranks on the Worker. Measure CPU, D1 reads, writes and transfer with your library before relying on the free allowance. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) · [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)
 
@@ -159,6 +159,16 @@ To show a short sequence, write this on its own line, with a space on each side 
 ```
 
 The first field captions an ordered list. The steps stack on phones. Write a concrete example and explain how the reader can tell the change worked. Place screenshots beside the relevant step. For a safe interactive example see [the Flowchad preview](../.flowchad/README.md).
+
+## Add pictures
+
+In Studio select **Picture** above the answer, or paste a screenshot into it, and say what it shows. Studio makes the picture smaller where needed and leaves out the place and device a camera writes into a file. It is uploaded at once and stored in D1, so a backup includes it. PNG, JPEG and WebP up to 5 MB each are accepted, and what is stored is at most 500 KB.
+
+A picture has an address nobody can guess, and anyone who has it can open it, also before the guide is published. Leave names, addresses and account details out of a screenshot. **Settings → Pictures** lists every picture with the guides that show it. A reviewer can remove one there. Browsers that loaded it can keep it for up to an hour. Writers can add pictures and cannot remove them. Agents can do neither: they can write a line for a picture that is there already.
+
+Video and animated images still come from files: put them under `public/media`, deploy and write `![Walkthrough](/media/example.webm)` on a line of its own. Images work that way too. A file there wins over a picture of the same name. Always include the steps as text.
+
+Going back to a Worker version from before pictures leaves them stored and shows a gap in their place until you return.
 
 ## Bring guides from another help center
 

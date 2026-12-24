@@ -123,6 +123,9 @@ export async function database(db) {
       db.prepare(`CREATE TABLE IF NOT EXISTS relies (
         article TEXT NOT NULL, source TEXT NOT NULL, follows TEXT, drafted TEXT, PRIMARY KEY(article,source)) WITHOUT ROWID`),
       db.prepare('CREATE INDEX IF NOT EXISTS relies_source ON relies(source)'),
+      db.prepare(`CREATE TABLE IF NOT EXISTS pictures (
+        name TEXT NOT NULL, part INTEGER NOT NULL, data TEXT NOT NULL,
+        person TEXT NOT NULL, time INTEGER NOT NULL, PRIMARY KEY(name,part))`),
       db.prepare(`CREATE TABLE IF NOT EXISTS votes (
         article TEXT NOT NULL, voter TEXT NOT NULL, helpful INTEGER NOT NULL,
         PRIMARY KEY (article, voter))`),
