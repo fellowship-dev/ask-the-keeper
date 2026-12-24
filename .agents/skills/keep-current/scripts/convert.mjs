@@ -62,13 +62,15 @@ Object.assign(names, {euro:'€', ndash:'–', mdash:'—', hellip:'…', lsquo:
   num:'#', ast:'*', lsqb:'[', rsqb:']', lpar:'(', rpar:')', lcub:'{', rcub:'}', grave:'`', vert:'|', sol:'/', bsol:'\\', lowbar:'_', colon:':',
   comma:',', period:'.', excl:'!', quest:'?', dollar:'$', percnt:'%', plus:'+', equals:'=', commat:'@', Tab:'\t', NewLine:'\n'})
 
+// 128 to 159 are the signs of Windows, as in every browser. Five of them mean nothing.
+const windows = '€\ufffd‚ƒ„…†‡ˆ‰Š‹Œ\ufffdŽ\ufffd\ufffd‘’“”•–—˜™š›œ\ufffdžŸ'
+
 // In an address `&copy=1` is a parameter, so there a name counts only with its semicolon.
 function decode(text, inAddress) {
   return text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|([a-z][a-z0-9]*))(;?)/gi, (typed, hex, digits, name, end) => {
     if (name) return Object.hasOwn(names, name) && (end || !inAddress && unclosed.has(name)) ? names[name] : typed
     const code = parseInt(hex ?? digits, hex ? 16 : 10)
-    // 128 to 159 are the signs of Windows, as in every browser.
-    if (code >= 128 && code < 160) return new TextDecoder('windows-1252').decode(Uint8Array.of(code))
+    if (code >= 128 && code < 160) return windows[code-128]
     return code && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : '\ufffd'
   })
 }
