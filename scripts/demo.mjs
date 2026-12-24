@@ -169,7 +169,7 @@ Studio      ${base}studio
 Editor key  ${keys.editor}
 Agent key   ${keys.agent}
 
-Studio opens on a draft an agent saved for review, with its reason and sources.
+${several ? 'In Studio, “Can I bring a bicycle?” is' : 'Studio opens on'} a draft an agent saved for review, with its reason and sources.
 ${several ? `Some guides are also in Spanish at ${base}es/ and in German at ${base}de/. In Studio, “Can my dog travel with me?” has a Spanish translation that is behind and no German one.
 ` : ''}This demo sets REVIEW_DAYS to one minute instead of 90 days. A guide shows “Check due” a minute after its last publish or check.
 Call the agent endpoint (MCP) with the agent key from another terminal:
