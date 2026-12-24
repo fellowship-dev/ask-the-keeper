@@ -12,20 +12,35 @@ The help center has no importer of its own. It reads no other service and stores
 
 ## Steps for the agent
 
-1. **Read everything first.** Call `list_drafts`, so that nothing is created twice. List every guide of the export with its topic. Leave out guides marked as drafts, internal or archived, and name them in the report.
-2. **Give each guide an address.** Up to 80 lowercase letters, digits and hyphens, such as `change-sailing`. It never changes, so use the task and no dates or numbers from the old system. Keep a table of the old address and the new one.
-3. **Convert the text.** The reader shows paragraphs, `##` headings, `- ` bullets, **bold**, `code`, links and pictures. It has no tables, numbered or nested lists, third-level headings, quotes or HTML. Write numbered steps as paragraphs that start with a bold number and task. Turn a table into bullets that repeat what each column means. Keep every fact, number and warning. Change no meaning and correct nothing: put what looks wrong or out of date in the report.
-4. **Point links at the new addresses.** Replace a link to a guide you move with `/a/ADDRESS` from the table. A link to a guide you do not move, or to a place in the old help center, goes in the report.
-5. **Handle pictures.** The help center shows pictures only from its own `/media/` folder, and an agent cannot upload there. List each picture with its guide, its file and its alt text. Put nothing in the draft where the picture was, unless the text makes no sense without it. Then say so in the report.
-6. **Save one draft per guide** with `slug`, title, body, category and keywords. Use the words of the old title as `keywords` when you changed it. Give the old address in `sources` and say in `reason` that the guide was moved. When an address is taken, find that guide in `list_drafts` before you do anything else.
-7. **Check your work.** Call `list_drafts` again. Compare the number of drafts with your table, and confirm that every `/a/` link in them is an address in the list.
-8. **Report** the table of addresses, the guides you left out, the links and pictures that need a person, and every statement that looked wrong.
+1. **Read everything first.** Call `list_drafts`: it returns every guide, published or not. Keep the list, to compare at the end. Go through the export and leave out guides marked as drafts, internal or archived.
+2. **Compare subjects, not only addresses.** When a guide already covers the same question, save nothing for it. Report both texts and where they differ. A person decides which one is right.
+3. **Give each guide an address.** Up to 80 lowercase letters, digits and hyphens, such as `change-sailing`. It never changes, so name the task and leave out dates and numbers from the old system. Keep a table of the old address and the new one. If saving says that an address is taken, look at the guide that has it: the same subject goes back to step 2, another subject gets another address.
+4. **Choose the topic.** Use the spelling of a topic the help center already has where one fits, and the old section name otherwise. List new topics in the report.
+5. **Convert the text** with the table below. Keep the title and every fact, number and warning. Change no meaning and correct nothing, even when two guides contradict each other: that goes in the report.
+6. **Point links at the new addresses.** A link to a guide you move, or to one that is already there, becomes `/a/ADDRESS` without the part after `#`: it opens at the start. For a link to anything else in the old help center, keep the sentence when it still says something without the link. Take it out when all it does is send the reader there. Report both.
+7. **Leave out pictures, videos and embeds.** The help center shows media only from its own `/media/` folder, and an agent cannot upload there. Report each one with its guide, the place it belongs, its address and its alt text. Say when the text makes no sense without it. You have not seen what a video says, so report that too.
+8. **Save one draft per guide** with `slug`, `title`, `body`, `category`, `keywords`, the old address in `sources`, and a `reason` that says it was moved and not compared with the product. Take labels a reader would search for as `keywords`. Leave out `relies`: nobody has compared the text with a source yet.
+9. **Check your work.** Call `list_drafts` again. The guides that were not in the first list are the ones in your table, with the text you sent. Every `/a/` link in them is an address in the list.
+10. **Report** the table of addresses; what you left out and why; links, pictures and topics that need a person; every statement that looks old, wrong or contradicts another guide; and which drafts link to each other, because a reviewer has to publish those together.
+
+| In the old guide | In the draft |
+| --- | --- |
+| Title | Up to 160 characters |
+| Topic | `category`, up to 64 characters |
+| Text | `body`, up to 24,000 characters. Paragraphs with a blank line between them, `- ` bullets, **bold**, `code`, `[words](address)` |
+| Heading | `## `. There is one level. Join a lower heading with the one above it: **Buy it** and **Online** become **Buy it online** |
+| Numbered step | A paragraph that starts with its number in bold: `**1.** Open **My trips**.` |
+| List inside a step | Bullets after that step, before the next one |
+| Table | One bullet per row that names every column: `**10–19 people:** adult €9, child €4.50` |
+| Quote or colored note | A paragraph. Keep its label in bold, such as **Note:** |
+| Labels and tags | `keywords`, up to 300 characters, separated by commas |
 
 ## After the reviewer publishes
 
+- Publish drafts that link to each other together. Until then such a link opens a page that says the guide is unavailable.
 - Add the pictures and check the guides that needed them.
 - Redirect each old address to the new one, from the table. The old help center or your domain does that. Ask the Keeper only redirects [its own previous hostname](../../docs/setup.md#move-a-help-center).
-- Move translations last. A translation is saved against a published original, so publish the originals first. Then follow [Translate with an agent](../../docs/setup.md#translate-with-an-agent) and use the old translation as the text.
+- Move translations last. A translation is saved against a published original, so publish the originals first. Then follow [Translate with an agent](../../docs/setup.md#translate-with-an-agent) with the old translation as the text, once it says everything the original says.
 - Name [the sources](sources.md) each guide rests on, so that the next change finds it.
 
 Votes, views and the history of the old help center do not move.
