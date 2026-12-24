@@ -795,6 +795,34 @@ async function showPictures(change) {
     $('galleryNote').textContent = error.constructor === Error ? error.message : t('offline')
   }
 }
+// The guides readers voted against come first, as in the agent's report. Each opens in the editor.
+$('activity').onclick = async () => {
+  $('used').replaceChildren()
+  $('usageNote').textContent = t('wait')
+  $('usage').showModal()
+  try {
+    const {report} = await request('/api/manage?report=28')
+    const {searches,misses} = report.totals
+    const seen = report.articles.map(row => ({...row,article:articles.find(a => a.slug === row.slug)}))
+      .filter(({article,view,yes,no}) => article && view+yes+no)
+    $('usageNote').textContent = !searches && !seen.length ? t('noActivity') : t('searches')+searches+(misses ? ' · '+t('misses')+misses : '')
+    $('used').replaceChildren(...seen.map(({article,view,read,yes,no}) => {
+      const row = element('section',''), open = element('button',article.title)
+      open.type = 'button'
+      open.onclick = () => {
+        if (!canLeave()) return
+        $('usage').close()
+        notice()
+        openArticle(article)
+        $('title').focus({preventScroll:true})
+      }
+      row.append(open,element('small',[t('views')+view,t('reads')+read,t('yesVotes')+yes,t('noVotes')+no].join(' · ')))
+      return row
+    }))
+  } catch (error) {
+    $('usageNote').textContent = error.constructor === Error ? error.message : t('offline')
+  }
+}
 $('pictures').onclick = () => {
   $('shown').replaceChildren()
   $('gallery').showModal()

@@ -130,6 +130,8 @@ The browser downloads all published answers in the page’s language once per pa
 
 On a site with [several languages](#offer-more-than-one-language), a search made on another language’s pages is counted under that language and its topic, such as `de:billing`. A search on the default language’s pages is counted under the bare topic, as on a site with one language. In `usefulness_report`, a row of `topics` for another language has `lang`, and `gaps` lists it as `de:billing`. A row of `articles` for a translation has `lang` too. Rows of the default language have no `lang`. German pages also classify by [German words](#german).
 
+People see the counts of the last 28 days in Studio under **Settings → Reader activity**: searches, those without a full match, and the views, reads and votes of each guide, with the guides readers found least helpful first. Topics are only in the agent's report. The same numbers come from `GET /api/manage?report=28`.
+
 A read is 15 seconds visible on the page. Counts include repeated visits and votes. Earlier votes still affect ranking but stay out of the report. Bots and missing events may distort rates. A missing denominator returns null. Never interpret these aggregates as unique visitors or resolved tickets.
 
 ## Public discovery

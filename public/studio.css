@@ -123,6 +123,9 @@ article pre{white-space:pre-wrap}
 #members section,.changes>li{padding:var(--md) 0;border-top:1px solid var(--edge)}
 #members section div,#feedback,#agents p,#agents input,#copyAgent,#correctForm button{margin-top:var(--md)}
 #members a{padding-block:var(--sm)}
+#used section{padding:var(--md) 0;border-top:1px solid var(--edge)}
+#used button{border-color:transparent;padding:0;text-align:left;text-decoration:underline;text-underline-offset:.21em}
+#used small{display:block;margin-top:var(--xs)}
 #shown section{display:flex;gap:var(--md);padding:var(--md) 0;border-top:1px solid var(--edge)}
 #shown img{width:96px;height:72px;object-fit:contain;background:var(--mist);flex:none}
 #shown section>div{min-width:0;overflow-wrap:anywhere}
