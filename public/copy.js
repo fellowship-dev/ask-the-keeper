@@ -64,6 +64,7 @@ export const copy = {
   keywords:['Search terms (optional)','Términos de búsqueda (opcional)','Suchbegriffe (optional)'],
   terms:['Search terms','Términos de búsqueda','Suchbegriffe'],
   example:['Separate with commas','Separa con comas','Mit Kommas trennen'],save:['Save draft','Guardar borrador','Entwurf speichern'],
+  differs:['What changes','Qué cambia','Was sich ändert'],sameText:['The text is the same as the published one.','El texto es igual al publicado.','Der Text ist derselbe wie der veröffentlichte.'],noPublished:['The published text could not be loaded, so nothing is marked here.','No se pudo cargar el texto publicado, así que aquí no se marca nada.','Der veröffentlichte Text konnte nicht geladen werden. Hier ist daher nichts markiert.'],
   preview:['Preview','Vista previa','Vorschau'],review:['Article preview','Vista previa','Vorschau der Anleitung'],back:['Back to editing','Volver a editar','Zurück zum Bearbeiten'],
   reviewPublish:['Review & publish','Revisar y publicar','Durchsehen und veröffentlichen'],
   publicNote:['Anyone will be able to read this answer and its search terms.','Cualquier persona podrá ver esta respuesta y sus términos de búsqueda.','Jeder kann diese Antwort und ihre Suchbegriffe lesen.'],

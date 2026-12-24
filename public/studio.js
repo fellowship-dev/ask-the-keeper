@@ -2,6 +2,7 @@ import {previewReader} from './preview.js'
 import { render, articlePath, compared, languageBase } from './format.js'
 import {strings, text, shipped} from './strings.js'
 import {copy, column} from './copy.js'
+import {difference} from './difference.js'
 
 const $ = id => document.getElementById(id)
 // The messages the Worker names by code, so a translation problem never reads as a conflicting edit.
@@ -538,6 +539,7 @@ $('out').onclick = async () => {
   only = null
   openArticle(null)
   $('reviewBody').replaceChildren()
+  $('differences').replaceChildren()
   $('reviewTitle').textContent = $('reviewCategory').textContent = $('reviewTerms').textContent = $('check').textContent = ''
   $('live').removeAttribute('href')
   notice()
@@ -584,6 +586,29 @@ window.addEventListener('keydown', event => {
   event.preventDefault()
   if (!busy && !$('review').open && !$('branding').open && !$('save').disabled) $('edit').requestSubmit()
 })
+// Beside the finished text, what publishing it changes for readers, word by word.
+async function showDifference() {
+  const article = current
+  $('difference').hidden = !hasLive(article) || article.version === article.publishedVersion && !dirty()
+  if ($('difference').hidden) return
+  $('difference').open = true
+  $('differences').textContent = t('wait')
+  let live
+  try { live = (await request('/api/public?'+new URLSearchParams(named()))).articles.find(a => a.id === article.id) } catch { /* The note says so. */ }
+  if (current !== article) return
+  const names = {title:'question',product:'productName',category:'category',keywords:'terms'}
+  const found = live ? difference(live,values()) : []
+  $('differences').replaceChildren(...found.map(({field,section,parts}) => {
+    const entry = element('div')
+    const name = names[field] ? t(names[field]) : section
+    if (name) entry.append(element('small',name))
+    const text = element('p')
+    text.append(...parts.map(({kind,text}) => kind === 'same' ? text : element(kind,text)))
+    entry.append(text)
+    return entry
+  }))
+  if (!found.length) $('differences').textContent = t(live ? 'sameText' : 'noPublished')
+}
 $('preview').onclick = () => {
   if (!valid()) return
   $('reviewTitle').textContent = $('title').value
@@ -601,6 +626,7 @@ $('preview').onclick = () => {
   $('publicNote').textContent = t(writer() ? 'writerNote' : 'publicNote')+
     (left.length ? ' '+t('behindNote')+left.map(spoken).join(', ')+'.' : '')+(staysBehind ? ' '+t('staysBehind') : '')
   $('publicNote').hidden = !writer() && $('publish').hidden
+  showDifference()
   $('review').showModal()
   $('review').scrollTop = 0
 }

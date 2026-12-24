@@ -73,6 +73,8 @@ try {
   assert.match(await answer.innerText(),/30 minutes/)
   await editor.locator('#preview').click()
   await editor.locator('#reviewBody').getByText(/45 minutes/).first().waitFor()
+  assert.deepEqual(await editor.locator('#differences :is(del,ins)').allInnerTexts(),['30','45'])
+  await editor.locator('#review').evaluate(el => { el.scrollTop = 0 })
   await shot(editor,'desktop-preview')
   await editor.locator('#publish').click()
   await editor.locator('#copy:enabled').waitFor()
