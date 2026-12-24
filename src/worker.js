@@ -6,6 +6,8 @@ import {OAuthProvider,getOAuthApi} from '@cloudflare/workers-oauth-provider'
 import {page} from './consent.js'
 import {agentToken, namedKey} from './keys.js'
 import app from './app.js'
+import {failed} from './log.js'
+import {siteOrigin} from './origin.js'
 
 function google(env) {
   return betterAuth({
@@ -104,6 +106,11 @@ function approvals(origin,identify) {
 export function worker(identify) {
   return {async fetch(req,env,ctx) {
     const {origin,pathname:path} = new URL(req.url)
+    try {
+      // Everything below compares with the origin as a browser sends it.
+      const own = siteOrigin(env)
+      if (own && own!==env.PUBLIC_ORIGIN) env = {...env,PUBLIC_ORIGIN:own}
+    } catch { return app.fetch(req,env,undefined,ctx) } // It answers every address with what is wrong, and logs it.
     const enabled = !!(origin===env.PUBLIC_ORIGIN && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET &&
       env.BETTER_AUTH_SECRET?.length>=32 && env.EDITOR_EMAILS && env.OAUTH_KV)
     try {
@@ -140,7 +147,10 @@ export function worker(identify) {
         return await new OAuthProvider(approvals(origin,identify)).fetch(req,env,ctx)
       }
       return app.fetch(req,env,undefined,ctx)
-    } catch { return error(400) }
+    } catch (e) {
+      failed(e)
+      return error(400)
+    }
   }}
 }
 

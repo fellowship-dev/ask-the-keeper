@@ -10,6 +10,16 @@ const digest = async key => Buffer.from(await crypto.subtle.digest('SHA-256',new
 export const agentToken = (env,authorization) => !!env.AGENT_TOKEN && !env.AGENT_TOKEN.trimStart().startsWith('keeper_') &&
   authorization==='Bearer '+env.AGENT_TOKEN
 
+// Why the key set on the Worker is refused whoever sends it, for the log, or an empty text. It never holds a key.
+export function keyFault({EDITOR_TOKEN,AGENT_TOKEN},agent) {
+  const [name,key] = agent ? ['AGENT_TOKEN',AGENT_TOKEN] : ['EDITOR_TOKEN',EDITOR_TOKEN]
+  // An installation can do without an AGENT_TOKEN.
+  if (!key?.trim()) return agent ? '' : 'EDITOR_TOKEN is not set, so no editor key works.'
+  if (key.trim().length<32) return name+' is refused because it has fewer than 32 characters. Set a longer one.'
+  if (AGENT_TOKEN===EDITOR_TOKEN) return 'EDITOR_TOKEN and AGENT_TOKEN are refused because they are the same. Set two different ones.'
+  return agent && key.trimStart().startsWith('keeper_') ? 'AGENT_TOKEN is refused because it starts with keeper_, like the key of a job.' : ''
+}
+
 // The holder of a named key, or null. Its changes are recorded as the agent key's, with the name of the key where an
 // approved app has its own. So the name stays after the key has ended, and one limit of pictures counts them all.
 export async function namedKey(env,authorization) {
