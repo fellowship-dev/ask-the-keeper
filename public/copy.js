@@ -147,6 +147,7 @@ export const copy = {
   pictureGone:['This picture was already removed. Open Pictures again to see the current list.','Esta imagen ya se había quitado. Vuelve a abrir Imágenes para ver la lista actual.','Dieses Bild wurde bereits entfernt. Öffnen Sie „Bilder“ erneut, um die aktuelle Liste zu sehen.'],
   denied:['Check your editor key.','Revisa tu clave de edición.','Prüfen Sie Ihren Redaktionsschlüssel.'],
   stale:['Another edit was saved. Copy your changes before reloading.','Alguien guardó otros cambios. Copia tus cambios antes de recargar.','Eine andere Änderung wurde gespeichert. Kopieren Sie Ihre Änderungen, bevor Sie die Seite neu laden.'],
+  tooLong:['{name} is too long: {length} characters. It can have {limit}. Shorten it by {over}.','{name}: el texto es demasiado largo, con {length} caracteres. Puede tener {limit}. Acórtalo en {over}.','{name}: Der Text ist mit {length} Zeichen zu lang. Erlaubt sind {limit}. Kürzen Sie ihn um {over}.'],
   incomplete:['Enter a question, answer and topic.','Escribe una pregunta, una respuesta y un tema.','Geben Sie eine Frage, eine Antwort und ein Thema ein.'],
   languages:['Languages','Idiomas','Sprachen'],original:['Original','Original','Original'],newTranslation:['New translation','Nueva traducción','Neue Übersetzung'],
   behind:['Behind','Atrasado','Veraltet'],missing:['Missing','Falta','Fehlt'],updateWaiting:['Update waiting','Actualización pendiente','Aktualisierung wartet'],

@@ -6,7 +6,9 @@ import {record, report} from './analytics.js'
 import {Problem, database, behindTranslations, discard, drafts, evidence, firstDraft, history, publishedText, published, pairs, mutate, matchOriginal, recordCheck, checkDays} from './store.js'
 import {rpc} from './mcp.js'
 import {notice} from './notice.js'
-import {agentToken, createKey, endKey, keys, namedKey} from './keys.js'
+import {agentToken, createKey, endKey, keyFault, keys, namedKey} from './keys.js'
+import {failed} from './log.js'
+import {siteOrigin} from './origin.js'
 import {largest, picture, pictures, removePicture, savePicture} from './pictures.js'
 
 function check(ok,status,message) {
@@ -57,7 +59,7 @@ async function route(req,env,access,ctx) {
   const url = new URL(req.url)
   const path = url.pathname
   const read = req.method==='GET'
-  const publicOrigin = env.PUBLIC_ORIGIN ? new URL(env.PUBLIC_ORIGIN).origin : url.origin
+  const publicOrigin = siteOrigin(env) ?? url.origin
   const langs = languages(env)
   const {lang,inner,to} = await locate(env,path,langs)
   const readerPath = inner==='/' || inner.startsWith('/a/') || path==='/sitemap.xml' || path==='/robots.txt' || inner==='/llms.txt'
@@ -113,8 +115,12 @@ async function route(req,env,access,ctx) {
   }
   const key = agent ? env.AGENT_TOKEN : env.EDITOR_TOKEN
   const by = named ?? (access?.mcp===agent ? access : {person:agent ? 'agent-key' : 'editor-key',role:'reviewer',owner:!agent})
-  check(by===named || by===access || key?.trim().length>=32 && env.AGENT_TOKEN!==env.EDITOR_TOKEN &&
-    (agent ? agentToken(env,authorization) : authorization==='Bearer '+key),401,'Check your access key.')
+  const allowed = by===named || by===access || key?.trim().length>=32 && env.AGENT_TOKEN!==env.EDITOR_TOKEN &&
+    (agent ? agentToken(env,authorization) : authorization==='Bearer '+key)
+  // The answer stays the same for everyone. Only the owner's log says when no key could have worked.
+  const fault = !allowed && authorization && keyFault(env,agent)
+  if (fault) console.warn(fault)
+  check(allowed,401,'Check your access key.')
   const db = await database(env.DB)
   if (path==='/api/keys') {
     if (!by.owner) throw new Problem(403,'Only the owner can see, create and end keys.','ownerOnly')
@@ -177,6 +183,8 @@ export default {
     let res
     try { res = await route(req,env,access,ctx) }
     catch (e) {
+      if (!(e instanceof Problem)) failed(e)
+      else if (e.status>=500) console.error(e.message)
       res = e instanceof Problem ? Response.json({error:e.message,...(e.code && {code:e.code})},{status:e.status}) :
         Response.json({error:'Service temporarily unavailable.'},{status:500})
     }

@@ -101,7 +101,7 @@
           </div>
           <div>
             <label for="product" data-t="product"></label>
-            <input id="product" list="products" maxlength="64">
+            <input id="product" list="products">
             <datalist id="products"></datalist>
           </div>
           <div>
@@ -174,9 +174,9 @@
       <img id="oldlogo" hidden alt=""><canvas id="newlogo" hidden></canvas>
     </div>
     <label for="brandName" data-t="brandName"></label>
-    <input autofocus id="brandName" maxlength="80" required>
+    <input autofocus id="brandName" data-limit="80" required>
     <label for="description" data-t="description"></label>
-    <textarea id="description" rows="2" maxlength="320"></textarea>
+    <textarea id="description" rows="2" data-limit="320"></textarea>
     <div id="brandLanguages" hidden></div>
     <div class="metadata">
       <div>
@@ -195,7 +195,7 @@
     <label for="accent" data-t="accent"></label>
     <input id="accent" type="color">
     <label for="support" data-t="support"></label>
-    <input id="support" type="url" maxlength="500" pattern="https://.+" placeholder="https://">
+    <input id="support" type="url" data-limit="500" pattern="https://.+" placeholder="https://">
     <div id="topicOrder">
       <label for="topics" data-t="topicOrder"></label>
       <textarea id="topics" rows="6" aria-describedby="topicHelp"></textarea>
@@ -251,7 +251,7 @@
   <form id="correctForm">
     <p class="hint" id="correctHelp"></p>
     <label for="correctReason" data-t="reason"></label>
-    <textarea autofocus id="correctReason" rows="2" required maxlength="300"></textarea>
+    <textarea autofocus id="correctReason" rows="2" required data-limit="300"></textarea>
     <label for="correctSources" data-t="sourceLines"></label>
     <textarea id="correctSources" rows="3"></textarea>
     <button class="primary" id="correctSubmit"></button>
@@ -274,7 +274,7 @@
     <p class="hint" data-t="jobKeysHelp"></p>
     <form id="jobForm">
       <label for="jobName" data-t="jobName"></label>
-      <input id="jobName" required maxlength="80" autocomplete="off">
+      <input id="jobName" required data-limit="80" autocomplete="off">
       <label for="jobPower" data-t="jobPower"></label>
       <select id="jobPower" aria-describedby="powerHelp">
         <option value="sources" data-t="sourcesPower"></option>
