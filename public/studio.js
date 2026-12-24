@@ -10,6 +10,8 @@ const coded = ['originalFirst','originalMoved','translationExists','wrongLanguag
 let language = 0, token = '', articles = [], current = null, initial = '', busy = false
 // The site's languages when it has several, and the translation being started: {guide,lang}.
 let langs = [], pending = null
+// The published version whose text was put into the editor, until it is saved.
+let taken = null
 const t = key => copy[key][language]
 const fields = { title:160, body:24000, product:64, category:64, keywords:300 }
 for (const [id, limit] of Object.entries(fields)) $(id).maxLength = limit
@@ -258,6 +260,7 @@ async function showOriginal(guide) {
 
 function openArticle(article, start = null) {
   current = article
+  taken = null
   pending = article ? null : start
   $('follows').checked = false
   if (narrow.matches) $('library').open = false
@@ -441,6 +444,23 @@ function describe(change) {
   }
   return el
 }
+// Puts a text that was public before into the editor. Saving and publishing it are ordinary steps, with their own review.
+function takeUp(article,version) {
+  if (!canLeave()) return
+  run(async () => {
+    const {text} = await request('/api/manage?'+new URLSearchParams({history:article.id,version}))
+    for (const key of Object.keys(fields)) $(key).value = text[key]
+    // An earlier translation says nothing yet about the original of today.
+    $('follows').checked = false
+    taken = version
+    changed()
+    return t(dirty() ? 'textTaken' : 'textThere')
+  }).then(() => {
+    if (taken !== version) return
+    $('title').focus({preventScroll:true})
+    scrollTo(0,0)
+  })
+}
 async function listChanges(list,since,limit) {
   const article = current
   list.replaceChildren()
@@ -451,6 +471,13 @@ async function listChanges(list,since,limit) {
     list.replaceChildren(...history.filter(change=>change.version>since).slice(0,limit).map(change=>{
       const item = element('li','')
       item.append(describe(change))
+      if (list === $('changes') && change.kept && change.version !== article.version) {
+        const use = element('button',t('useText'))
+        use.setAttribute('aria-label',t('useText')+' · '+item.querySelector('small').textContent)
+        use.type = 'button'
+        use.onclick = () => takeUp(article,change.version)
+        item.append(use)
+      }
       return item
     }))
   } catch (error) {
@@ -458,7 +485,7 @@ async function listChanges(list,since,limit) {
   }
 }
 $('past').ontoggle = async () => {
-  if ($('past').open) await listChanges($('changes'),0,50)
+  if ($('past').open) await listChanges($('changes'),0,100)
   $('lastChange').hidden = $('past').open && !!$('changes').childElementCount
 }
 $('backTeam').onclick = ()=>refreshTeam()
@@ -576,11 +603,15 @@ async function save() {
   if (pending) article.translates = guide.id
   // A new translation follows the original shown beside it. A later save does only when the editor says so.
   if (guide?.languages && hasLive(guide) && (pending || $('follows').checked)) article.basis = guide.publishedVersion
-  await accept((await request('/api/manage',{action:'save',article})).article)
+  await accept((await request('/api/manage',{action:'save',article,...(taken && {taken})})).article)
 }
 $('edit').onsubmit = event => {
   event.preventDefault()
-  if (valid()) run(async () => { await save(); return t('saved') })
+  if (valid()) run(async () => {
+    const waited = hasLive(current) && current.version !== current.publishedVersion
+    await save()
+    return t(waited && current.version === current.publishedVersion ? 'dropped' : 'saved')
+  })
 }
 window.addEventListener('keydown', event => {
   if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's' || $('workspace').hidden) return

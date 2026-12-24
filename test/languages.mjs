@@ -221,6 +221,18 @@ async function studio(page, device, ui) {
   assert.equal(await page.locator('#follows').isChecked(), false)
   await library()
   assert.deepEqual(await chips(sailingGuide), ['ES · '+t('published'),'EN · '+t('behind')])
+  // An earlier text of the translation comes without the tick that says it follows the original of today.
+  await page.locator('#follows').check()
+  await page.locator('#past summary').click()
+  page.once('dialog',dialog => dialog.accept())
+  await page.locator('#changes button').first().click()
+  await page.waitForFunction(() => !document.getElementById('follows').checked)
+  await page.locator('main:not([inert])').waitFor()
+  assert.notEqual(await page.locator('#keywords').inputValue(), 'reschedule, rebook, pass '+pass)
+  page.once('dialog',dialog => dialog.accept())
+  await page.locator('#reload').click()
+  await page.locator('main:not([inert])').waitFor()
+  await open(sailingGuide,'en')
   await page.locator('#originalChanges',{hasText:t('changed')}).waitFor()
   await shot('behind','#tabs')
   // On a narrow screen the confirmation sits further down, above the actions.

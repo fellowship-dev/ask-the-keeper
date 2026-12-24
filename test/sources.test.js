@@ -82,6 +82,13 @@ test('a changed source makes exactly the guides that rely on it due, and history
   assert.equal((await studio(money.id)).due, true)
   assert.equal((await studio(dog.id)).sourceChanges, undefined)
 
+  // A draft put back to the published text takes along what it rested on. The guide stays due.
+  const tried = await edit(money, {body:'Ask within 14 days.'}, [at(fares,'a2'), at(desk,'d1')])
+  const back = await edit(tried, {body:refund.body})
+  assert.deepEqual([back.version === back.publishedVersion, back.due, back.sourceChanges[0].draftWaiting], [true,true,false])
+  assert.deepEqual(back.relies, money.relies)
+  Object.assign(money, {version:back.version})
+
   // A saved draft keeps the guide due until a reviewer publishes, and says that it waits.
   const draft = await edit(money, {body:'Ask within 14 days.'}, [at(fares,'a2'), at(desk,'d1')])
   assert.equal((await read('list_due'))[0].sourceChanges[0].draftWaiting, true)
@@ -93,7 +100,7 @@ test('a changed source makes exactly the guides that rely on it due, and history
 
   const {history} = await json(call('/api/manage?history='+money.id, undefined, env.EDITOR_TOKEN))
   const saves = history.filter(entry => entry.action === 'save').map(entry => entry.sources)
-  assert.deepEqual(saves, [[fares+' @ a2', desk+' @ d1'], [fares+' @ a1', desk+' @ d1']])
+  assert.deepEqual(saves, [[fares+' @ a2', desk+' @ d1'], [], [fares+' @ a2', desk+' @ d1'], [fares+' @ a1', desk+' @ d1']])
 })
 
 test('a repeated revision, an unknown source and a revert each do what they say', async t => {
@@ -539,4 +546,47 @@ test('a # line that Markdown does not read as a heading never ends a section', a
   // To the end of the file, its last line break included.
   inside.forEach((text,i) => assert.equal(last[i],lines(text)+5,text))
   headings.forEach((text,i) => assert.equal(last[inside.length+i],lines(text)+1,text))
+})
+
+test('an earlier text brought back goes back to the sources it followed', async t => {
+  const {read, due, written, edit, moved, publish, json, call, studio, env} = site(t)
+  const money = await written(refund, [at(fares,'a1')])
+  const past = async () => (await json(call('/api/manage?history='+money.id, undefined, env.EDITOR_TOKEN))).history.filter(entry => entry.kept).map(entry => entry.version)
+  const take = async (guide, taken, fields = refund) => (await json(call('/api/manage',{action:'save',taken,
+    article:{...fields,id:guide.id,version:guide.version}}, env.EDITOR_TOKEN))).article
+  await moved(fares,'a2')
+  // The old text stayed public for a while after its source had changed.
+  const newer = await publish(await edit(money, {body:'Ask within 14 days.'}, [at(fares,'a2'), at(desk,'d1')]))
+  assert.deepEqual(await due(), [])
+  assert.deepEqual(await past(), [newer.version,money.version])
+  const back = await publish(await take(newer, money.version))
+  assert.deepEqual([back.body, back.due], [refund.body,true])
+  assert.deepEqual(back.sourceChanges.map(({source,follows,revision}) => [source,follows,revision]), [[desk,'unrecorded','d1'],[fares,'a1','a2']])
+  assert.deepEqual(await due(), [refund.title])
+  // Someone compares it, and it is settled.
+  await read('record_check', {id:money.id, reason, relies:(await read('list_due'))[0].check.relies})
+  assert.deepEqual(await due(), [])
+  // The text readers see now goes back to nothing. With an edit on top it still follows what it followed.
+  const waiting = await edit(await studio(money.id), {body:'Ask within 21 days.'}, [at(fares,'a2')])
+  const live = await publish(await take(waiting, back.version, {...refund,body:refund.body+' Keep the receipt.'}))
+  assert.deepEqual([live.due, live.relies], [false,[at(desk,'d1'),at(fares,'a2')]])
+  // A source the guide stopped naming comes back with the text, to be checked: nobody recorded its changes meanwhile.
+  const alone = await written({...refund,title:'Pets on board',slug:'pets',body:'Small dogs travel free.'}, [at('src/pets.js','p1')])
+  const other = await publish(await edit(alone, {body:'Dogs travel free.'}, [at(desk,'d1')]))
+  const again = await take(other, alone.version, {...refund,title:'Pets on board',slug:'pets',body:'Small dogs travel free.'})
+  assert.deepEqual((await publish(again)).sourceChanges.map(({source,follows}) => [source,follows]), [[desk,'unrecorded'],['src/pets.js','unrecorded']])
+  for (const taken of [1,99,'2']) {
+    assert.equal((await call('/api/manage',{action:'save',taken,article:{...refund,body:'Other',id:live.id,version:live.version}}, env.EDITOR_TOKEN)).status, 400)
+  }
+  assert.equal((await call('/api/manage',{action:'save',taken:back.version,relies:[at(desk,'d1')],
+    article:{...refund,body:'Other',id:live.id,version:live.version}}, env.EDITOR_TOKEN)).status, 400)
+  // The same when a check removed the last source before the text was replaced.
+  const single = await written({...refund,title:'Bikes on board',slug:'bikes',body:'Bikes cost 5.'}, [at('src/bikes.js','b1')])
+  await read('record_check', {id:single.id, reason, relies:[]})
+  const later = await publish(await edit(await studio(single.id), {body:'Bikes cost 9.'}))
+  assert.equal(later.relies, undefined)
+  assert.equal((await publish(await take(later, single.version, {...refund,title:'Bikes on board',slug:'bikes',body:'Bikes cost 5.'}))).due, true)
+  // Checks do not push the published texts out of the history.
+  for (let i = 0; i < 55; i++) await read('record_check', {id:money.id, reason})
+  assert.deepEqual(await past(), [live.version,back.version,newer.version,money.version])
 })

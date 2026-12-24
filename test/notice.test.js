@@ -33,8 +33,13 @@ test('the first draft of a guide tells the team once, until it is published or w
   assert.deepEqual(texts(),[],'publishing and checking')
   const next = await draft({body:'On deck.'},live)
   assert.deepEqual(texts(),[first.replace('Draft:','Draft · previous version live:')])
+  // Putting the published text back leaves nothing to review, so the next draft is a first one again.
+  const back = await draft({body:'Yes!'},next)
+  assert.deepEqual([back.version === back.publishedVersion,texts()],[true,[]])
+  const anew = await draft({body:'On deck.'},back)
+  assert.deepEqual(texts(),[first.replace('Draft:','Draft · previous version live:')])
   await read('record_check',{id:live.id,reason})
-  const later = await draft({body:'On the deck.'},next)
+  const later = await draft({body:'On the deck.'},anew)
   assert.deepEqual(texts(),[],'a check between two edits starts nothing')
   const gone = await change({action:'unpublish',id:later.id,version:later.version})
   assert.deepEqual(texts(),[])
@@ -133,7 +138,7 @@ test('a lookup that fails after a save never reports the saved draft as failed',
   const {env, draft, texts} = site(t)
   const logged = [], {prepare} = env.DB
   t.mock.method(console,'warn',line => logged.push(line))
-  env.DB.prepare = sql => { if (sql.startsWith('SELECT action FROM history')) throw new Error('D1 is busy'); return prepare(sql) }
+  env.DB.prepare = sql => { if (sql.startsWith('SELECT action,snapshot')) throw new Error('D1 is busy'); return prepare(sql) }
   assert.equal((await draft({})).version,1)
   assert.deepEqual([texts(),logged],[[],['The message to NOTICE_URL was not sent: Error']])
 })
