@@ -190,6 +190,7 @@ try {
   await editor.setViewportSize(mobile)
   assert(await editor.evaluate(() => document.documentElement.scrollWidth <= innerWidth),'A changed source leaves the screen at 390')
   await shot(editor,'mobile-source-changed')
+  await editor.setViewportSize(desktop)
   // An edit by hand does not settle a changed source. Studio says so once it is published, and one check does.
   await editor.locator('#body').fill('Leave your car at the market car park. It is closed on Mondays.')
   await editor.locator('#preview').click()
