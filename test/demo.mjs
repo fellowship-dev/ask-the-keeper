@@ -206,6 +206,15 @@ try {
     return top >= 0 && bottom <= innerHeight && el.contains(document.elementFromPoint((left+right)/2,(top+bottom)/2))
   }),id+' is out of sight at 390')
   await shot(editor,'mobile-still-due')
+  await editor.locator('#correct').focus()
+  for (let step = 0; step < 12; step++) {
+    await editor.keyboard.press('Shift+Tab')
+    const hidden = await editor.evaluate(() => {
+      const {top} = document.activeElement.getBoundingClientRect()
+      return top < document.getElementById('message').getBoundingClientRect().bottom && document.activeElement.outerHTML.slice(0,80)
+    })
+    assert(!hidden,'The message covers what the keyboard reached: '+hidden)
+  }
   await editor.setViewportSize(desktop)
   await editor.locator('#correct').click()
   await editor.locator('#correctReason').fill('The guide now says what notice 14 says')

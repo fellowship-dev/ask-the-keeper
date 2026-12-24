@@ -49,6 +49,8 @@ localize({locale:navigator.language})
 function notice(text = '', error = false) {
   $('message').textContent = text
   $('message').classList.toggle('error', error)
+  // The message stays at the top. What the keyboard reaches next must not end up under it.
+  document.documentElement.style.scrollPaddingTop = $('message').offsetHeight+'px'
 }
 async function request(path, body) {
   const headers = {}
