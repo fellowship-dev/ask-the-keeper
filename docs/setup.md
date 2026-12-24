@@ -122,6 +122,23 @@ An installation made before December 23, 2026 has a Worker and a database named 
 
 The Worker creates missing tables and adds the team role column on its first request after a deploy, so an existing database needs no manual migration. Existing members become reviewers. Existing guides stay originals in the default language.
 
+## Get a new version
+
+Nothing updates by itself. [The list of merged changes](https://github.com/fellowship-dev/ask-the-keeper/commits/main) says what is new. There are no numbered releases yet.
+
+1. Export the database first, as described below.
+2. In the folder you deploy from, with nothing uncommitted, take the new files over and keep your configuration and media:
+
+   ```sh
+   git fetch https://github.com/fellowship-dev/ask-the-keeper main
+   git checkout FETCH_HEAD -- . ':!wrangler.jsonc' ':!public/media'
+   git diff HEAD FETCH_HEAD -- wrangler.jsonc
+   ```
+
+   This works for a clone and for the repository Cloudflare created for you, which shares no history with this one. It replaces every other file, so if you changed the code, merge instead. The last command shows how your configuration differs from the current one. A binding only the current one has is a line to add. Your own name, IDs and variables stay.
+3. Run `npm install`, commit, and deploy with `npm run deploy`. An installation made in the browser deploys when you push.
+4. Open a guide, search, and sign in to Studio.
+
 Before upgrading, export D1 to protected storage with `npx wrangler d1 export ask-the-keeper --remote --output=backup.sql` using your actual database name and a fresh filename. Verify the export in a separate database. If loading it stops with `Statement too long`, the usual cause is a logo saved before Keeper limited its size: upload a smaller one under **Settings → Branding**, publish and export again. A guide near the 24,000-character limit in a script such as Japanese can cause it too. Preserve the binding on redeploy. Keep the prior Worker version for rollback. Rolling back code does not roll back data. A Worker version from before roles ignores them: after such a rollback every member, including a writer, can publish until you restore the newer version, and changes made meanwhile get no history entry. Once a translation is published, see [Rolling back](#rolling-back) first.
 
 ## How search works
