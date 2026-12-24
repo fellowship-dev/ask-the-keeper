@@ -171,6 +171,8 @@ async function studio(editor, visitor, device) {
   await capture(editor,device+'-preview')
   await editor.locator('#publish').click()
   await editor.locator('#copy:enabled').waitFor()
+  // Nothing else waits on the first pass. On the second, the guide the first one withdrew does.
+  assert.equal(await editor.locator('#next').isVisible(),device==='mobile')
   await capture(editor,device+'-published')
   const url = await editor.locator('#live').getAttribute('href')
   assert.match(url,/^\/a\/[a-z0-9-]+$/)
@@ -370,9 +372,76 @@ async function studio(editor, visitor, device) {
   const {site:unchanged} = (await sent).postDataJSON()
   assert.deepEqual(['topics' in unchanged,'guides' in unchanged],[false,false])
   await editor.locator('#branding').waitFor({state:'hidden'})
+  await queue(editor,device)
   await editor.locator('#options').click()
   await editor.locator('#out').click()
   await editor.locator('#login').waitFor()
+}
+
+// Several drafts wait for a reviewer. Each is found, read and published in turn, without a scroll or the list in between.
+async function queue(editor, device) {
+  const manage = async data => {
+    const response = await editor.request.fetch('/api/manage',{method:data ? 'POST' : 'GET',headers:{authorization:'Bearer '+token},data})
+    assert(response.ok(),await response.text())
+    return response.json()
+  }
+  const drafts = [['Do I need a passport?','Bring a photo card.','Before you travel'],
+    ['How do I pay for a group?','Pay by card or by cheque at the pier.','Tickets & changes'],
+    ['Is a cheque accepted on board?','No. Pay by card.','On board']].map(([title,body,category]) => ({title:title+' '+device,body,category}))
+  for (const article of drafts.toReversed()) await manage({action:'save',article})
+  await editor.locator('#reload').click()
+  await editor.locator('main:not([inert])').waitFor()
+  const library = async () => { if (!await editor.locator('#new').isVisible()) await editor.locator('#library summary').click() }
+  await library()
+  const rows = editor.locator('#articles button')
+  assert.equal(await rows.first().locator('small').innerText(),'Before you travel · Draft')
+  await capture(editor,device+'-queue-list')
+  // A word of the text finds the guide, after the one that has it in the title.
+  await editor.locator('#filter').fill('cheque')
+  assert.deepEqual((await rows.allInnerTexts()).map(text => text.split('\n')[0]).filter(text => text.endsWith(device)),[drafts[2].title,drafts[1].title])
+  await capture(editor,device+'-queue-search')
+  await editor.locator('#filter').fill('')
+  const waiting = Number((await editor.locator('#waiting [data-need=draft]').innerText()).split(' · ')[1])
+  let clicks = 0
+  const press = async id => {
+    const button = editor.locator('#'+id)
+    await button.waitFor()
+    assert(await button.evaluate(el => {
+      const {top,bottom,left,right} = el.getBoundingClientRect()
+      return top >= 0 && bottom <= innerHeight && el.contains(document.elementFromPoint((left+right)/2,(top+bottom)/2))
+    }),id+' needs a scroll on '+device)
+    await button.click()
+    clicks++
+  }
+  await rows.filter({hasText:drafts[0].title}).click()
+  for (const [i,{title}] of drafts.slice(0,2).entries()) {
+    await editor.locator('#title:focus').waitFor()
+    assert.equal(await editor.locator('#title').inputValue(),title)
+    if (i) await capture(editor,device+'-queue-next')
+    await press('preview')
+    await press('publish')
+    // The finished guide stays, with its check and its link. The next one is offered and has the keyboard.
+    await editor.locator('#next:focus').waitFor()
+    await editor.locator('#copy:enabled').waitFor()
+    assert.equal(await editor.locator('#title').inputValue(),title)
+    assert.equal(await editor.locator('#next').innerText(),'Next draft · '+(waiting-1-i)+' left')
+    assert.equal(await editor.locator('#edit .primary:visible,#sharing .primary:visible').count(),1)
+    if (!i) await capture(editor,device+'-queue-published')
+    // An edit to the published guide comes first.
+    await editor.locator('#keywords').fill('group')
+    assert(await editor.locator('#next').isHidden())
+    await editor.locator('#keywords').fill('')
+    await press('next')
+  }
+  await editor.locator('#title:focus').waitFor()
+  assert.equal(await editor.locator('#title').inputValue(),drafts[2].title)
+  assert(await editor.locator('#next').isHidden())
+  assert.equal(clicks,6)
+  console.log(device+': 3 clicks for each guide in a row, none after a scroll')
+  // Nothing of this stays public. The two published ones stay as drafts, like every guide readers have seen.
+  for (const {id,version,title,publishedVersion} of (await manage()).articles) {
+    if (drafts.some(draft => draft.title === title)) await manage({action:publishedVersion ? 'unpublish' : 'delete',id,version})
+  }
 }
 
 const browser = await chromium.launch()

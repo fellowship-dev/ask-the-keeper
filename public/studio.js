@@ -4,6 +4,7 @@ import {rank} from './search.js'
 import {strings, text, shipped} from './strings.js'
 import {copy, column} from './copy.js'
 import {difference} from './difference.js'
+import {entries, find, following, waits} from './library.js'
 
 const $ = id => document.getElementById(id)
 // The messages the Worker names by code: a person reads them in the interface language, and a translation problem never
@@ -16,6 +17,8 @@ let language = 0, token = '', articles = [], current = null, initial = '', busy 
 let langs = [], pending = null
 // The published version whose text was put into the editor, until it is saved.
 let taken = null
+// After a publish, the draft to read next and how many wait: {article,count}.
+let next = null
 const t = key => copy[key][language]
 const fields = { title:160, body:24000, product:64, category:64, keywords:300 }
 for (const [id, limit] of Object.entries(fields)) $(id).maxLength = limit
@@ -116,6 +119,8 @@ function changed() {
   $('proposal').hidden = writer() || !current?.neverPublished
   $('publish').hidden = writer() || hasLive(current) && current.version === current.publishedVersion && !dirty()
   $('preview').textContent = t($('publish').hidden ? 'preview' : 'reviewPublish')
+  $('onward').hidden = writer() || !next || dirty()
+  $('preview').classList.toggle('primary',$('onward').hidden)
 }
 $('edit').oninput = () => { changed(); notice() }
 function rights() {
@@ -134,7 +139,7 @@ function demoted() {
 
 // What needs someone, by guide: a draft in any language, a check that is due, a translation left behind.
 const needs = {
-  draft:rows => rows.some(row => row.version !== row.publishedVersion),
+  draft:rows => rows.some(waits),
   due:rows => rows.some(row => row.due),
   behind:([guide]) => Object.values(guide.languages ?? {}).some(entry => entry.status === 'behind')
 }
@@ -157,29 +162,34 @@ function waiting(groups) {
   if (focused) $('waiting').querySelector('[data-need='+focused+']')?.focus()
 }
 
+// Leaves the open guide for another one, or for a translation to start.
+function visit(article,start) {
+  notice()
+  openArticle(article,start)
+  $('title').focus({preventScroll:true})
+}
+
 function list() {
-  const query = $('filter').value.trim().toLowerCase()
   const nav = $('articles')
   nav.replaceChildren()
-  // One entry per guide. A translation outside a guide's summary keeps its own entry and a language tag.
-  const grouped = new Set(articles.flatMap(a => Object.values(a.languages ?? {}).slice(1).map(entry => entry.id)))
-  const tagged = articles.some(a => a.translates && !grouped.has(a.id))
+  const groups = entries(articles)
+  const tagged = groups.some(([a]) => a.translates)
   const open = pending?.guide ?? guideOf(current)
-  const groups = articles.filter(a => !grouped.has(a.id)).map(a => a.languages ? [a,...articles.filter(row => row !== a && guideOf(row) === a)] : [a])
   waiting(groups)
-  for (const rows of groups) {
+  for (const rows of find(groups,$('filter').value)) {
     const [a] = rows
     if (only && !needs[only](rows)) continue
-    if (!rows.flatMap(row => [row.title,row.product,row.category]).join(' ').toLowerCase().includes(query)) continue
     const b = document.createElement('button')
     b.textContent = a.title
     const status = document.createElement('small')
-    status.textContent = [tagged && !a.languages && (a.lang ?? brand.default).toUpperCase(),a.product,!a.languages && state(a)].filter(Boolean).join(' · ')
+    status.textContent = [tagged && !a.languages && (a.lang ?? brand.default).toUpperCase(),a.category,a.product,!a.languages && state(a)].filter(Boolean).join(' · ')
     if (rows.some(row => row.due)) status.append(status.textContent && ' · ',element('strong',t('due')))
-    if (status.textContent) b.append(status)
+    if (status.textContent && !a.languages) b.append(status)
     if (a.languages) {
       const chips = element('span','')
       chips.className = 'chips'
+      // On the line of the chips where it fits, so that the topic makes few entries taller.
+      if (status.textContent) chips.append(status)
       chips.append(...langs.map(code => {
         const chip = element('span',code.toUpperCase()+' · '+standing(a.languages[code],a))
         chip.className = 'chip'
@@ -190,12 +200,10 @@ function list() {
       b.append(chips)
     }
     if (open?.id === a.id) b.setAttribute('aria-current','page')
-    b.onclick = () => {
-      if (canLeave()) { notice(); openArticle(a); $('title').focus({preventScroll:true}) }
-    }
+    b.onclick = () => { if (canLeave()) visit(a) }
     nav.append(b)
   }
-  if (!nav.childElementCount && query) nav.textContent = t('empty')
+  if (!nav.childElementCount && $('filter').value.trim()) nav.textContent = t('empty')
 }
 $('filter').oninput = list
 
@@ -229,11 +237,9 @@ function tabs(guide) {
     if (code === speaks()) tab.setAttribute('aria-current','true')
     tab.onclick = () => {
       if (code === speaks() || !canLeave()) return
-      const next = articles.find(a => a.id === entry.id)
-      if (!next && !hasLive(guide)) return notice(t('originalFirst'),true)
-      notice()
-      openArticle(next ?? null,next ? null : {guide,lang:code})
-      $('title').focus({preventScroll:true})
+      const other = articles.find(a => a.id === entry.id)
+      if (!other && !hasLive(guide)) return notice(t('originalFirst'),true)
+      visit(other ?? null,other ? null : {guide,lang:code})
     }
     return tab
   }))
@@ -288,7 +294,7 @@ async function showOriginal(guide) {
 
 function openArticle(article, start = null) {
   current = article
-  taken = null
+  taken = next = null
   pending = article ? null : start
   $('follows').checked = false
   if (narrow.matches) $('library').open = false
@@ -814,15 +820,25 @@ $('preview').onclick = () => {
 }
 $('back').onclick = () => $('review').close()
 function transition(action) {
+  const before = entries(articles), guide = pending?.guide ?? guideOf(current)
+  let done = false
   run(async () => {
     if (action === 'publish') await save()
     const {id,version} = current
     await accept((await request('/api/manage',{action,id,version,...named()})).article)
-    if (action === 'publish') $('sharing').scrollIntoView({block:'nearest'})
+    if (action === 'publish') {
+      next = following(before,entries(articles),guide?.id)
+      if (next) $('next').textContent = t('nextDraft').replace('{count}',next.count)
+      changed()
+      $('sharing').scrollIntoView({block:'nearest'})
+      done = !$('onward').hidden
+    }
     // An edit by hand does not say which revision of a changed source it follows.
     return t(action !== 'publish' ? 'removed' : current.sourceChanges ? 'publishedDue' : 'published')
-  })
+  // The page takes no focus while it works.
+  }).then(() => { if (done) $('next').focus({preventScroll:true}) })
 }
+$('next').onclick = () => visit(next.article)
 $('publish').onclick = () => { $('review').close(); transition('publish') }
 $('withdraw').onclick = () => { if (confirm(t('withdraw'))) transition('unpublish') }
 // An agent's proposal nobody wants, or a guide started by mistake. The original of a deleted translation stays open.
@@ -993,9 +1009,7 @@ $('activity').onclick = async () => {
       open.onclick = () => {
         if (!canLeave()) return
         $('usage').close()
-        notice()
-        openArticle(article)
-        $('title').focus({preventScroll:true})
+        visit(article)
       }
       row.append(open,element('small',[several() && article.lang?.toUpperCase(),t('views')+view,t('reads')+read,t('yesVotes')+yes,t('noVotes')+no].filter(Boolean).join(' · ')))
       return row
