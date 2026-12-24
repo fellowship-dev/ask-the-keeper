@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createServer} from 'node:http'
 import {execFile} from 'node:child_process'
-import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises'
+import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {basename, join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -357,6 +357,59 @@ test('the source check compares a checkout with the recorded revisions and names
     assert.match(error.stderr,/AGENT_TOKEN has a space or a line break/)
     return !error.stderr.includes('secret')
   })
+})
+
+test('on GitHub a changed source puts a notice on its file, and the workflow to copy records only a push', async t => {
+  const {env, call, change, written, edit, due} = site(t)
+  const {run, repo, git, commit, script, connected} = await checkout(t,{call,env})
+  const read = async path => JSON.parse((await run(process.execPath,[script,'ferry',path],{cwd:repo})).stdout)
+  await writeFile(join(repo,'src/fares.js'),'// Fares\nexport const days = 7\nexport const bags = 2\n')
+  await commit('Bags')
+  await written({...refund,title:'Refunds: 100% back'},await read('src/fares.js#days'))
+  await written(luggage,await read('src/fares.js#bags'))
+  const dog = await written(pets,await read('desk.md'))
+  // A new title that waits for a reviewer stays out of the log.
+  await edit(dog,{title:'Unpublished title'})
+  // Nobody reads a withdrawn guide, so no notice names it.
+  const gone = await written({...pets,title:'Can I bring a kayak?'},await read('src/fares.js#bags'))
+  await change({action:'unpublish',id:gone.id,version:gone.version})
+  await writeFile(join(repo,'src/fares.js'),'// Fares\nexport const days = 14\nexport const bags = 2\n')
+  await rm(join(repo,'desk.md'))
+  await commit('Refund within 14 days')
+
+  const workflow = await readFile(new URL('../.agents/skills/keep-current/assets/help-sources.yml',import.meta.url),'utf8')
+  const [, command, option] = workflow.match(/- run: node \S+(\/scripts\/sources\.mjs ferry) \$\{\{ github\.event_name == 'pull_request' && '(--since HEAD\^1)' \|\| '' \}\}\n/)
+  assert.ok(command)
+  // Without these lines a fork's pull request fails, a run repeated later records an old state, or a commit has no parent to compare with.
+  for (const line of ["if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')",
+    "ref: ${{ github.event_name == 'push' && github.ref || '' }}",'fetch-depth: 0']) assert.ok(workflow.includes('  '+line+'\n'),line)
+  const job = (...args) => run(process.execPath,[script,'ferry',...args],{cwd:repo,env:{...connected,GITHUB_ACTIONS:'true'}})
+  const notices = [
+    '::notice file=desk.md,line=1,title=Help center::Compare this guide with the change: Can I bring my dog?',
+    '::notice file=src/fares.js,line=2,title=Help center::Compare this guide with the change: Refunds: 100%25 back'
+  ]
+  // Drift nobody recorded yet is not this pull request's: only its own change gets a notice.
+  await git('checkout','-qb','change')
+  await writeFile(join(repo,'src/fares.js'),'// Fares\nexport const days = 14\nexport const bags = 3\n')
+  await commit('Three bags ##[error]now')
+  const own = await job(...option.split(' '))
+  assert.equal(own.stderr.trim(),'::notice file=src/fares.js,line=3,title=Help center::Compare this guide with the change: '+luggage.title)
+  assert.ok(!own.stdout.includes('##['))
+  assert.match(JSON.parse(own.stdout).changed[0].reason,/Three bags ##\[error\]now$/)
+  assert.deepEqual(await due(),[])
+  await assert.rejects(job('--since','nowhere'),/nowhere/)
+  await assert.rejects(job('--since'),/Usage/)
+  await git('checkout','-q','-')
+  const planned = await job('--dry-run')
+  assert.deepEqual(planned.stderr.trim().split('\n').sort(),notices)
+  assert.equal(JSON.parse(planned.stdout).changed.length,2)
+  assert.deepEqual(await due(),[])
+  const elsewhere = await run(process.execPath,[script,'ferry','--dry-run'],{cwd:repo,env:{...connected,GITHUB_ACTIONS:''}})
+  assert.deepEqual([elsewhere.stderr,JSON.parse(elsewhere.stdout).changed.length],['',2],'only GitHub reads notices')
+  assert.deepEqual((await job()).stderr.trim().split('\n').sort(),notices)
+  assert.equal((await due()).length,2)
+  assert.equal((await job()).stderr,'','a second run has nothing to say')
+  await assert.rejects(run(process.execPath,[script,'ferry'],{cwd:repo,env:{...connected,GITHUB_ACTIONS:'true',AGENT_TOKEN:''}}),/Secrets and variables/)
 })
 
 test('a source can be one part of a file, and a change elsewhere in the file leaves its guide alone', async t => {
