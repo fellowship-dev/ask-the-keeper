@@ -398,8 +398,8 @@ async function originalOnly(db, id) {
   }
 }
 
-// The address of a guide never changes, so it says what the guide says. Only one that is taken ends in characters of the id.
-async function freeAddress(db, title, id) {
+// The address of a guide never changes, so it says what the guide says. The second, for when that one is taken, ends in characters of the id.
+function addresses(title, id) {
   const words = title.toLowerCase().replace(/['’]/g,'').replaceAll('ß','ss').normalize('NFD').replace(/\p{M}/gu,'').match(/[a-z0-9]+/g) ?? ['article']
   const within = max => {
     let kept = words[0].slice(0,max)
@@ -409,8 +409,7 @@ async function freeAddress(db, title, id) {
     }
     return kept
   }
-  const clean = within(80)
-  return await db.prepare('SELECT 1 FROM answers WHERE slug=?').bind(clean).first() ? within(71)+'-'+id.slice(0,8) : clean
+  return [within(80),within(71)+'-'+id.slice(0,8)]
 }
 
 // A translation whose original is not live.
@@ -453,10 +452,12 @@ export async function mutate(db, data, by, days, languages = []) {
     Object.assign(draft,identifySections(draft.body,previous))
     if (a.id == null) {
       id = crypto.randomUUID()
-      const slug = a.slug ?? await freeAddress(db,draft.title,id)
+      const [slug,other] = a.slug == null ? addresses(draft.title,id) : [a.slug,a.slug]
       if (typeof slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(slug)) throw new Problem(400,'Invalid slug. Use up to 80 lowercase letters a–z, digits and hyphens.')
-      sql = 'INSERT INTO answers(id,slug,draft,version,updated) VALUES(?,?,?,1,?) ON CONFLICT DO NOTHING'
-      args = [id,slug,JSON.stringify(draft),Date.now()]
+      // Chosen while it is written, so two people saving the same title at once both keep their guide.
+      const free = 'CASE WHEN EXISTS (SELECT 1 FROM answers WHERE slug=?) THEN ? ELSE ? END'
+      sql = `INSERT INTO answers(id,slug,draft,version,updated) VALUES(?,${free},?,1,?) ON CONFLICT DO NOTHING`
+      args = [id,slug,other,slug,JSON.stringify(draft),Date.now()]
       if (a.translates != null) {
         if (typeof a.translates !== 'string' || !others.includes(a.lang) || !Number.isSafeInteger(a.basis)) {
           throw new Problem(400,'A translation names the original, one of the other languages of this site and the published version it follows.')
@@ -465,9 +466,9 @@ export async function mutate(db, data, by, days, languages = []) {
         // The article exists only if its link does.
         link = [db.prepare(`INSERT INTO translations(id,origin,lang) SELECT ?,id,? FROM answers
           WHERE id=? AND liveVersion=? AND id NOT IN (SELECT id FROM translations)
-            AND NOT EXISTS (SELECT 1 FROM answers WHERE slug=?) ON CONFLICT DO NOTHING`).bind(id,a.lang,a.translates,a.basis,slug)]
-        sql = 'INSERT INTO answers(id,slug,draft,version,updated) SELECT ?,?,?,1,? FROM translations WHERE id=? ON CONFLICT DO NOTHING'
-        args = [id,slug,JSON.stringify({...draft,basis:a.basis}),Date.now(),id]
+            AND NOT EXISTS (SELECT 1 FROM answers WHERE slug=?) ON CONFLICT DO NOTHING`).bind(id,a.lang,a.translates,a.basis,other)]
+        sql = `INSERT INTO answers(id,slug,draft,version,updated) SELECT ?,${free},?,1,? FROM translations WHERE id=? ON CONFLICT DO NOTHING`
+        args = [id,slug,other,slug,JSON.stringify({...draft,basis:a.basis}),Date.now(),id]
       } else if ((a.lang ?? first) !== first || a.basis != null) {
         throw new Problem(400,'A new guide is written in the default language. A translation names its original with translates, lang and basis.')
       }

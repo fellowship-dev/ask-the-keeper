@@ -1111,6 +1111,20 @@ test('an address says what the guide says, and ends in other characters only whe
   assert.match(await addressFor(long), /^wie-installiere-ich-das-hilfecenter-in-meinem-eigenen-konto-bei-einem-[0-9a-f]{8}$/)
   assert.equal(await addressFor('x'.repeat(100)), 'x'.repeat(80))
   assert.match(await addressFor('x'.repeat(100)), /^x{71}-[0-9a-f]{8}$/)
+  // Two people who save the same title at the same moment both keep their guide.
+  const both = await Promise.all(['Animals on board','Animals on board'].map(addressFor))
+  assert.ok(both.includes('animals-on-board') && both.some(slug => /^animals-on-board-[0-9a-f]{8}$/.test(slug)), both.join())
+})
+
+test('a translation titled like its original gets its own address, and a deleted proposal frees the one it had', async t => {
+  const {json, manage, save, publish, translate} = bilingual(t)
+  const original = await publish(await save({...guide, title:'Wifi'}))
+  assert.equal(original.slug, 'wifi')
+  const {article:translation} = await json(translate(original, {...english, title:'Wifi'}))
+  assert.match(translation.slug, /^wifi-[0-9a-f]{8}$/)
+  const proposal = await save({...guide, title:'Kayak'})
+  await json(manage({action:'delete', id:proposal.id, version:proposal.version}))
+  assert.equal((await save({...guide, title:'Kayak'})).slug, 'kayak')
 })
 
 test('a site without LANGUAGES gets the same Studio list and the same answers from every agent tool', async t => {
