@@ -27,7 +27,7 @@ The help center has no importer of its own. It reads no other service and stores
 | --- | --- |
 | Title | Up to 160 characters |
 | Topic | `category`, up to 64 characters |
-| Text | `body`, up to 24,000 characters. Paragraphs with a blank line between them, `- ` bullets, `**bold**`, `` `code` ``, `[words](https://address)`. No bold or code around or inside a link. Anything else shows as typed: italics, code blocks, lines of `---`, HTML and codes such as `&euro;`, which become the character. A `mailto:` or `tel:` link becomes the plain address or number. Report a text that is too long and propose where to split it |
+| Text | `body`, up to 24,000 characters. Paragraphs with a blank line between them, `- ` bullets, `**bold**`, `` `code` ``, `[words](https://address)`. No bold or code around or inside a link. Anything else shows as typed: italics, code blocks, lines of `---`, HTML. Replace codes such as `&euro;` with the character, and write a `)` in an address as `%29`. A `mailto:` or `tel:` link becomes the plain address or number. Report a text that is too long and propose where to split it |
 | Heading | `## `. There is one level. Join a lower heading with the one above it: **Buy it** and **Online** become **Buy it online** |
 | Numbered step | A paragraph that starts with its number in bold: `**1.** Open **My trips**.` |
 | List inside a step | Bullets after that step, before the next one |

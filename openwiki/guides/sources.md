@@ -46,6 +46,7 @@ Every recorded revision stays, with who recorded it, when and why. The history o
 - The help center does not read your repository or any other source. It knows what your script or agent records.
 - A guide can come due for an edit that does not touch it, more often the larger its source is. A check settles that.
 - Only headings that start with `#` can be named or end a section, and a second heading with the same words is `#refunds-1`.
+- In an `.mdx` file a line that starts with `#` inside a code template ends the section. Name the whole file there.
 - A renamed heading or name counts as removed, and the guide comes due. Swap the source for the new part as described [above](#name-the-sources-of-a-guide).
 - A change that no named source covers is not noticed. The [other jobs](keep-current.md) and REVIEW_DAYS still find it.
 - Studio shows changed sources and settles them. Naming them takes an agent.
