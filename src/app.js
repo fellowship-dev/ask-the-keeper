@@ -2,7 +2,7 @@ import {branding, languages, saveBranding, brandImage, brandCSS} from './brandin
 import {page, discovery, agentText} from './pages.js'
 import {suggest} from '../public/search.js'
 import {articlePath, languageBase} from '../public/format.js'
-import {record} from './analytics.js'
+import {record, report} from './analytics.js'
 import {Problem, database, behindTranslations, drafts, evidence, firstDraft, history, publishedText, published, pairs, mutate, matchOriginal, recordCheck, checkDays} from './store.js'
 import {rpc} from './mcp.js'
 import {notice} from './notice.js'
@@ -124,6 +124,8 @@ async function route(req,env,access,ctx) {
   if (read) {
     const article = url.searchParams.get('history')
     const behind = url.searchParams.get('behind')
+    const period = url.searchParams.get('report')
+    if (period) return Response.json({report:await report(db,Number(period))})
     const version = url.searchParams.get('version')
     if (article && version) return Response.json({text:await publishedText(db,article,Number(version))})
     // What changed in the original of one behind translation, from the list the agent tool returns.

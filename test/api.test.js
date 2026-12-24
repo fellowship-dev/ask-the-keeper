@@ -73,6 +73,10 @@ test('votes require no browser state and the report keeps historical votes separ
   assert.equal(report.totals.no,2)
   assert.equal(report.totals.helpfulRate,1/3)
   assert.equal(report.totals.readRate,null)
+  // A person in Studio reads the same report.
+  assert.deepEqual((await json(call('/api/manage?report=7',undefined,env.EDITOR_TOKEN))).report,report)
+  assert.equal((await call('/api/manage?report=7')).status,401)
+  assert.equal((await call('/api/manage?report=0',undefined,env.EDITOR_TOKEN)).status,400)
 })
 
 test('bounded topic counters reject free text and reports cover only the requested window', async t=>{
