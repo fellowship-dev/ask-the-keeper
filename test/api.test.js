@@ -1134,7 +1134,7 @@ test('a site without LANGUAGES gets the same Studio list and the same answers fr
   assert.deepEqual(revision, (await json(manage())).articles.find(a => a.id === draft.id))
   assert.deepEqual(Object.keys(revision).sort(), Object.keys(listed.articles[0]).sort())
   const checked = await read('record_check', {id:live.id, lang:'es', reason})
-  assert.deepEqual(Object.keys(checked).sort(), Object.keys(revision).sort())
+  assert.deepEqual([...Object.keys(checked),'neverPublished'].sort(), Object.keys(revision).sort())
   // An id without `lang` is accepted as it always was.
   assert.equal((await read('record_check', {id:live.id, reason})).version, live.version)
   assert.equal((await read('save_draft', {...guide, id:revision.id, version:revision.version, reason})).version, revision.version+1)
