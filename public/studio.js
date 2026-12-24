@@ -860,13 +860,13 @@ async function showPictures(change) {
       image.alt = ''
       image.loading = 'lazy'
       const shows = guides.length ? t('shownIn')+guides.join(' · ') : t('shownNowhere')
-      about.append(element('strong',shows),
-        element('small',t('addedBy')+(person === 'editor-key' ? t('editorKey') : person)+' · '+new Date(time).toLocaleDateString(document.documentElement.lang,{dateStyle:'medium'})))
+      const added = t('addedBy')+(person === 'editor-key' ? t('editorKey') : person)+' · '+new Date(time).toLocaleDateString(document.documentElement.lang,{dateStyle:'medium'})
+      about.append(element('strong',shows),element('small',added))
       row.append(image,about)
       if (!writer()) {
         const remove = element('button',t('removePicture'))
         remove.type = 'button'
-        remove.setAttribute('aria-label',remove.textContent+' · '+shows)
+        remove.setAttribute('aria-label',[remove.textContent,shows,added].join(' · '))
         remove.onclick = () => { if (confirm(t('confirmPicture'))) showPictures({remove:path}) }
         about.append(remove)
       }
