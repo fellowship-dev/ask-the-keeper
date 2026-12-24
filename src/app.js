@@ -3,7 +3,7 @@ import {page, discovery, agentText} from './pages.js'
 import {suggest} from '../public/search.js'
 import {articlePath, languageBase} from '../public/format.js'
 import {record, report} from './analytics.js'
-import {Problem, database, behindTranslations, discard, drafts, evidence, firstDraft, history, publishedText, published, pairs, mutate, matchOriginal, recordCheck, checkDays} from './store.js'
+import {Problem, database, behindTranslations, discard, drafts, evidence, firstDraft, history, publishedText, published, pairs, mutate, matchOriginal, recordCheck, sendBack, checkDays} from './store.js'
 import {rpc} from './mcp.js'
 import {notice} from './notice.js'
 import {agentToken, createKey, endKey, keys, namedKey} from './keys.js'
@@ -155,11 +155,14 @@ async function route(req,env,access,ctx) {
     return ctx ? ctx.waitUntil(sent) : sent
   })
   if (agent) return rpc(db,data,publicOrigin,by,days,langs,tell)
-  check(by.role==='reviewer' || data.action==='save' || data.action==='check',403,'Only a reviewer can publish, unpublish, delete a draft or change branding.')
+  check(by.role==='reviewer' || data.action==='save' || data.action==='check',403,'Only a reviewer can publish, unpublish, send back or delete a draft or change branding.')
   if (data.action==='branding') return Response.json({site:await saveBranding(db,env,data.site)})
   if (data.action==='delete') {
     await discard(db,data)
     return Response.json({deleted:data.id})
+  }
+  if (data.action==='sendBack') {
+    return Response.json({article:await sendBack(db,data,{...by,...evidence(data.reason)},days,langs)})
   }
   if (data.action==='check' || data.action==='match') {
     const actor = {...by,...evidence(data.reason,data.sources)}

@@ -73,7 +73,7 @@ nav small,#members small,#connected small,#keys small,.change small,#tabs small{
 #originalNote:empty,#originalChanges:empty{display:none}
 #originalChanges{margin-top:var(--sm)}
 #match{margin-top:var(--sm)}
-#reload,#withdraw,#back,#backTeam{border-color:transparent;text-decoration:underline;text-underline-offset:.21em}
+#reload,#withdraw,#back,#sendBack,#backTeam{border-color:transparent;text-decoration:underline;text-underline-offset:.21em}
 #reload,#withdraw,#back,#cancelBrand,[data-close],#members .remove{margin-left:auto}
 #title{font:var(--heading);letter-spacing:-.02em}
 .editor{border:1px solid var(--line);border-radius:var(--small)}
@@ -88,7 +88,7 @@ nav small,#members small,#connected small,#keys small,.change small,#tabs small{
 .taxonomy div{align-content:end}
 .actions{margin-top:var(--lg);justify-content:flex-end;position:sticky;bottom:0;z-index:1;background:var(--surface);padding:var(--sm) 0;border-top:1px solid var(--edge)}
 #edit input,#body{scroll-margin-block:80px}
-#onward{margin-bottom:var(--md)}
+#onward{margin-top:var(--md)}
 #sharing,#proposal,#trail{margin-top:var(--md);border-top:1px solid var(--edge);padding-top:var(--md)}
 .change p,.change ul,.consent ul{margin:var(--sm) 0 0}
 .change ul,.consent ul{padding-left:var(--lg)}
@@ -131,6 +131,7 @@ article pre{white-space:pre-wrap}
 #agents select{width:100%}
 #jobs{margin-top:var(--lg)}
 #jobs input{margin-top:0}
+#correctNote:not(:empty){margin-top:var(--md)}
 #jobNote:empty,#connectedNote:empty{display:none}
 #made{margin-top:var(--md);padding:0 var(--md) var(--md);background:var(--mist);border-radius:var(--small)}
 #made label{padding-top:var(--md)}

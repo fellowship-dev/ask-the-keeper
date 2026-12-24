@@ -4,7 +4,7 @@ import {rank} from './search.js'
 import {strings, text, shipped} from './strings.js'
 import {copy, column} from './copy.js'
 import {difference} from './difference.js'
-import {closedLinks, entries, find, following, waits} from './library.js'
+import {closedLinks, drafted, entries, find, following, waits} from './library.js'
 
 const $ = id => document.getElementById(id)
 // The messages the Worker names by code: a person reads them in the interface language, and a translation problem never
@@ -17,7 +17,7 @@ let language = 0, token = '', articles = [], current = null, initial = '', busy 
 let langs = [], pending = null
 // The published version whose text was put into the editor, until it is saved.
 let taken = null
-// After a publish, the draft to read next: {article,count}, with the list before the publish and the published guide's id.
+// After a publish or a draft sent back, the draft to read next: {article,count}, with the list before it and that guide's id.
 let next = null
 // The check of the open guide's public page.
 let checking
@@ -109,24 +109,29 @@ const hasLive = a => a?.publishedVersion != null
 const writer = () => access.role === 'writer'
 // Readers cannot open a published translation while its original is unpublished.
 const withheld = a => hasLive(a) && !hasLive(guideOf(a))
-const state = a => t(!hasLive(a) ? 'draft' : withheld(a) ? 'withheld' : a.publishedVersion === a.version ? 'published' : 'revision')
+const state = a => t(a?.sentBack ? hasLive(a) && !withheld(a) ? 'sentBackLive' : 'sentBack' : !hasLive(a) ? 'draft' : withheld(a) ? 'withheld' : a.publishedVersion === a.version ? 'published' : 'revision')
 const several = () => langs.length > 1
 const speaks = () => current?.lang ?? pending?.lang ?? langs[0]
 const named = () => langs.includes(speaks()) ? {lang:speaks()} : {}
 // The original whose summary lists this article, or the article itself.
 const guideOf = a => a && (articles.find(o => o.languages && Object.values(o.languages).some(entry => entry.id === a.id)) ?? a)
-const standing = (entry,guide) => t(!hasLive(guide) && !['draft','missing'].includes(entry.status) ? 'withheld' : entry.updateWaiting ? 'updateWaiting' : entry.status === 'published' && entry.draftWaiting ? 'revision' : entry.status)
+const standing = (entry,guide) => t(entry.sentBack ? 'sentBack' : !hasLive(guide) && !['draft','missing'].includes(entry.status) ? 'withheld' : entry.updateWaiting ? 'updateWaiting' : entry.status === 'published' && entry.draftWaiting ? 'revision' : entry.status)
 function changed() {
   $('unsaved').hidden = !dirty()
   $('save').disabled = !!current && !dirty()
   $('withdraw').disabled = $('delete').disabled = $('correct').disabled = $('match').disabled = dirty()
   $('proposal').hidden = writer() || !current?.neverPublished
   $('publish').hidden = writer() || hasLive(current) && current.version === current.publishedVersion && !dirty()
+  // Only a draft as it was saved, so that the reason is about the text its author gets back.
+  // One already sent back can get a better reason. A text a reviewer withdrew is no draft to answer.
+  $('sendBack').hidden = writer() || !current || !drafted(current) || current.change?.action === 'unpublish' || dirty()
   $('preview').textContent = t($('publish').hidden ? 'preview' : 'reviewPublish')
   $('onward').hidden = writer() || !next || dirty()
   $('preview').classList.toggle('primary',$('onward').hidden)
 }
 $('edit').oninput = () => { changed(); notice() }
+// What happens next with the open draft of a writer.
+const writerNote = () => t(current?.sentBack ? 'writerSentBack' : 'writerNote')
 function rights() {
   $('appearance').hidden = $('withdraw').hidden = writer()
   $('writerNote').hidden = !writer()
@@ -141,9 +146,10 @@ function demoted() {
   for (const button of $('shown').querySelectorAll('button')) button.hidden = true
 }
 
-// What needs someone, by guide: a draft in any language, a check that is due, a translation left behind.
+// What needs someone, by guide: a draft in any language, one that was sent back, a check that is due, a translation left behind.
 const needs = {
   draft:rows => rows.some(waits),
+  sentBack:rows => rows.some(row => row.sentBack),
   due:rows => rows.some(row => row.due),
   behind:([guide]) => Object.values(guide.languages ?? {}).some(entry => entry.status === 'behind')
 }
@@ -318,9 +324,12 @@ function openArticle(article, start = null) {
   $('due').hidden = !article?.due
   $('sourceChanges').hidden = !article?.sourceChanges
   $('sourceChanges').textContent = article?.sourceChanges ? t('sourceChanged')+article.sourceChanges.map(({source,reason}) => source+(reason ? ' ('+reason+')' : '')).join(' · ') : ''
-  $('title').setAttribute('aria-describedby',article?.due ? 'state due' : 'state')
+  $('writerNote').textContent = writerNote()
+  $('answer').hidden = !article?.sentBack
+  $('answer').textContent = article?.sentBack ? t('reason')+' · '+article.sentBack.reason : ''
+  $('title').setAttribute('aria-describedby',['state',article?.due && 'due',article?.sentBack && 'answer'].filter(Boolean).join(' '))
   const revised = article?.version !== article?.publishedVersion
-  const latest = [article?.change,!revised && article?.checked].filter(Boolean).sort((a,b) => b.time-a.time)[0]
+  const latest = [answered(article) || article?.change,!revised && article?.checked].filter(Boolean).sort((a,b) => b.time-a.time)[0]
   $('trail').hidden = !latest
   $('past').open = false
   $('changes').replaceChildren()
@@ -573,10 +582,12 @@ function whose({person,agent}) {
   if (person === 'agent-key' && agent) return t('namedKey').replace('{name}',() => agent)
   return (holder ? t(holder) : person)+(agent ? ' '+t('through')+' '+agent : '')
 }
+// The refusal of the open draft, in the shape of its history entry.
+const answered = a => a?.sentBack && {...a.sentBack,action:'save',sources:[],sentBack:true}
 function describe(change) {
   const el = element('div','')
   el.className = 'change'
-  el.append(element('strong',t(change.action+'By')+' '+whose(change)),
+  el.append(element('strong',t(change.sentBack ? 'sentBackBy' : change.action+'By')+' '+whose(change)),
     element('small',new Date(change.time).toLocaleString(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short'})))
   if (change.reason) el.append(element('p',t('reason')+' · '+change.reason))
   if (change.sources.length) {
@@ -638,7 +649,8 @@ async function listChanges() {
 async function showReasons() {
   const article = current
   const show = changes => {
-    const reason = changes.find(change => change.reason)
+    // Why the text changed. A refusal has a label of its own and is no reason for the change.
+    const reason = changes.find(change => change.reason && !change.sentBack)
     const first = changes.filter((change,i) => !i || change === reason)
     const others = changes.filter(change => !first.includes(change)).slice(0,10-first.length)
     $('reviewChanges').replaceChildren(...first.map(changeItem))
@@ -647,7 +659,7 @@ async function showReasons() {
     $('earlier').hidden = !others.length
   }
   // The newest one is known before the history arrives, and stays if it never does.
-  show(article?.change && waits(article) ? [article.change] : [])
+  show(article && drafted(article) ? [answered(article),article.change].filter(Boolean) : [])
   const history = article && await historyOf(article)
   if (history) show(history.filter(change => change.version > (article.publishedVersion ?? 0)))
 }
@@ -733,11 +745,12 @@ $('out').onclick = async () => {
   $('filter').value = ''
   only = null
   openArticle(null)
-  $('reviewBody').replaceChildren()
-  $('differences').replaceChildren()
+  for (const id of ['reviewBody','differences','reviewChanges','earlierChanges']) $(id).replaceChildren()
+  $('correctForm').reset()
   $('reviewTitle').textContent = $('reviewCategory').textContent = $('reviewTerms').textContent = $('check').textContent = ''
   $('live').removeAttribute('href')
   notice()
+  typed.clear()
   $('key').focus()
 }
 $('new').onclick = () => {
@@ -796,10 +809,10 @@ async function showDifference() {
   if ($('difference').hidden) return
   $('difference').open = true
   $('differences').textContent = t('wait')
-  let live, answered
+  let live, reached
   try {
     live = (await request('/api/public?'+new URLSearchParams(named()))).articles.find(a => a.id === article.id)
-    answered = true
+    reached = true
   } catch { /* The note says so. */ }
   if (current !== article) return
   const found = live ? difference(live,values()) : []
@@ -828,7 +841,7 @@ async function showDifference() {
     return entry
   }))
   // Readers do not see a translation while its original is unpublished, so the catalog leaves it out.
-  if (!found.length) $('differences').textContent = t(live ? 'sameText' : answered && article.translates ? 'originalHidden' : 'noPublished')
+  if (!found.length) $('differences').textContent = t(live ? 'sameText' : reached && article.translates ? 'originalHidden' : 'noPublished')
 }
 $('preview').onclick = () => {
   if (!valid()) return
@@ -843,7 +856,7 @@ $('preview').onclick = () => {
   for (const a of $('reviewBody').querySelectorAll('a')) a.target = '_blank'
   const left = !writer() && current?.languages ? langs.slice(1).filter(code => ['published','behind'].includes(current.languages[code].status)) : []
   const staysBehind = !$('publish').hidden && !$('followsLabel').hidden && !$('follows').checked
-  $('publicNote').textContent = t(writer() ? 'writerNote' : 'publicNote')+
+  $('publicNote').textContent = (writer() ? writerNote() : t('publicNote'))+
     (left.length ? ' '+t('behindNote')+left.map(spoken).join(', ')+'.' : '')+(staysBehind ? ' '+t('staysBehind') : '')
   const closed = closedLinks([...$('reviewBody').querySelectorAll('a')].map(a => a.getAttribute('href')),articles,{id:current?.id,langs,origin:location.origin})
   if (closed.length) $('publicNote').prepend(element('strong',t('closedLinks')+closed.map(name => t('quoted').replace('{name}',() => name)).join(', ')+'.'),' ')
@@ -862,13 +875,15 @@ function offer(before, id) {
   next = found && {...found,before,id}
   if (next) $('next').textContent = t('nextDraft').replace('{count}',next.count)
   changed()
-  $('sharing').scrollIntoView({block:'nearest'})
+  // A guide no reader ever saw has no links to share.
+  for (const id of ['onward','sharing']) $(id).scrollIntoView({block:'nearest'})
 }
 // The page takes no focus while it works. Then the keyboard goes to the next draft or, when none waits, to the link once the
 // public page is checked, unless the person went on meanwhile.
 async function settle() {
   if (!$('onward').hidden) return $('next').focus({preventScroll:true})
   const article = current
+  if (!hasLive(article)) return $('title').focus({preventScroll:true})
   await checking
   if (current === article && document.activeElement === document.body) $($('copy').disabled ? 'live' : 'copy').focus({preventScroll:true})
 }
@@ -916,18 +931,30 @@ $('delete').onclick = () => {
   // The page takes no focus while it works.
   }).then(() => $(current?.id === id && !writer() ? 'delete' : 'title').focus({preventScroll:true}))
 }
-// One form takes the reason for a check and for a translation that still matches its original.
+// One form takes the reason for a check, for a translation that still matches its original and for a draft sent back.
+const asks = {
+  check:{title:'stillCorrect',help:'checkHelp',submit:'recordCheck',done:'checkSaved'},
+  match:{title:'matches',help:'matchHelp',submit:'confirmMatch',done:'matchSaved'},
+  sendBack:{title:'sendBack',help:'sendBackHelp',submit:'confirmSendBack',done:'sentBackDone'}
+}
+// What was typed for a call that failed, by action and guide, until one succeeds or somebody else moved the text on.
+const typed = new Map()
 function ask(action) {
-  const match = action === 'match'
-  $('correctForm').reset()
+  const {title,help,submit} = asks[action], found = typed.get(action+' '+current.id)
+  const kept = found?.version === current.version ? found : null
   $('correctForm').dataset.action = action
-  $('correctTitle').textContent = t(match ? 'matches' : 'stillCorrect')
-  $('correctHelp').textContent = t(match ? 'matchHelp' : 'checkHelp')
-  $('correctSubmit').textContent = t(match ? 'confirmMatch' : 'recordCheck')
+  $('correctReason').value = kept?.reason ?? (action === 'sendBack' && current.sentBack?.reason || '')
+  $('correctSources').value = kept?.sources ?? ''
+  $('correctOrigin').hidden = action === 'sendBack'
+  $('correctTitle').textContent = t(title)
+  $('correctHelp').textContent = t(help)
+  $('correctSubmit').textContent = t(submit)
+  $('correctNote').textContent = ''
   $('correctDialog').showModal()
 }
 $('correct').onclick = () => ask('check')
 $('match').onclick = () => ask('match')
+$('sendBack').onclick = () => ask('sendBack')
 $('correctForm').onsubmit = event => {
   event.preventDefault()
   const {id,version} = current
@@ -936,15 +963,27 @@ $('correctForm').onsubmit = event => {
   const relies = action === 'check' && current.sourceChanges ? compared(current.relies,current.sourceChanges) : undefined
   const reason = $('correctReason').value
   const sources = $('correctSources').value.split('\n').map(line => line.trim()).filter(Boolean)
-  const offered = next
-  $('correctDialog').close()
+  const back = action === 'sendBack', before = entries(articles), guide = guideOf(current)
+  const offered = back ? {before,id:guide.id} : next, key = action+' '+id
+  typed.set(key,{version,reason,sources:$('correctSources').value})
+  $('correctNote').textContent = t('wait')
+  $('correctForm').inert = true
   run(async () => {
-    const {article} = await request('/api/manage',{action,id,version,reason,sources,relies,...named()})
-    await accept(article,false)
+    const {article} = await request('/api/manage',{action,id,version,reason,...(!back && {sources,relies}),...named()})
+    typed.delete(key)
+    $('correctDialog').close()
+    $('review').close()
+    await accept(article,false,back)
     // Studio itself asks for a check after a publish that follows a changed source, so the offer stays.
     if (offered) offer(offered.before,offered.id)
-    return t(action === 'match' ? 'matchSaved' : 'checkSaved')
-  }).then(() => { if (offered) settle() })
+    return t(asks[action].done)
+  }).then(() => {
+    $('correctForm').inert = false
+    if (!typed.has(key)) { if (offered) settle(); return }
+    // The form stays open with what was typed. The message of the page is behind it.
+    $('correctNote').textContent = $('message').textContent
+    $('correctReason').focus()
+  })
 }
 $('copy').onclick = async () => {
   const url = $('live').href

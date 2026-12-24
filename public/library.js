@@ -8,7 +8,9 @@ export function entries(articles) {
   return articles.filter(a => !grouped.has(a.id)).map(a => a.languages ? [a,...articles.filter(row => row !== a && grouped.get(row.id) === a.id)] : [a])
 }
 
-export const waits = row => row.version !== row.publishedVersion
+// A draft for a reviewer to read. One a reviewer sent back is still a draft, and waits for a corrected text instead.
+export const drafted = row => row.version !== row.publishedVersion
+export const waits = row => drafted(row) && !row.sentBack
 
 // Every word has to be in one text of the guide, whole or as a part of a word, read as the reader's search reads it.
 // All of them in the title comes first, then in the title, topic or product, then anywhere in the guide.
@@ -27,8 +29,8 @@ export function find(guides, query, locale) {
   return found.flat()
 }
 
-// After a publish: the next waiting draft and how many guides have one. The order is the list as it was before the publish,
-// from the published guide on and round, so a draft left for later is not offered again at once. One that was not in the list yet comes last.
+// After a publish or a draft sent back: the next waiting draft and how many guides have one. The order is the list as it was before,
+// from that guide on and round, so a draft left for later is not offered again at once. One that was not in the list yet comes last.
 export function following(before, after, id) {
   const order = before.map(([guide]) => guide.id), at = Math.max(0,order.indexOf(id))
   const turn = [...order.slice(at),...order.slice(0,at)], place = ([guide]) => (turn.indexOf(guide.id)+1 || turn.length+1)
