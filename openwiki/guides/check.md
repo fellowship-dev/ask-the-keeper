@@ -2,7 +2,7 @@
 
 Every help center goes stale. A published article is [due](../../docs/setup.md#check-published-articles) when the newer of its last publish and its last check is older than REVIEW_DAYS days, or when [a source it names](sources.md) has changed. The help center records checks. It does not perform them. It has no scheduler, never signs in to your product and reminds nobody when the interval has passed. Your agent runs on your schedule, in your environment, with the product access you give it.
 
-1. [Connect the agent](../../docs/setup.md#bring-your-own-agent). Start it from your own scheduler, such as a weekly job. Give it a test account in your product, never a customer's.
+1. [Connect the agent](../../docs/setup.md#bring-your-own-agent). Start it from your own scheduler, such as a weekly job. Give it a test account in your product, never a customer's, and say which steps it may complete there and how the data is restored.
 2. Call `list_due`. An empty list ends the run. Each entry has the article `id`, `title`, public `url`, the `published` time and the last check under `checked`. Those with a changed source come first and name it under `sourceChanges`. Start from that change.
 3. Read the published text at the `url` followed by `.md`. Follow the article in the real product, step by step, and compare every screen name, limit and outcome.
 4. If the article is still correct, call `record_check` with the `id`, a `reason` that says what was compared and `sources` such as the screen or the decision it rests on. The article leaves the list. Nothing changes for readers.
