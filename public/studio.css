@@ -123,6 +123,7 @@ article pre{white-space:pre-wrap}
 #members section,#connected section,.changes>li{padding:var(--md) 0;border-top:1px solid var(--edge)}
 #members section div,#connected .remove,#connected:not(:empty),#connectedNote:not(:empty),#agents h2,#feedback,#agents p,#agents input,#copyAgent,#correctForm button{margin-top:var(--md)}
 #members a{padding-block:var(--sm)}
+#agents h2{font-size:1rem}
 #used,#shown,#usageNote:not(:empty),#galleryNote:not(:empty){margin-top:var(--md)}
 #changes button{margin-top:var(--sm)}
 #used section{padding:var(--md) 0;border-top:1px solid var(--edge)}
