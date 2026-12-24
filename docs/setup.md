@@ -210,6 +210,7 @@ Use a table for values that need a row and a column, such as prices per route. I
 - The table ends at a blank line, a line without a pipe, a heading, a list item or a `!flow` line.
 - Without the header and the line of dashes, a line with pipes is ordinary text.
 - Write `\|` for a pipe inside a cell, also in code.
+- The first cell of a row names the row, and a screen reader says it with each value. Put the label there, such as the route.
 - A row with too few cells ends in an empty one. A row with too many keeps them all, and the extra ones have no heading.
 - **Bold**, `code` and links work inside a cell.
 - A picture works inside a cell too and is shown small. Put one that people need to read on a line of its own.

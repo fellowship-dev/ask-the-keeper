@@ -16,6 +16,8 @@ figure li:last-child {font-weight:700;color:var(--sea)}
 .table table {width:100%;border-collapse:collapse;overflow-wrap:break-word}
 .table :is(th,td) {padding:10px 14px;text-align:start;vertical-align:top;font-variant-numeric:tabular-nums}
 .table :is(th,td):first-child {min-width:8rem}
-.table thead {background:var(--mist)}
+/* See-through, so the dark edge shows over the header too. On the surface it looks like the mist. */
+.table thead {background:color-mix(in srgb,var(--sea) 11%,transparent)}
+.table tbody th {font-weight:inherit}
 .table tbody tr {border-top:1px solid var(--edge)}
 :is(article,#reviewBody) .table :is(img,video) {max-width:12rem;margin:0}

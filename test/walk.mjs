@@ -395,6 +395,10 @@ async function table(editor, visitor, device) {
   assert.equal(await area.evaluate(el => el.value.slice(el.selectionStart,el.selectionEnd)),'Option')
   await area.scrollIntoViewIfNeeded()
   await capture(editor,device+'-table-button')
+  // With the cursor in the first row a second table goes under the whole first one.
+  await area.evaluate(el => { const at = el.value.indexOf('Standard'); el.setSelectionRange(at,at) })
+  await editor.locator('#addTable').click()
+  assert.equal(await area.inputValue(),intro+example+'\n\n'+example+'\n\nDogs travel free.')
   // A full answer refuses the example and keeps its text.
   const full = 'a'.repeat(23990)
   await area.fill(full)
@@ -417,6 +421,7 @@ async function table(editor, visitor, device) {
   await visitor.locator('.vote').waitFor()
   const box = visitor.getByRole('group',{name:'Route, Adult, Child, Bicycle, First sailing, Last sailing'})
   assert.equal(await box.locator('tbody tr').count(),3)
+  assert.equal(await box.getByRole('rowheader',{name:'Harbor to North Cove'}).count(),1)
   await capture(visitor,device+'-table')
   // On a phone the box scrolls with the keyboard and the page stays where it is.
   const wider = await box.evaluate(el => el.scrollWidth > el.clientWidth)
