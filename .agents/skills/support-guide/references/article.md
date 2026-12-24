@@ -6,7 +6,7 @@ Use only the sections a reader needs. The structure below describes decisions, n
 | --- | --- |
 | title | Up to 160 characters. One task in the reader's words. |
 | product, category | Up to 64 characters each. Product is optional, category is the topic. Match existing spelling. |
-| keywords | Up to 300 characters. Use searchable, safe terms that the title misses. |
+| keywords | Up to 300 characters. Use searchable, safe terms that the title misses, first of all the everyday words of someone who does not know yours. |
 | body | Up to 24,000 characters. Put the answer in the first 150 plain characters for search. Use blank lines, `##` headings, `- ` bullets, **bold** labels, inline code, links and tables. |
 
 Use separate headings for numbered phases. Plain numbered lines do not become ordered lists. The renderer does not support nested lists, fenced code or raw HTML. Keep API fields copyable and use an example response the reader can recognize. Use one short line for a simple ordered diagram:
