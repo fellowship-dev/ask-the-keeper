@@ -74,7 +74,7 @@ try {
   await editor.locator('#preview').click()
   await editor.locator('#reviewBody').getByText(/45 minutes/).first().waitFor()
   await editor.locator('#differences ins').waitFor()
-  assert.deepEqual(await editor.locator('#differences :is(del,ins)').allInnerTexts(),['30','45'])
+  assert.deepEqual(await editor.locator('#differences :is(del,ins)').allTextContents(),['removed: 30','added: 45'])
   await editor.locator('#review').evaluate(el => { el.scrollTop = 0 })
   await shot(editor,'desktop-preview')
   await editor.locator('#publish').click()

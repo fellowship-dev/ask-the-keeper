@@ -217,6 +217,8 @@ function tabs(guide) {
     return i ? [', ',link] : [link]
   }))
 }
+// The label of each part of an article a change can be in.
+const called = {title:'question',category:'category',keywords:'terms',product:'productName',opening:'opening',order:'order'}
 // A translation is edited beside the live text of its original.
 async function showOriginal(guide) {
   const article = current, start = pending
@@ -248,8 +250,7 @@ async function showOriginal(guide) {
   try {
     const {behind} = await request('/api/manage?behind='+encodeURIComponent(article.id))
     if (current !== article || !behind) return
-    const names = {title:'question',category:'category',keywords:'terms',product:'productName',opening:'opening',order:'order'}
-    const parts = [...behind.changed ?? [],...(behind.fields ?? []).map(name => t(names[name]))]
+    const parts = [...behind.changed ?? [],...(behind.fields ?? []).map(name => t(called[name]))]
     $('originalChanges').textContent = [parts.length && t('changedIn')+parts.join(' · '),
       behind.removed?.length && t('removedIn')+behind.removed.join(' · ')].filter(Boolean).join('. ')
   } catch { /* The original is still shown in full. */ }
@@ -593,21 +594,30 @@ async function showDifference() {
   if ($('difference').hidden) return
   $('difference').open = true
   $('differences').textContent = t('wait')
-  let live
-  try { live = (await request('/api/public?'+new URLSearchParams(named()))).articles.find(a => a.id === article.id) } catch { /* The note says so. */ }
+  let live, answered
+  try {
+    live = (await request('/api/public?'+new URLSearchParams(named()))).articles.find(a => a.id === article.id)
+    answered = true
+  } catch { /* The note says so. */ }
   if (current !== article) return
-  const names = {title:'question',product:'productName',category:'category',keywords:'terms'}
   const found = live ? difference(live,values()) : []
   $('differences').replaceChildren(...found.map(({field,section,parts}) => {
     const entry = element('div')
-    const name = names[field] ? t(names[field]) : section
+    const name = field === 'body' ? section : t(called[field])
     if (name) entry.append(element('small',name))
     const text = element('p')
-    text.append(...parts.map(({kind,text}) => kind === 'same' ? text : element(kind,text)))
+    text.append(...parts.map(({kind,text}) => {
+      if (kind === 'same') return text
+      const mark = element(kind), said = element('span',t(kind)+' ')
+      said.className = 'sr'
+      mark.append(said,text)
+      return mark
+    }))
     entry.append(text)
     return entry
   }))
-  if (!found.length) $('differences').textContent = t(live ? 'sameText' : 'noPublished')
+  // Readers do not see a translation while its original is unpublished, so the catalog leaves it out.
+  if (!found.length) $('differences').textContent = t(live ? 'sameText' : answered && article.translates ? 'originalHidden' : 'noPublished')
 }
 $('preview').onclick = () => {
   if (!valid()) return

@@ -14,7 +14,7 @@ function align(was, now) {
   }
   for (const item of was.slice(0,start)) add(true,item)
   // Two texts with almost nothing in common are not worth a table this large: all of one gives way to all of the other.
-  const small = a.length*b.length <= 4e6
+  const small = a.length*b.length <= 25e6
   const longest = small && new Uint16Array((a.length+1)*width)
   if (small) for (let i = a.length-1; i >= 0; i--) for (let j = b.length-1; j >= 0; j--) {
     longest[i*width+j] = a[i] === b[j] ? longest[(i+1)*width+j+1]+1 : Math.max(longest[(i+1)*width+j],longest[i*width+j+1])
@@ -42,12 +42,15 @@ function words(was, now) {
     else joined.push({...run})
   })
   return joined.flatMap(({same,was,now}) => same ? [{kind:'same',text:now}] :
-    [{kind:'del',text:was},{kind:'ins',text:now}].filter(part => part.text))
+    // A changed space or line end alone would be an empty mark.
+    [{kind:'del',text:was},{kind:'ins',text:now}].filter(part => part.text)
+      .map(({kind,text}) => ({kind,text:text.trim() ? text : text.includes('\n') ? '¶' : '␣'})))
 }
 
 const lines = body => body.trim().split(/\r?\n/).map(line => line.trimEnd()).filter((line,i,all) => line || all[i-1])
 
-// What a reader of the published text finds different in the new one. Each entry has the `field` it belongs to, for
+// What a reader of the published text finds different in the new one, for a person to look at. `changedSections` in
+// sections.js answers the shorter question an agent asks: which sections to translate again. Each entry has the `field` it belongs to, for
 // the body the heading of its `section`, and `parts` in reading order.
 export function difference(before, after) {
   const field = name => {
@@ -58,10 +61,11 @@ export function difference(before, after) {
   let section = ''
   for (const {same,was,now} of align(lines(before.body),lines(after.body))) {
     if (!same) {
-      // A paragraph that was split or joined changes no word, and neither does a second space. The mark says where.
-      const parts = [...was,...now].some(Boolean) ? words(was.join('\n'),now.join('\n')) : [{kind:now.length ? 'ins' : 'del',text:'\n'}]
-      for (const part of parts) if (part.kind !== 'same' && !part.text.trim()) part.text = part.text.includes('\n') ? '¶' : '␣'
-      body.push({field:'body',section,parts})
+      // A paragraph that was split or joined changes no word. The mark says where.
+      const parts = [...was,...now].some(Boolean) ? words(was.join('\n'),now.join('\n')) : [{kind:now.length ? 'ins' : 'del',text:'¶'}]
+      // A run that starts with a heading of its own is not part of the section before it.
+      const own = headingText((now.find(Boolean) ?? was.find(Boolean) ?? '').trim()) !== null
+      body.push({field:'body',section:own ? '' : section,parts})
     }
     for (const line of now) section = headingText(line.trim()) ?? section
   }

@@ -20,9 +20,21 @@ test('a renamed button, a new section and a removed one each stand alone',() => 
   const [button] = edit({body:guide.body.replace('Change sailing','Move to another sailing')})
   assert.equal(shown(button),'- Select **[-Change][+Move to another] sailing**.')
   const [added,...more] = edit({body:guide.body+'\n\n## Groups\nCall the desk.'})
-  assert.deepEqual([more.length,added.section,shown(added).trim()],[0,'Costs','[+\n## Groups\nCall the desk.]'])
+  assert.deepEqual([more.length,added.section,shown(added).trim()],[0,'','[+\n## Groups\nCall the desk.]'])
   const [gone] = edit({body:guide.body.slice(0,guide.body.indexOf('\n\n## Costs'))})
   assert.match(shown(gone),/^\[-\s*## Costs\nChanging is free\.\]$/)
+})
+
+test('distant edits in one paragraph and in two sections are each marked where they are',() => {
+  const was = 'Fee is 5. Pay at the desk or online. Bring at most 3 bags.\n\n## Dogs\nDogs pay 2.\n\n## Cats\nCats pay 4.'
+  const found = difference({title:'A',body:was},{title:'A',body:was.replace('is 5','is 6').replace('most 3','most 9').replace('pay 2','pay 7').replace('pay 4','pay 8')})
+  assert.deepEqual(found.map(entry => [entry.section,shown(entry)]),[
+    ['','Fee is [-5][+6]. Pay at the desk or online. Bring at most [-3][+9] bags.'],
+    ['Dogs','Dogs pay [-2][+7].'],['Cats','Cats pay [-4][+8].']])
+  // Two edits at the ends of a long paragraph leave everything between them unmarked.
+  const long = Array.from({length:1500},(_,i) => 'word'+i%40).join(' ')
+  const [far] = difference({title:'A',body:'one '+long+' two'},{title:'A',body:'1 '+long+' 2'})
+  assert.deepEqual(far.parts.map(part => part.kind),['del','ins','same','del','ins'])
 })
 
 test('title, product, topic and search terms are compared too, the title first',() => {
@@ -42,7 +54,7 @@ test('a split paragraph and a second space are marked although no word changed',
   const entry = (was,now) => difference({title:'A',body:was},{title:'A',body:now}).map(shown)
   assert.deepEqual(entry('One.\nTwo.','One.\n\nTwo.'),['[+¶]'])
   assert.deepEqual(entry('One.\n\nTwo.','One.\nTwo.'),['[-¶]'])
-  assert.deepEqual(entry('One two.','One  two.'),['One[- ][+  ]two.'.replace('[- ][+  ]','[-␣][+␣]')])
+  assert.deepEqual(entry('One two.','One  two.'),['One[-␣][+␣]two.'])
 })
 
 test('nothing is lost, also in two long texts with nothing in common',() => {
