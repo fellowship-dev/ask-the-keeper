@@ -1,5 +1,12 @@
 name: Check
-on: [push, pull_request]
+# A pull request runs once per push, tested together with its base, and a newer push replaces the run before it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
