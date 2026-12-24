@@ -189,6 +189,27 @@ test('editor branding publishes safe assets and rejects competing changes', asyn
   assert.equal((await call(edited.favicon)).status,200)
 })
 
+test('the largest branding fits one statement of a D1 backup', async t => {
+  const {env,manage,catalog,json} = fixture(t)
+  env.LANGUAGES = 'en,es,de'
+  const png = size => {
+    const bytes = Buffer.alloc(size)
+    Buffer.from('89504e470d0a1a0a0000000d494844520000006000000060','hex').copy(bytes)
+    Buffer.from('0000000049454e44ae426082','hex').copy(bytes,size-12)
+    return 'data:image/png;base64,'+bytes.toString('base64')
+  }
+  const text = {name:'ñ'.repeat(80),description:'ñ'.repeat(320)}
+  const {site} = await catalog()
+  const largest = {...site,...text,support:'https://example.org/'.padEnd(500,'a'),i18n:{es:text,de:text},logo:png(44*1024),favicon:png(24*1024)}
+  for (const tooLarge of [{logo:png(44*1024+1)},{favicon:png(24*1024+1)}]) {
+    assert.equal((await manage({action:'branding',site:{...largest,...tooLarge}})).status,400)
+  }
+  await json(manage({action:'branding',site:largest}))
+  const row = await env.DB.prepare('SELECT * FROM branding').first()
+  const statement = `INSERT INTO "branding" ("id","settings","logo","favicon","revision") VALUES(${Object.values(row).map(value => `'${value}'`)});`
+  assert.ok(Buffer.byteLength(statement) < 100000, `${Buffer.byteLength(statement)} bytes`)
+})
+
 test('legacy reader URLs move while clients keep their original API endpoint', async t=>{
   const {env,call}=fixture(t)
   env.PUBLIC_ORIGIN='https://help.example'
@@ -1513,6 +1534,8 @@ test('saving the published text again drops the waiting draft and leaves its tra
   const list = async () => new Map((await json(manage())).articles.map(a => [a.id,a]))
   let found = (await list()).get(translation.id)
   assert.deepEqual([found.behind, found.updateWaiting, found.basis, found.version], [false,false,4,open.version])
+  const {history} = await json(call('/api/manage?history='+translation.id, undefined, env.EDITOR_TOKEN))
+  assert.deepEqual(history.filter(entry => entry.kept).map(entry => entry.version), [translation.version], 'its earlier text can still be taken up')
   assert.equal((await catalog()).articles[0].body, before.articles[0].body)
   assert.equal((await catalog()).articles[0].published, before.articles[0].published)
   // Another topic is a change, and so is a new publish: the translation is behind, with what changed since.
