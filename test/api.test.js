@@ -1644,6 +1644,18 @@ test('the guides to show first are stored with the branding, and each language s
   assert.equal('guides' in (await json(manage({action:'branding',site:{...kept,guides:[]}}))).site, false)
 })
 
+test('guides without a topic keep the place of the general topic in every language', async t => {
+  const {env, json, call, save, publish, manage, translate, catalog} = bilingual(t)
+  env.LANGUAGES = 'es,de'
+  for (const [category,translated] of [['',''],['Pagos','Zahlungen']]) {
+    const original = await publish(await save({...guide,category}))
+    await publish((await json(translate(original,{...english,category:translated},'de'))).article)
+  }
+  const {site} = await catalog()
+  await json(manage({action:'branding',site:{...site,topics:['General','Pagos']}}))
+  assert.deepEqual((await json(call('/api/public?lang=de'))).site.topics, ['Allgemein','Zahlungen'])
+})
+
 test('the order of the topics is stored with the branding, and each language follows it with its own names', async t => {
   const {json, call, save, publish, manage, translate, catalog} = bilingual(t)
   const pay = await publish(await save({...guide,title:'Pagar',category:'Pagos'}))

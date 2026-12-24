@@ -151,7 +151,6 @@ article pre{white-space:pre-wrap}
   header:has(#team:not([hidden])) .brand{width:100%}
   header a{margin-right:auto}
   header :is(button,a){font-size:.85rem;padding-inline:var(--sm)}
-  #message:not(:empty){position:static}
   #workspace,.metadata{display:block}
   #workspace{margin-top:var(--sm)}
   #sheet,dialog{padding-inline:var(--md)}

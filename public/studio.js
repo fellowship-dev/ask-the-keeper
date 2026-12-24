@@ -266,8 +266,12 @@ function openArticle(article, start = null) {
   pending = article ? null : start
   $('follows').checked = false
   if (narrow.matches) $('library').open = false
-  // A new guide starts under the general topic of its language. A translation's topic is translated like its text.
-  for (const k of Object.keys(fields)) $(k).value = article?.[k] ?? (k === 'category' && !pending ? text(speaks() ?? brand.locale).general : '')
+  // A new guide starts under the general topic of its language, where readers also find a guide without one.
+  const {general} = text(speaks() ?? brand.locale)
+  for (const k of Object.keys(fields)) $(k).value = article?.[k] ?? (k === 'category' && !pending ? general : '')
+  $('category').placeholder = general
+  // A translation's topic is translated like its text.
+  $('category').required = !!pending?.guide.category
   // Suggestions come from the guides in the language being written.
   const peers = several() ? articles.filter(a => (a.lang ?? langs[0]) === speaks()) : articles
   const products = new Set(peers.map(a=>a.product || ''))
@@ -634,7 +638,7 @@ async function accept(article, front = true) {
 function valid() {
   if (!$('edit').reportValidity()) return false
   for (const id of ['title','body','category']) {
-    if (!$(id).value.trim()) { $(id).focus(); notice(t('incomplete'),true); return false }
+    if ($(id).required && !$(id).value.trim()) { $(id).focus(); notice(t('incomplete'),true); return false }
   }
   return true
 }
@@ -698,7 +702,7 @@ $('preview').onclick = () => {
   if (!valid()) return
   $('reviewTitle').textContent = $('title').value
   // Publishing for the first time fixes the address, which an agent may have chosen.
-  $('reviewCategory').textContent = [$('product').value,$('category').value].filter(Boolean).join(' › ')+
+  $('reviewCategory').textContent = [$('product').value,$('category').value || $('category').placeholder].filter(Boolean).join(' › ')+
     (current && !hasLive(current) ? ' · '+addressOf(current) : '')
   const terms = $('keywords').value.trim()
   $('reviewTerms').textContent = terms ? t('terms') + ' · ' + terms : ''
@@ -722,7 +726,8 @@ function transition(action) {
     const {id,version} = current
     await accept((await request('/api/manage',{action,id,version,...named()})).article)
     if (action === 'publish') $('sharing').scrollIntoView({block:'nearest'})
-    return t(action === 'publish' ? 'published' : 'removed')
+    // An edit by hand does not say which revision of a changed source it follows.
+    return t(action !== 'publish' ? 'removed' : current.sourceChanges ? 'publishedDue' : 'published')
   })
 }
 $('publish').onclick = () => { $('review').close(); transition('publish') }
