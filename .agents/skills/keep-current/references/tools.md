@@ -2,7 +2,7 @@
 
 ## Two ways to connect
 
-The address is `https://YOUR-WORKER/mcp` over Streamable HTTP. [The setup guide](https://github.com/fellowship-dev/ask-the-keeper/blob/main/docs/setup.md#bring-your-own-agent) owns the steps and has an example request with its headers and JSON-RPC body. Neither way can publish or change branding. With the key and no client, `KEEPER_URL=https://YOUR-WORKER AGENT_TOKEN=... node scripts/keeper.mjs list_due` in this skill's folder calls one tool and prints its answer. Arguments come from a JSON file named after the tool, or from standard input with `-`.
+The address is `https://YOUR-WORKER/mcp` over Streamable HTTP. [The setup guide](https://github.com/fellowship-dev/ask-the-keeper/blob/main/docs/setup.md#bring-your-own-agent) owns the steps and has an example request with its headers and JSON-RPC body. Neither way can publish or change branding. With the key and no client, `KEEPER_URL=https://YOUR-WORKER AGENT_TOKEN=... node scripts/keeper.mjs list_due` in this skill's folder calls one tool and prints its answer. Give a file with the arguments as JSON after the tool's name, or `-` to read them from standard input. The answer can hold unpublished drafts, so keep it out of a public log.
 
 | | A person connects a client | An unattended job uses the key |
 | --- | --- | --- |
