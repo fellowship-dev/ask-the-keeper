@@ -14,9 +14,10 @@
 // for `ferry:src/fares.js` it is `ferry`. A revision is the Git hash of the file or folder at HEAD, or `removed`.
 // After a `#` comes a part of a file: in Markdown the section under the heading with that anchor, in any other file
 // every line that contains that text. Its revision is the Git hash of the part.
-// It needs Node.js and git, calls no model, saves no draft and publishes nothing.
+// It needs Node.js, git and keeper.mjs beside it, calls no model, saves no draft and publishes nothing.
 // On GitHub Actions it also puts a notice on each changed file, with the guides that rely on it.
 import {execFileSync} from 'node:child_process'
+import {connect} from './keeper.mjs'
 
 const run = (args, input = '') => execFileSync('git', args, {encoding:'utf8', input, stdio:['pipe','pipe','pipe'], maxBuffer:64*1024*1024})
 const git = (...args) => run(args).trim()
@@ -123,20 +124,6 @@ function notice({path, line = 1, guides}) {
     text('Compare '+(guides.length === 1 ? 'this guide' : 'these guides')+' with the change: '+guides.map(({title}) => title).join(' · ')))
 }
 
-function connect(address, token) {
-  const url = new URL('/mcp', address)
-  if (url.protocol !== 'https:' && !['127.0.0.1','localhost','[::1]'].includes(url.hostname)) throw new Error('KEEPER_URL must use https.')
-  return async (name, args = {}) => {
-    const response = await fetch(url, {method:'POST', redirect:'error', signal:AbortSignal.timeout(30000),
-      headers:{authorization:'Bearer '+token, 'content-type':'application/json', accept:'application/json, text/event-stream'},
-      body:JSON.stringify({jsonrpc:'2.0', id:1, method:'tools/call', params:{name, arguments:args}})})
-    if (!response.ok) throw new Error(name+' answered HTTP '+response.status+'.')
-    const {result, error} = await response.json()
-    if (error || result.isError) throw new Error(name+': '+(error?.message ?? result.content[0].text))
-    return JSON.parse(result.content[0].text)
-  }
-}
-
 async function main() {
   const [name, ...rest] = process.argv.slice(2)
   const since = rest[0] === '--since' && rest.length === 2 && !rest[1].startsWith('-') ? rest[1] : null
@@ -152,14 +139,11 @@ async function main() {
       (covers.length > 10 ? '\n  and '+(covers.length-10)+' more' : '')))
     return console.log(JSON.stringify(found.map(({source, revision}) => ({source, revision}))))
   }
-  const {KEEPER_URL, AGENT_TOKEN} = process.env
-  if (!KEEPER_URL || !AGENT_TOKEN) throw new Error('Set KEEPER_URL and AGENT_TOKEN.'+(process.env.GITHUB_ACTIONS ? ' On GitHub: Settings, Secrets and variables, Actions. The first is a variable, the second a secret.' : ''))
-  if (/\s/.test(AGENT_TOKEN)) throw new Error('AGENT_TOKEN has a space or a line break in it.')
+  const call = connect()
   const head = git('rev-parse', '--short', '--verify', 'HEAD')
   if (since) git('rev-parse', '--verify', since+'^{commit}')
   // A shallow clone knows the right revisions but not which commit changed a file.
   const shallow = git('rev-parse', '--is-shallow-repository') === 'true'
-  const call = connect(KEEPER_URL, AGENT_TOKEN)
   const all = await call('list_sources')
   const mine = all.filter(({source}) => source.startsWith(name+':'))
   // A misspelled name would otherwise report that nothing changed.
