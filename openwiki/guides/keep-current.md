@@ -46,6 +46,6 @@ The agent replaces the waiting draft of a guide instead of adding a second one. 
 
 - The agent cannot publish, unpublish or change branding by either connection.
 - MCP uploads no media. When a screenshot is outdated, the agent names it. A person deploys the new file.
-- Reasons and sources are private to the team. Keep customer names, secrets and customer or account identifiers out of them anyway. Keep screenshots and recordings in the tenant's private storage, as [the evidence decision](../decisions/evidence.md) describes.
-- Nothing notifies a reviewer of a new draft. Read the agent's own report, or look for **Draft** in **Articles**.
+- Reasons and sources are private to the team, and to the channel you name in NOTICE_URL. Keep customer names, secrets and customer or account identifiers out of them anyway. Keep screenshots and recordings in the tenant's private storage, as [the evidence decision](../decisions/evidence.md) describes.
+- A reviewer hears of a new draft only if you [set NOTICE_URL](../../docs/setup.md#tell-reviewers-when-something-waits). Otherwise read the agent's own report, or look for **Draft** in **Articles**.
 - With REVIEW_DAYS set to 0, the scheduled job finds only guides with a changed source.

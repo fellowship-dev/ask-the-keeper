@@ -43,7 +43,7 @@ For a source outside a repository, a person's agent calls `record_source` with i
 
 ## Settle it
 
-`list_due` puts these guides first and lists what changed under `sourceChanges`. Studio marks them **Check due** and names the source and the reason under the title. For each guide, one of two things is true.
+`list_due` puts these guides first and lists what changed under `sourceChanges`. Studio marks them **Check due** and names the source and the reason under the title. To hear of it in your team's channel, [set NOTICE_URL](../../docs/setup.md#tell-reviewers-when-something-waits). For each guide, one of two things is true.
 
 - **The text is still right.** Choose **Still correct** in Studio, or call `record_check` with the arguments under `check` in its `list_due` entry: every source at its latest revision. Send them once you have read those revisions. If a source changes again in between, the check is refused.
 - **The text is wrong.** Save a draft with `relies` at the new revisions. The guide stays due, with `draftWaiting` true, until a reviewer publishes it. A later edit of that draft keeps its sources. An edit published without `relies` in it or in the draft it started from does not settle a change.
@@ -52,7 +52,7 @@ If the source goes back to the revision the guide follows, the guide is no longe
 
 ## What is kept
 
-Every recorded revision stays, with who recorded it, when and why. The history of a guide shows the sources and revisions each draft and check rested on. Sources are private to the team. They never appear on the public page, in search or in the public catalog.
+Every recorded revision stays, with who recorded it, when and why. The history of a guide shows the sources and revisions each draft and check rested on. Sources are private to the team, and to the channel you name in NOTICE_URL. They never appear on the public page, in search or in the public catalog.
 
 ## Limits
 
