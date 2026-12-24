@@ -25,7 +25,7 @@ In a checkout of your product, at the revision your users have, run [the source 
 KEEPER_URL=https://YOUR-WORKER node sources.mjs ferry --dry-run
 ```
 
-It reads AGENT_TOKEN from the environment. It compares every source that starts with `ferry:` with the files at HEAD, and prints which ones changed, what a named part covers now and which guides rely on them. Under `withoutSources` it lists the published guides that name no source: no change makes those due. `--since COMMIT` in its place records nothing either and looks only at what changed since that commit. Without them it records each change with the last commit as the reason. It calls no model, saves no draft and publishes nothing. Run it after a merge or a release, or from a scheduler. A second run records nothing new. In a shallow checkout it cannot name the commit that changed a file, so give a CI checkout its full depth.
+It reads AGENT_TOKEN from the environment. It compares every source that starts with `ferry:` with the files at HEAD, and prints which ones changed, what a named part covers now and which guides rely on them. Under `withoutSources` it lists the published guides that name no source, or only ones that are gone: no change makes those due. `--since COMMIT` in its place records nothing either and looks only at what changed since that commit. Without them it records each change with the last commit as the reason. It calls no model, saves no draft and publishes nothing. Run it after a merge or a release, or from a scheduler. A second run records nothing new. In a shallow checkout it cannot name the commit that changed a file, so give a CI checkout its full depth.
 
 ### On GitHub, by itself
 
@@ -35,7 +35,7 @@ It reads AGENT_TOKEN from the environment. It compares every source that starts 
 2. In that file change `ferry` to the name your sources start with. If your users get releases and not `main`, name the branch they get, or the event: `release` with `types: [published]`, so that editing old release notes records nothing.
 3. In the repository's settings, under **Secrets and variables → Actions**, add a variable KEEPER_URL with the address of your help center and a secret AGENT_TOKEN with [the agent key](../../docs/setup.md#bring-your-own-agent).
 
-Anyone who can push a branch to that repository can use the key: it reads and replaces drafts and records checks and changed sources, which can settle a guide that is due. It never publishes. The notices and the log name published guides, their sources and commits. In a public repository everyone can read them. GitHub shows ten notices for each run, and the log lists every guide. The run fails when the help center does not answer, so do not make it a required check. Pull requests from forks and Dependabot are skipped, because GitHub gives them no secret.
+Anyone who can push a branch to that repository can use the key: it reads and replaces drafts and records checks and changed sources, which can settle a guide that is due. It never publishes. The notices and the log name published guides, their sources and commits. For a part of a file the log also shows up to ten of the lines it covers. In a public repository everyone can read them. GitHub shows ten notices for each run, and the log lists every guide. The run fails when the help center does not answer, so do not make it a required check. Pull requests from forks and Dependabot are skipped, because GitHub gives them no secret.
 
 ### Outside a repository
 
@@ -45,7 +45,7 @@ For a source outside a repository, a person's agent calls `record_source` with i
 
 `list_due` puts these guides first and lists what changed under `sourceChanges`. Studio marks them **Check due** and names the source and the reason under the title. To hear of it in your team's channel, [set NOTICE_URL](../../docs/setup.md#tell-reviewers-when-something-waits). For each guide, one of two things is true.
 
-- **The text is still right.** Choose **Still correct** in Studio, or call `record_check` with the arguments under `check` in its `list_due` entry: every source at its latest revision. Send them once you have read those revisions and seen that they still hold what decides the text. When a value moved to another file and left its name behind, add the new place to the list in the same check. Otherwise its next change goes unnoticed. If a source changes again in between, the check is refused.
+- **The text is still right.** Choose **Still correct** in Studio, or call `record_check` with the arguments under `check` in its `list_due` entry: every source at its latest revision. Send them once you have read those revisions and seen that they still hold what decides the text. When a value moved to another file and left its name behind, add the new place to the list in the same check. That takes an agent: **Still correct** in Studio keeps the list as it is. Otherwise its next change goes unnoticed. If a source changes again in between, the check is refused.
 - **The text is wrong.** Save a draft with `relies` at the new revisions. The guide stays due, with `draftWaiting` true, until a reviewer publishes it. A later edit of that draft keeps its sources. An edit published without `relies` in it or in the draft it started from does not settle a change.
 
 If the source goes back to the revision the guide follows, the guide is no longer due.

@@ -10,7 +10,7 @@
 //
 //   node sources.mjs NAME src/fares.js 'docs/fares.md#refunds' 'src/limits.js#CUTOFF'
 //
-// The answer lists each source that changed, with what a part covers now, and the published guides that name no source.
+// The answer lists each source that changed, with what a part covers now, and the published guides no source watches.
 //
 // Run it in a checkout of the product, at the revision your users have. NAME is the prefix of its sources:
 // for `ferry:src/fares.js` it is `ferry`. A revision is the Git hash of the file or folder at HEAD, or `removed`.
@@ -174,8 +174,8 @@ async function main() {
       changed.push({source, before, revision, reason, ...(part.covers && {covers:described(part)}), guides:named})
     } catch (error) { failed.push({source, error:message(error)}) }
   }
-  // Nothing here can notice a change for these. Their addresses are public, a waiting title is not.
-  const watched = new Set(all.flatMap(({guides}) => guides.filter(({revision}) => revision).map(({id}) => id)))
+  // Nothing can notice a change for these: they name no source, or only ones that are gone. Their addresses are public, a waiting title is not.
+  const watched = new Set(all.flatMap(({guides}) => guides.filter(({revision}) => revision && revision !== 'removed').map(({id}) => id)))
   const withoutSources = texts.filter(({id, publishedVersion, translates}) => publishedVersion != null && !translates && !watched.has(id)).map(({slug}) => slug).sort()
   // GitHub also obeys ##[command] in the middle of a line, and a reason holds a commit's subject.
   console.log(JSON.stringify({compared:mine.length, otherSources:all.length-mine.length, recorded:!dry, changed, withoutSources, ...(failed.length && {failed})}, null, 2).replaceAll('##[', '#\\u0023['))

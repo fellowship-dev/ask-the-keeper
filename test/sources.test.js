@@ -367,17 +367,21 @@ test('the source check compares a checkout with the recorded revisions and names
 })
 
 test('the source check says what a changed part covers now and which published guides no source watches', async t => {
-  const {env, call, read, written, edit, due} = site(t)
+  const {env, call, change, read, written, edit, due} = site(t)
   const {run, repo, commit, script, check} = await checkout(t,{call,env})
   const name = async (...paths) => JSON.parse((await run(process.execPath,[script,'ferry',...paths],{cwd:repo})).stdout)
   await writeFile(join(repo,'src/refunds.js'),'export const LATE = 50\n')
   await commit('Late refunds')
   await written(refund,await name('src/refunds.js#LATE'))
   const bags = await written(luggage)
-  // Neither a guide nobody can read yet nor sources that wait with a draft count.
+  // Its sources are gone, so nothing watches it either.
+  const kayak = await written({...pets,title:'Can I bring a kayak?'},[at('ferry:kayaks.md','removed')])
+  // Nobody can read these two, and sources that wait with a draft do not watch the live text.
+  const old = await written({...pets,title:'Can I bring a horse?'})
+  await change({action:'unpublish',id:old.id,version:old.version})
   await read('save_draft',{...pets,reason})
   await edit(bags,{title:'Not public yet'},await name('desk.md'))
-  assert.deepEqual((await check('ferry')).withoutSources,[bags.slug])
+  assert.deepEqual((await check('ferry')).withoutSources,[bags.slug,kayak.slug].sort())
 
   // The value moves and leaves its name behind.
   await writeFile(join(repo,'src/fares.js'),'export const days = 7\nexport const LATE = 50\n')
@@ -393,6 +397,17 @@ test('the source check says what a changed part covers now and which published g
   await commit('Late refunds pay less')
   const [cut] = (await check('ferry')).changed
   assert.deepEqual([cut.source,cut.covers,cut.guides.map(guide => guide.title)],['ferry:src/fares.js#LATE','line 2: export const LATE = 20',[refund.title]])
+})
+
+test('a translation is never listed as a guide without sources', async t => {
+  const all = bilingual(t)
+  const {read} = agentOf(all)
+  const {check} = await checkout(t,all)
+  const original = await all.publish((await all.json(all.manage({action:'save', article:refund}))).article)
+  await all.publish((await all.json(all.translate(original))).article)
+  assert.deepEqual((await check('ferry')).withoutSources,[original.slug])
+  await read('record_check',{id:original.id,lang:'es',reason,relies:[at('ferry:desk.md','d1')]})
+  assert.deepEqual((await check('ferry')).withoutSources,[])
 })
 
 test('on GitHub a changed source puts a notice on its file, and the workflow to copy records only a push', async t => {
