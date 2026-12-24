@@ -189,7 +189,7 @@ async function studio(page, device) {
     assert(labels.length > 10)
     for (const [key,text] of labels) assert.equal(text, t(key), key)
     assert.doesNotMatch(await page.locator('body').innerText(), /undefined|\bnull\b|NaN/)
-    assert(await fits(page,'header > *, #settings, #settings > *, #tabs button, .chip, #state, #due, #behind, #original, .tools button, .actions button, #sharing .row > *, dialog[open] button, dialog[open] label'), 'German Studio stays inside the screen')
+    assert(await fits(page,'header > *, #settings, #settings > *, #tabs button, .chip, #state, #due, #behind, #waiting button, #original, .tools button, .actions button, #sharing .row > *, dialog[open] button, dialog[open] label'), 'German Studio stays inside the screen')
   }
   await signIn()
   await library()

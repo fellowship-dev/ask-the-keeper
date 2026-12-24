@@ -1,5 +1,5 @@
 .sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-header,.row,.tools,.confirm,.inviteFields,#members section div,#tabs,.chips{
+header,.row,.tools,.confirm,.inviteFields,#members section div,#tabs,#waiting,.chips{
   display:flex;align-items:center;flex-wrap:wrap;gap:var(--sm)
 }
 header{background:var(--surface);border-bottom:1px solid var(--edge);padding:var(--md) max(4vw,(100vw - 1200px)/2)}
@@ -41,6 +41,9 @@ body:has(#login:not([hidden])) #message{position:absolute;top:auto;left:0;right:
 #workspace{display:grid;grid-template-columns:minmax(220px,25%) minmax(0,1fr);gap:var(--xl);
   width:min(92%,1200px);margin:var(--lg) auto var(--xxl)}
 #library{min-width:0}
+#waiting{margin-top:var(--sm)}
+#waiting button{font-size:.9rem}
+#waiting [aria-pressed=true]{background:var(--mist);border-color:var(--accent)}
 summary{font:var(--heading);padding:var(--sm) 0}
 #new{width:100%;margin:var(--sm) 0 var(--md);background:var(--mist);border-color:transparent;color:var(--sea)}
 #new:hover{border-color:var(--accent)}

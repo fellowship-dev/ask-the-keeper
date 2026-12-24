@@ -195,6 +195,9 @@ async function studio(page, device, ui) {
   await message(t('published'))
   await library()
   assert.deepEqual(await chips(sailingGuide), ['ES · '+t('published'),'EN · '+t('behind')])
+  await page.locator('#waiting [data-need=behind]').click()
+  assert.deepEqual([await page.locator('#articles button').count(),await entry(sailingGuide).count()], [1,1])
+  await page.locator('#waiting [data-need=behind]').click()
   assert.deepEqual(await page.locator('#tabs button').allInnerTexts(), ['Español\n'+t('published'),'English\n'+t('behind')])
 
   // The behind translation is one step from the original. It shows the new original and offers the reviewer one way to say nothing needs to change.

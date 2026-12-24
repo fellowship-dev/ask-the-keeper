@@ -102,6 +102,31 @@ function changed() {
 }
 $('edit').oninput = () => { changed(); notice() }
 
+// What needs someone, by guide: a draft in any language, a check that is due, a translation left behind.
+const needs = {
+  draft:rows => rows.some(row => row.version !== row.publishedVersion),
+  due:rows => rows.some(row => row.due),
+  behind:([guide]) => Object.values(guide.languages ?? {}).some(entry => entry.status === 'behind')
+}
+let only = null
+function waiting(groups) {
+  const counts = Object.entries(needs).map(([key,test]) => [key,groups.filter(test).length]).filter(([,count]) => count)
+  // The last one of a kind was settled: show every guide again.
+  if (!counts.some(([key]) => key === only)) only = null
+  const focused = $('waiting').contains(document.activeElement) && document.activeElement.dataset.need
+  $('waiting').hidden = !counts.length
+  $('waiting').setAttribute('aria-label',t('library'))
+  $('waiting').replaceChildren(...counts.map(([key,count]) => {
+    const b = element('button',t(key)+' · '+count)
+    b.type = 'button'
+    b.dataset.need = key
+    b.setAttribute('aria-pressed',String(only === key))
+    b.onclick = () => { only = only === key ? null : key; list() }
+    return b
+  }))
+  if (focused) $('waiting').querySelector('[data-need='+focused+']')?.focus()
+}
+
 function list() {
   const query = $('filter').value.trim().toLowerCase()
   const nav = $('articles')
@@ -110,9 +135,11 @@ function list() {
   const grouped = new Set(articles.flatMap(a => Object.values(a.languages ?? {}).slice(1).map(entry => entry.id)))
   const tagged = articles.some(a => a.translates && !grouped.has(a.id))
   const open = pending?.guide ?? guideOf(current)
-  for (const a of articles) {
-    if (grouped.has(a.id)) continue
-    const rows = a.languages ? articles.filter(row => guideOf(row) === a) : [a]
+  const groups = articles.filter(a => !grouped.has(a.id)).map(a => a.languages ? [a,...articles.filter(row => row !== a && guideOf(row) === a)] : [a])
+  waiting(groups)
+  for (const rows of groups) {
+    const [a] = rows
+    if (only && !needs[only](rows)) continue
     if (!rows.flatMap(row => [row.title,row.product,row.category]).join(' ').toLowerCase().includes(query)) continue
     const b = document.createElement('button')
     b.textContent = a.title
@@ -507,6 +534,7 @@ $('out').onclick = async () => {
   $('appearance').hidden = $('workspace').hidden = $('out').hidden = true
   $('login').hidden = false
   $('filter').value = ''
+  only = null
   openArticle(null)
   $('reviewBody').replaceChildren()
   $('reviewTitle').textContent = $('reviewCategory').textContent = $('reviewTerms').textContent = $('check').textContent = ''
@@ -521,6 +549,8 @@ $('reload').onclick = () => { if (canLeave()) run(load) }
 
 // With several languages a change to one text can move another's standing, so the list is read again.
 async function accept(article, front = true) {
+  // A guide saved for the first time has to appear in the list.
+  if (!articles.some(a => a.id === article.id)) only = null
   articles = several() ? (await request('/api/manage')).articles :
     front ? [article,...articles.filter(a => a.id !== article.id)] : articles.map(a => a.id === article.id ? article : a)
   if (front) $('filter').value = ''
