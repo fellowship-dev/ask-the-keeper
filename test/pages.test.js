@@ -92,6 +92,57 @@ test('customer branding replaces default art and respects credit preference with
   assert.doesNotMatch(html,/class="coast"|Ask the Keeper|href="\/studio"/)
 })
 
+const fares = '| Route | Adult | Child |\n|:---|:-:|---:|\n| North Cove | 12 | 6 |\n| South Cove | 9 | 4 |'
+const cellsOf = html => Array.from(html.matchAll(/<tr>(.*?)<\/tr>/g),([,row]) => Array.from(row.matchAll(/<(t[hd])[^>]*>(.*?)<\/\1>/g),([,,cell]) => cell))
+
+test('a table keeps every value under its heading and says what it is about',()=>{
+  assert.equal(markup('Prices.\n'+fares+'\nPer person.'),'<p>Prices.</p>'+
+    '<div class="table" role="group" tabindex="0" aria-label="Route, Adult, Child"><table><thead>'+
+    '<tr><th scope="col">Route</th><th scope="col">Adult</th><th scope="col">Child</th></tr></thead><tbody>'+
+    '<tr><td>North Cove</td><td>12</td><td>6</td></tr><tr><td>South Cove</td><td>9</td><td>4</td></tr></tbody></table></div><p>Per person.</p>')
+  assert.deepEqual(cellsOf(markup('Route | Adult\r\n--- | ---\r\nNorth Cove | 12')),[['Route','Adult'],['North Cove','12']])
+  // A heading, a list item and a flow end it and keep their own look.
+  assert.match(markup(fares+'\n## Dogs | cats\n- 2 | 3\n!flow Pay | Card | Cash'),/<\/div><h2 id="section-1">Dogs \| cats<\/h2><ul><li>2 \| 3<\/li><\/ul><figure>/)
+})
+
+test('lines with pipes are ordinary text without a header and as many dashes',()=>{
+  for (const lines of [['a | b','c | d'],['a | b','| --- |'],['a | b','--- | -x-'],['a','---'],['a | b','','--- | ---'],['--- | ---'],['a \\| b','--- | ---']]) {
+    assert.doesNotMatch(markup(lines.join('\n')),/<table|role=/,lines.join('/'))
+  }
+  assert.equal(markup('a | b\nc | d'),'<p>a | b<br>c | d</p>')
+  assert.equal(markup('## a | b\n--- | ---'),'<h2 id="section-1">a | b</h2><p>--- | ---</p>')
+  assert.equal(markup('- a | b\n--- | ---'),'<ul><li>a | b</li></ul><p>--- | ---</p>')
+  assert.equal(markup('!flow Fare | Pay | Go\n--- | --- | ---'),'<figure><figcaption>Fare</figcaption><ol><li>Pay</li><li>Go</li></ol></figure><p>--- | --- | ---</p>')
+})
+
+test('no value of a table vanishes: short and long rows, a pipe in a cell, an empty heading',()=>{
+  const table = rows => markup('| Route | Adult |\n| --- | --- |\n'+rows)
+  assert.match(table('| North Cove |'),/<tr><td>North Cove<\/td><td colspan="1"><\/td><\/tr>/)
+  const long = table('| North Cove | 12 | 6 | dogs free |')
+  assert.deepEqual(cellsOf(long)[1],['North Cove','12','6','dogs free'])
+  assert.match(long,/<th scope="col">Adult<\/th><td colspan="2"><\/td><\/tr><\/thead>/)
+  assert.deepEqual(cellsOf(table('| A \\| B | `x \\| y` |'))[1],['A | B','<code>x | y</code>'])
+  assert.match(markup('| | Adult |\n| --- | --- |\n| North Cove | 12 |'),/aria-label="Adult"><table><thead><tr><td><\/td><th scope="col">Adult</)
+  assert.match(markup('| | |\n| --- | --- |\n| **North** Cove | 12 |'),/aria-label="North Cove, 12"/)
+})
+
+test('a cell holds bold, code, links and pictures, and escapes the rest',()=>{
+  const html = markup('| "Fare" | <b>Note</b> |\n| --- | --- |\n| **12** `EUR` | [Dogs](/a/pets) ![Gate](/media/gate.png) |')
+  assert.ok(html.includes('aria-label="&quot;Fare&quot;, &lt;b&gt;Note&lt;/b&gt;"'))
+  assert.deepEqual(cellsOf(html),[['&quot;Fare&quot;','&lt;b&gt;Note&lt;/b&gt;'],
+    ['<strong>12</strong> <code>EUR</code>','<a href="/a/pets" rel="noreferrer">Dogs</a> <img loading="lazy" src="/media/gate.png" alt="Gate">']])
+})
+
+test('a description reads a table as words and the Markdown copy keeps it as written',async()=>{
+  assert.equal(excerpt(fares,150),'Route, Adult, Child; North Cove, 12, 6; South Cove, 9, 4')
+  assert.equal(excerpt('Prices:\n'+fares.replace('12','**12**').replace('| 4 |','| |')+'\nPer person.\n\nMore.',150),
+    'Prices: Route, Adult, Child; North Cove, 12, 6; South Cove, 9 Per person.')
+  assert.equal(excerpt('a | b',150),'a | b')
+  const body = fares.replace('South Cove','[South Cove](/a/una)')
+  const guides = [articles[0],{slug:'fares',title:'Fares',body,updated:1000}]
+  assert.equal(await agentText('/a/fares.md',origin,site,guides).text(),'# Fares\n\n'+fares.replace('South Cove','[South Cove](https://guides.example/a/una)')+'\n')
+})
+
 test('flow diagrams stay readable as text and escape each step',()=>{
   const html=markup('!flow Fare | <ticket> | 2 & 3\n\nNext')
   assert.equal(html,'<figure><figcaption>Fare</figcaption><ol><li>&lt;ticket&gt;</li><li>2 &amp; 3</li></ol></figure><p>Next</p>')

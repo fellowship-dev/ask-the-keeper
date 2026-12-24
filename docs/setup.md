@@ -25,7 +25,7 @@ The demo binds to your computer’s loopback address and uses temporary local st
 1. [Deploy to your own Cloudflare account](https://deploy.workers.cloudflare.com/?url=https://github.com/fellowship-dev/ask-the-keeper). Use one Worker, a new D1 database and a new KV namespace per site. Choose a unique Worker and database name if you already have a site. Keep the DB binding. Set SITE_NAME, DESCRIPTION and LOCALE (en or es) in wrangler.jsonc. For German, or for guides in more than one language, see [Offer more than one language](#offer-more-than-one-language).
 2. Generate two independent random keys in a password manager (at least 32 characters each). Set EDITOR_TOKEN and AGENT_TOKEN as Worker secrets in the deploy form or under Settings → Variables and Secrets. You can leave AGENT_TOKEN unset: the owner can create [a key for each job](#a-key-for-each-job) in Studio. Never put keys into source, article text or a URL.
 3. Open /studio with Google if configured, otherwise paste EDITOR_TOKEN into **Editor key**. Write a question customers already ask. Put the short answer first, then steps and an example. Add terms customers use. Everything in a published guide, including search terms, is public.
-4. Save the draft and select **Review & publish**. After publishing, Studio verifies the public URL and published data without credentials. Copy the link and try it in a private window. For an automated signed-out check, see [Verify a link](agent-install.md#verify-a-link). Later edits stay private until you publish again. Unpublishing removes the public entry on the next load. Previously downloaded copies may remain.
+4. Save the draft and select **Review & publish**. After publishing, Studio verifies the public URL and published data without credentials. Copy the link and try it in a private window. While other drafts wait, **Next draft** appears there and says how many guides are left. It goes down the list from the guide you published, so a draft you leave for later comes back last. One that somebody else published meanwhile is passed over. For an automated signed-out check, see [Verify a link](agent-install.md#verify-a-link). Later edits stay private until you publish again. Unpublishing removes the public entry on the next load. Previously downloaded copies may remain.
 
 The screenshots use fictional test data. Each installation starts empty. This is a small help center for one trusted editorial team. Anyone with the editor key can publish any article. There are no private reader groups or ticket inboxes.
 
@@ -101,7 +101,7 @@ A published article is **due** when the newer of its last publish and its last c
 
 A check records that a person or an agent compared the published article with the real product and found it still correct. It needs a reason of 1 to 300 characters and takes the same optional sources as save_draft. It changes no text and no version, and readers see nothing of it. Only a published article can be checked. Publishing again also restarts the interval. A changed source is settled by a check, or by publishing a draft that names its new revision.
 
-In Studio a due article carries **Check due** in **Articles** and beside its status. If a source changed, its name and the reason appear below. Open it, compare it with the product and choose **Still correct**. Enter the reason, add sources one per line and choose **Record check**. Writers and reviewers can both do this. When the article is wrong, edit and publish it instead. If a source had changed, choose **Still correct** after that as well: an edit in Studio does not say which revision it follows. Studio says so after publishing. Above the list, **Draft**, **Check due** and on a site with several languages **Behind** say how many guides wait for someone. Select one to see only those, and again to see all. To let your own agent do the comparison, follow [the periodic check guide](../openwiki/guides/check.md). To have it also propose drafts when a change merges, see [Keep the help center current](../openwiki/guides/keep-current.md). The help center has no scheduler, never signs in to your product and says nothing when the interval alone makes an article due.
+In Studio a due article carries **Check due** in **Articles** and beside its status. If a source changed, its name and the reason appear below. Open it, compare it with the product and choose **Still correct**. Enter the reason, add sources one per line and choose **Record check**. Writers and reviewers can both do this. When the article is wrong, edit and publish it instead. If a source had changed, choose **Still correct** after that as well: an edit in Studio does not say which revision it follows. Studio says so after publishing. Above the list, **Draft**, **Check due** and on a site with several languages **Behind** say how many guides wait for someone. Select one to see only those, and again to see all. The search above it also reads the text and the search terms of each guide, without accents, capitals or the addresses of links. Every word you type has to be in the guide, in any place and as a whole word or a part of one. Guides with all of them in the title come first, then those with the rest in the topic or product, then the others. To let your own agent do the comparison, follow [the periodic check guide](../openwiki/guides/check.md). To have it also propose drafts when a change merges, see [Keep the help center current](../openwiki/guides/keep-current.md). The help center has no scheduler, never signs in to your product and says nothing when the interval alone makes an article due.
 
 ## Tell reviewers when something waits
 
@@ -195,6 +195,27 @@ To show a short sequence, write this on its own line, with a space on each side 
 ```
 
 The first field captions an ordered list. The steps stack on phones. Write a concrete example and explain how the reader can tell the change worked. Place screenshots beside the relevant step. For a safe interactive example see [the Flowchad preview](../.flowchad/README.md).
+
+## Add a table
+
+Use a table for values that need a row and a column, such as prices per route. In Studio select **Table** above the answer. It puts a small example under the line the cursor is in. Type over it. The usual Markdown works too: a header, a line of dashes with as many cells, then one line per row.
+
+```text
+| Route | Adult | Child |
+| --- | --- | --- |
+| North Cove | 12 | 6 |
+| South Cove | 9 | 4 |
+```
+
+- The table ends at a blank line, a line without a pipe, a heading, a list item or a `!flow` line.
+- Without the header and the line of dashes, a line with pipes is ordinary text.
+- Write `\|` for a pipe inside a cell, also in code.
+- A row with too few cells ends in an empty one. A row with too many keeps them all, and the extra ones have no heading.
+- **Bold**, `code` and links work inside a cell.
+- A picture works inside a cell too and is shown small. Put one that people need to read on a line of its own.
+- Colons in the line of dashes are accepted, and the text stays aligned to the start.
+
+On a narrow screen a wide table scrolls sideways in its own box. Keep it to a few columns with short values, and put the most important ones first.
 
 ## Add pictures
 

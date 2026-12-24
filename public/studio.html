@@ -86,6 +86,7 @@
             <button type="button" data-format="list" data-t="list"></button>
             <button type="button" data-format="code" data-t="code"></button>
             <button type="button" data-format="link" data-t="link"></button>
+            <button type="button" id="addTable" data-t="table"></button>
             <button type="button" id="addPicture" data-t="picture"></button>
             <input type="file" id="pictureFile" hidden accept="image/png,image/jpeg,image/webp">
           </div>
@@ -116,6 +117,9 @@
       </form>
       </div>
       <div id="sharing" hidden>
+        <div class="row" id="onward" hidden>
+          <button id="next" class="primary"></button>
+        </div>
         <div class="row">
           <a id="live" target="_blank" rel="noopener" data-t="live"></a>
           <button id="copy" data-t="copy"></button>

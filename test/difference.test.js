@@ -46,6 +46,19 @@ test('bold is cut out without its marks, and bold that comes or goes is a change
   assert.equal(shown(edit({title:'How do I **change** my sailing?'})[0]),'How do I [+**]change[+**] my sailing?')
 })
 
+test('a changed cell is marked alone in its row, and lining up the columns is no change',() => {
+  const fares = '| Route | Adult | Child |\n| --- | --- | --- |\n| North Cove | 12 | 6 |\n| South Cove | 9 | |'
+  const entry = (was,now) => difference({title:'A',body:was},{title:'A',body:now}).map(shown)
+  assert.deepEqual(entry(fares,fares.replace('| 6 |','| 7 |')),['| North Cove | 12 | [-6][+7] |'])
+  // Two cells side by side stay two changes.
+  assert.deepEqual(entry(fares,fares.replace('12 | 6','13 | 7')),['| North Cove | [-12][+13] | [-6][+7] |'])
+  assert.deepEqual(entry(fares,fares.replace('9 | |','9 | 4 |')),['| South Cove | 9 | [+4 ]|'])
+  assert.deepEqual(entry(fares,'Route|Adult|Child\n:--|:-:|--:\nNorth Cove   |  12|6\nSouth Cove|9|\n'.replace('9|\n','9||\n')),[])
+  // Without its dashes the same text is no table any more, so that is a change.
+  assert.deepEqual(entry(fares,fares.replace('| --- | --- | --- |\n','')),['[-| --- | --- | --- |]'])
+  assert.deepEqual(entry(fares,fares.replace('12','12 \\| 14')),['| North Cove | 12 [+\\| 14 ]| 6 |'])
+})
+
 test('distant edits in one paragraph and in two sections are each marked where they are',() => {
   const was = 'Fee is 5. Pay at the desk or online. Bring at most 3 bags.\n\n## Dogs\nDogs pay 2.\n\n## Cats\nCats pay 4.'
   const found = difference({title:'A',body:was},{title:'A',body:was.replace('is 5','is 6').replace('most 3','most 9').replace('pay 2','pay 7').replace('pay 4','pay 8')})

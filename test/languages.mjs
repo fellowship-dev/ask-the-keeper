@@ -111,7 +111,7 @@ async function walk(page, plain, device) {
 
 // Studio's words in the interface language of the pass: English, then Spanish. The browser's language chooses it.
 const words = {
-  published:['Published','Publicado'], behind:['Behind','Atrasado'], draft:['Draft','Borrador'], missing:['Missing','Falta'],
+  published:['Published','Publicado'], next:['Next draft · 1 left','Siguiente borrador · 1 por revisar'], behind:['Behind','Atrasado'], draft:['Draft','Borrador'], missing:['Missing','Falta'],
   fresh:['New translation','Nueva traducción'], saved:['Draft saved','Borrador guardado'],
   behindOriginal:['Behind the original','Atrasado respecto al original'],
   note:['After you publish, these translations are behind until someone updates them: English.',
@@ -196,6 +196,11 @@ async function studio(page, device, ui) {
   await shot('publish-note')
   await page.locator('#publish').click()
   await message(t('published'))
+  // The first pass leaves a translation that waits.
+  if (pass) {
+    await page.locator('#next:focus',{hasText:t('next')}).waitFor()
+    await shot('next-draft')
+  }
   await library()
   assert.deepEqual(await chips(sailingGuide), ['ES · '+t('published'),'EN · '+t('behind')])
   await page.locator('#waiting [data-need=behind]').click()

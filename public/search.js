@@ -10,7 +10,7 @@ const noise = shared('a an and are can do does for from how i in is my of on the
 const listed = (lists, lang) => lists[lang] ?? lists.en
 
 // German also reads ß as ss.
-function words(value, lang) {
+export function words(value, lang) {
   const folded = String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
   return (lang === 'de' ? folded.replace(/ß/g, 'ss') : folded).match(/[\p{L}\p{N}]+/gu) ?? []
 }
@@ -26,7 +26,7 @@ function indexed(value, lang) {
   return [...plain, ...spelledOut(value, lang).filter((word, i) => word !== plain[i])]
 }
 
-function fields(article, lang) {
+export function fields(article, lang) {
   const german = lang === 'de'
   const values = [article.title, article.keywords, article.category, article.product, article.slug, article.body]
   const old = index.get(article)

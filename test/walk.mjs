@@ -1,6 +1,7 @@
 import {guides, seedFerry} from '../scripts/demo.mjs'
 import {capture as screenshot} from '../scripts/capture.mjs'
 import {strings} from '../public/strings.js'
+import {copy} from '../public/copy.js'
 // Run against an isolated Wrangler local database. The guides remain available for visual review.
 import assert from 'node:assert/strict'
 import {mkdir} from 'node:fs/promises'
@@ -171,6 +172,8 @@ async function studio(editor, visitor, device) {
   await capture(editor,device+'-preview')
   await editor.locator('#publish').click()
   await editor.locator('#copy:enabled').waitFor()
+  // Another draft is offered only while one waits. The team walk can have left some.
+  assert.equal(await editor.locator('#next').isVisible(),await editor.locator('#waiting [data-need=draft]').count() > 0)
   await capture(editor,device+'-published')
   const url = await editor.locator('#live').getAttribute('href')
   assert.match(url,/^\/a\/[a-z0-9-]+$/)
@@ -370,9 +373,194 @@ async function studio(editor, visitor, device) {
   const {site:unchanged} = (await sent).postDataJSON()
   assert.deepEqual(['topics' in unchanged,'guides' in unchanged],[false,false])
   await editor.locator('#branding').waitFor({state:'hidden'})
+  await queue(editor,device)
+  await table(editor,visitor,device)
   await editor.locator('#options').click()
   await editor.locator('#out').click()
   await editor.locator('#login').waitFor()
+}
+
+// A guide with a table: found with the button, read at this width, and one price changed.
+async function table(editor, visitor, device) {
+  const title = 'What does a crossing cost? '+device, area = editor.locator('#body')
+  if (!await editor.locator('#new').isVisible()) await editor.locator('#library summary').click()
+  await editor.locator('#new').click()
+  await editor.locator('#title').fill(title)
+  await editor.locator('#category').fill('Tickets & changes')
+  await area.fill('Prices are per person.\n\nDogs travel free.')
+  await area.evaluate(el => el.setSelectionRange(3,3))
+  await editor.locator('#addTable').click()
+  const intro = 'Prices are per person.\n\n', example = copy.tableExample[0]
+  assert.equal(await area.inputValue(),intro+example+'\n\nDogs travel free.')
+  assert.equal(await area.evaluate(el => el.value.slice(el.selectionStart,el.selectionEnd)),'Option')
+  await area.scrollIntoViewIfNeeded()
+  await capture(editor,device+'-table-button')
+  // A full answer refuses the example and keeps its text.
+  const full = 'a'.repeat(23990)
+  await area.fill(full)
+  await editor.locator('#addTable').click()
+  await editor.locator('#message',{hasText:copy.answerFull[0]}).waitFor()
+  assert.equal(await area.inputValue(),full)
+  const body = intro+'| Route | Adult | Child | Bicycle | First sailing | Last sailing |\n| --- | --- | --- | --- | --- | --- |\n'+
+    '| Harbor to North Cove | €12 | €6 | €4 | 07:30 | 21:00 |\n| Harbor to South Cove | €9 | €4 | €4 | 08:15 | 19:45 |\n'+
+    '| North Cove to [South Cove](/a/change-sailing) | €7 | **free** | €3 | 10:00 | 17:30 |\n\nDogs travel free.'
+  await area.fill(body)
+  await editor.locator('#save').click()
+  await editor.locator('#save:disabled').waitFor()
+  await editor.locator('#preview').click()
+  await editor.locator('#reviewBody .table').scrollIntoViewIfNeeded()
+  assert.equal(await editor.locator('#reviewBody th[scope=col]').count(),6)
+  await capture(editor,device+'-table-preview')
+  await editor.locator('#publish').click()
+  await editor.locator('#copy:enabled').waitFor()
+  await visitor.goto(await editor.locator('#live').getAttribute('href'))
+  await visitor.locator('.vote').waitFor()
+  const box = visitor.getByRole('group',{name:'Route, Adult, Child, Bicycle, First sailing, Last sailing'})
+  assert.equal(await box.locator('tbody tr').count(),3)
+  await capture(visitor,device+'-table')
+  // On a phone the box scrolls with the keyboard and the page stays where it is.
+  const wider = await box.evaluate(el => el.scrollWidth > el.clientWidth)
+  assert.equal(wider,device === 'mobile')
+  await box.focus()
+  await visitor.keyboard.press('ArrowRight')
+  if (wider) await visitor.waitForFunction(() => document.querySelector('.table').scrollLeft > 0)
+  await box.evaluate(el => { el.scrollLeft = el.scrollWidth })
+  assert.equal(await visitor.evaluate(() => scrollX),0)
+  await capture(visitor,device+'-table-end')
+  await area.fill(body.replace('€6','€7').replace('19:45','20:15'))
+  await editor.locator('#preview').click()
+  await editor.locator('#differences ins').first().waitFor()
+  assert.deepEqual(await editor.locator('#differences :is(del,ins)').allTextContents(),['removed: 6','added: 7','removed: 19:45','added: 20:15'])
+  await capture(editor,device+'-table-review')
+  await editor.locator('#back').click()
+  await area.fill(body)
+  editor.once('dialog',dialog => dialog.accept())
+  await editor.locator('#withdraw').click()
+  await editor.locator('#sharing').waitFor({state:'hidden'})
+}
+
+// Several drafts wait for a reviewer. Each is found, read and published in turn, without a scroll or the list in between.
+async function queue(editor, device) {
+  const manage = async data => {
+    const response = await editor.request.fetch('/api/manage',{method:data ? 'POST' : 'GET',headers:{authorization:'Bearer '+token},data})
+    assert(response.ok(),await response.text())
+    return response.json()
+  }
+  const drafts = [['Do I need a passport?','Bring a photo card.','Before you travel'],
+    ['Is there a café?','Yes, on the main deck.','On board'],
+    ['How do I pay for a group?','Pay by card or by cheque at the pier.','Tickets & changes'],
+    ['Where are the lifts?','Beside the car deck.','On board'],
+    ['Is a cheque accepted on board?','No. Pay by card.','On board'],
+    ['Can I bring a picnic?','Yes.','On board']].map(([title,body,category]) => ({title:title+' '+device,body,category}))
+  // Another reviewer, in a session of their own.
+  const elsewhere = async ({title}) => {
+    const {id,version} = (await manage()).articles.find(a => a.title === title)
+    await manage({action:'publish',id,version})
+  }
+  for (const article of drafts.toReversed()) await manage({action:'save',article})
+  await editor.locator('#reload').click()
+  await editor.locator('main:not([inert])').waitFor()
+  const library = async () => { if (!await editor.locator('#new').isVisible()) await editor.locator('#library summary').click() }
+  await library()
+  const rows = editor.locator('#articles button')
+  assert.equal(await rows.first().locator('small').innerText(),'Before you travel · Draft')
+  await capture(editor,device+'-queue-list')
+  // A word of the text finds the guide, after the one that has it in the title.
+  await editor.locator('#filter').fill('cheque')
+  const listed = async () => (await rows.allInnerTexts()).map(text => text.split('\n')[0]).filter(text => text.endsWith(device))
+  assert.deepEqual(await listed(),[drafts[4].title,drafts[2].title])
+  await capture(editor,device+'-queue-search')
+  await editor.locator('#filter').fill('pier cheque')
+  assert.deepEqual(await listed(),[drafts[2].title])
+  await editor.locator('#filter').fill('cafe')
+  assert.deepEqual(await listed(),[drafts[1].title])
+  await editor.locator('#filter').fill('')
+  const waiting = Number((await editor.locator('#waiting [data-need=draft]').innerText()).split(' · ')[1])
+  let clicks = 0
+  const press = async id => {
+    const button = editor.locator('#'+id)
+    await button.waitFor()
+    assert(await button.evaluate(el => {
+      const {top,bottom,left,right} = el.getBoundingClientRect()
+      return top >= 0 && bottom <= innerHeight && el.contains(document.elementFromPoint((left+right)/2,(top+bottom)/2))
+    }),id+' needs a scroll on '+device)
+    await button.click()
+    clicks++
+  }
+  await rows.filter({hasText:drafts[0].title}).click()
+  const title = editor.locator('#title')
+  // Reviews and publishes the open guide. It stays, with its check and its link.
+  const publishes = async draft => {
+    await editor.locator('#title:focus').waitFor()
+    assert.equal(await title.inputValue(),draft.title)
+    await press('preview')
+    await press('publish')
+    await editor.locator('#message',{hasText:/^Published$/}).waitFor()
+    await editor.locator('#copy:enabled').waitFor()
+    assert.equal(await title.inputValue(),draft.title)
+  }
+  // The next one is offered and has the keyboard.
+  const offers = async left => {
+    await editor.locator('#next:focus').waitFor()
+    assert.equal(await editor.locator('#next').innerText(),'Next draft · '+left+' left')
+    assert.equal(await editor.locator('#edit .primary:visible,#sharing .primary:visible').count(),1)
+  }
+  // Somebody else published the next draft after this page read the list, so it is neither offered nor counted.
+  await elsewhere(drafts[1])
+  await publishes(drafts[0])
+  await offers(waiting-2)
+  await capture(editor,device+'-queue-published')
+  // An edit to the published guide comes first, and a check of it keeps the offer.
+  await editor.locator('#keywords').fill('group')
+  assert(await editor.locator('#next').isHidden())
+  await editor.locator('#keywords').fill('')
+  await editor.locator('#correct').click()
+  await editor.locator('#correctReason').fill('Compared with the notice at the pier')
+  await editor.locator('#correctForm button').click()
+  await editor.locator('#message',{hasText:'Check recorded'}).waitFor()
+  await offers(waiting-2)
+  await press('next')
+  await editor.locator('#title:focus').waitFor()
+  await capture(editor,device+'-queue-next')
+  await publishes(drafts[2])
+  await offers(waiting-3)
+  // Here somebody else publishes the one that is offered. The one after it opens.
+  await elsewhere(drafts[3])
+  await press('next')
+  await editor.locator('#title:focus').waitFor()
+  assert.equal(await title.inputValue(),drafts[4].title)
+  assert(await editor.locator('#next').isHidden())
+  assert.equal(clicks,6)
+  console.log(device+': 3 clicks for each guide in a row, none after a scroll')
+  // Everything else was published meanwhile: Studio says so, and the finished guide stays.
+  await publishes(drafts[4])
+  await offers(waiting-5)
+  const settled = async route => {
+    const response = await route.fetch(), json = await response.json()
+    for (const article of json.articles ?? []) article.publishedVersion = article.version
+    await route.fulfill({response,json})
+  }
+  await editor.route('**/api/manage',settled)
+  await press('next')
+  await editor.locator('#message',{hasText:'No more drafts are waiting.'}).waitFor()
+  await editor.locator('#copy:focus').waitFor()
+  assert.equal(await title.inputValue(),drafts[4].title)
+  await capture(editor,device+'-queue-empty')
+  await editor.unroute('**/api/manage',settled)
+  // The last one has no next, and the keyboard goes to its link.
+  await editor.locator('#reload').click()
+  await editor.locator('main:not([inert])').waitFor()
+  await library()
+  await rows.filter({hasText:drafts[5].title}).click()
+  await editor.route('**/api/manage',settled)
+  await publishes(drafts[5])
+  await editor.locator('#copy:focus').waitFor()
+  assert(await editor.locator('#next').isHidden())
+  await editor.unroute('**/api/manage',settled)
+  // Nothing of this stays public. The published ones stay as drafts, like every guide readers have seen.
+  for (const {id,version,title,publishedVersion} of (await manage()).articles) {
+    if (drafts.some(draft => draft.title === title)) await manage({action:publishedVersion ? 'unpublish' : 'delete',id,version})
+  }
 }
 
 const browser = await chromium.launch()

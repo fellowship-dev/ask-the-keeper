@@ -1,4 +1,4 @@
-import {boldPieces, headingText} from './format.js'
+import {boldPieces, headingText, withTables} from './format.js'
 
 // Runs of items both lists have, and between them what one has and the other does not: {same,was,now}.
 function align(was, now) {
@@ -40,7 +40,7 @@ function words(was, now, cut) {
   const runs = align(split(was),split(now)), joined = []
   runs.forEach((run,i) => {
     const last = joined.at(-1)
-    const bridge = run.same && i && i < runs.length-1 && !/[\p{L}\p{N}]/u.test(run.now.join(''))
+    const bridge = run.same && i && i < runs.length-1 && !/[\p{L}\p{N}|]/u.test(run.now.join(''))
     if (last && !last.same && (!run.same || bridge)) { last.was = last.was.concat(run.was); last.now = last.now.concat(run.now) }
     else joined.push({...run})
   })
@@ -73,7 +73,10 @@ function side(kind, tokens) {
   })
 }
 
-const lines = body => body.trim().split(/\r?\n/).map(line => line.trimEnd()).filter((line,i,all) => line || all[i-1])
+// The rows of a table are written the same way on both sides: spaces that line up its columns are not a change for readers.
+const row = cells => '|'+cells.map(cell => cell ? ' '+cell.replaceAll('|','\\|')+' ' : ' ').join('|')+'|'
+const lines = body => withTables(body.trim().split(/\r?\n/).map(line => line.trimEnd()).filter((line,i,all) => line || all[i-1]))
+  .flatMap(line => line.head ? [row(line.head),row(line.head.map(() => '---')),...line.rows.map(row)] : line)
 
 // What a reader of the published text finds different in the new one, for a person to look at. `changedSections` in
 // sections.js answers the shorter question an agent asks: which sections to translate again. Each entry has the `field` it belongs to, for

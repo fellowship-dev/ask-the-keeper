@@ -268,3 +268,9 @@ test('without German every result is the one the release before German gave', as
   }
   assert.equal(compared, 5 * queries.length * 2 * 3)
 })
+
+test('the words in a table are found and its line of dashes is not indexed', () => {
+  const fares = {id:'fares', title:'Fares', body:'| Route | Adult |\n| :--- | ---: |\n| Windward Cove | 12 |', updated:1}
+  for (const query of ['windward','adult','12']) assert.deepEqual(rank([fares],query),[fares],query)
+  for (const query of ['---',':---','|','colspan']) assert.deepEqual(rank([fares],query),[],query)
+})

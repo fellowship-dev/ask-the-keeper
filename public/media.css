@@ -9,3 +9,13 @@ figure li:last-child {font-weight:700;color:var(--sea)}
   :is(.prose,#reviewBody) figure ol {flex-direction:column}
   figure li+li:before {content:"↓";left:50%;top:-28px;line-height:28px;transform:translateX(-50%)}
 }
+.table {overflow-x:auto;margin:24px 0;border:1px solid var(--edge);border-radius:var(--radius);font-size:1rem;line-height:1.4;
+  /* The dark edge stays at the end of the box. The light one scrolls with the table and covers it at the last column. */
+  background:linear-gradient(to left,var(--surface) 50%,transparent) right/40px 100% no-repeat local,
+    linear-gradient(to left,var(--line),transparent) right/16px 100% no-repeat,var(--surface)}
+.table table {width:100%;border-collapse:collapse;overflow-wrap:break-word}
+.table :is(th,td) {padding:10px 14px;text-align:start;vertical-align:top;font-variant-numeric:tabular-nums}
+.table :is(th,td):first-child {min-width:8rem}
+.table thead {background:var(--mist)}
+.table tbody tr {border-top:1px solid var(--edge)}
+:is(article,#reviewBody) .table :is(img,video) {max-width:12rem;margin:0}
