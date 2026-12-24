@@ -196,9 +196,12 @@ export async function behindTranslations(db, days, languages, lang) {
 // The published texts someone can take up again. One of a translation that followed another version of its original than the
 // draft does is left out: saved now, it would count as saying what the current original says.
 const kept = `h.action='publish' AND h.snapshot IS NOT NULL AND json_extract(h.snapshot,'$.basis') IS json_extract(a.draft,'$.basis')`
+// The latest 50 entries, and the latest 50 published texts however many checks came after them.
+const newest = 'SELECT rowid FROM history WHERE article=? ORDER BY time DESC,rowid DESC LIMIT 50'
 export async function history(db, article) {
   const {results} = await db.prepare(`SELECT h.version,h.action,h.person,h.agent,h.reason,h.sources,h.time,${kept} AS kept
-    FROM history h JOIN answers a ON a.id=h.article WHERE h.article=? ORDER BY h.time DESC,h.rowid DESC LIMIT 50`).bind(article).all()
+    FROM history h JOIN answers a ON a.id=h.article WHERE h.article=? AND (h.rowid IN (${newest})
+      OR h.rowid IN (${newest.replace('WHERE',"WHERE action='publish' AND")})) ORDER BY h.time DESC,h.rowid DESC`).bind(article,article,article).all()
   return results.map(row => ({...entry(row),kept:!!row.kept}))
 }
 
@@ -209,6 +212,7 @@ export async function publishedText(db, article, version) {
   const text = JSON.parse(row.snapshot)
   return Object.fromEntries(Object.keys(limits).map(key => [key,text[key] ?? '']))
 }
+const same = (a, b) => [...Object.keys(limits),'basis'].every(key => (a[key] ?? '') === (b[key] ?? ''))
 
 // Whether a draft just saved is the first that waits since its article was created, published, withdrawn or put back.
 export async function firstDraft(db, {id,version,publishedVersion}) {
@@ -258,9 +262,12 @@ export async function published(db, languages, lang = languages[0]) {
   return {articles,signals}
 }
 
+// A published text is kept with the revisions its sources had, for whoever takes it up again.
 function log(db, action, by, snapshot, version, state, ...args) {
+  const kept = action !== 'publish' ? '?' :
+    "json_set(?,'$.follows',json((SELECT json_group_object(source,follows) FROM relies WHERE article=answers.id AND follows IS NOT NULL)))"
   return db.prepare(`INSERT OR IGNORE INTO history(article,version,action,person,agent,reason,sources,time,snapshot)
-    SELECT id,${version},?,?,?,?,?,?,? FROM answers WHERE id=? AND ${state} RETURNING article`)
+    SELECT id,${version},?,?,?,?,?,?,${kept} FROM answers WHERE id=? AND ${state} RETURNING article`)
     .bind(action,by.person,by.agent ?? null,by.reason ?? null,by.sources?.length ? JSON.stringify(by.sources) : null,
       Date.now(),snapshot,...args)
 }
@@ -392,6 +399,8 @@ export async function mutate(db, data, by, days, languages = []) {
   let sql, args
   let previous, stored
   let id = a.id, live = null, link = []
+  // The sources of an earlier published text someone took up again, each at the revision that text followed.
+  let taken = null
   // Set when a save puts the draft back to the text readers see: the published version that text had.
   let settled = null
   // Beside the article, never inside it: an entry read from the list can be sent back as it is.
@@ -445,9 +454,17 @@ export async function mutate(db, data, by, days, languages = []) {
       if (a.basis != null && !Number.isSafeInteger(a.basis)) throw new Problem(400,'The basis is the published version of the original.')
       if (a.basis != null) draft.basis = a.basis
       const open = !relies && stored.live && JSON.parse(stored.live)
-      if (open && [...Object.keys(limits),'basis'].every(key => (draft[key] ?? '') === (open[key] ?? ''))) {
+      if (open && same(draft,open)) {
         settled = stored.liveVersion
         live = stored.live
+      }
+      else if (data.taken != null) {
+        const from = Number.isSafeInteger(data.taken) && await db.prepare("SELECT snapshot FROM history WHERE article=? AND version=? AND action='publish'")
+          .bind(id,data.taken).first()
+        if (!from) throw new Problem(400,'Name the published version this text comes from.')
+        const text = JSON.parse(from.snapshot)
+        // The text readers see now has not gone back to anything: only what the draft it replaces rested on goes.
+        taken = open && same(text,open) ? 'live' : JSON.stringify(text.follows ?? {})
       }
       // With nothing left to review, the published version moves along, so that it still equals the version.
       sql = settled == null ? 'UPDATE answers SET draft=?, updated=?, version=version+1 WHERE id=? AND version=?' :
@@ -476,7 +493,15 @@ export async function mutate(db, data, by, days, languages = []) {
   // What the dropped draft rested on goes with it. A translation that followed the published text follows it under its new number.
   const follow = column => db.prepare(`UPDATE answers SET ${column}=json_set(${column},'$.basis',?) WHERE id IN (SELECT id FROM translations WHERE origin=?)
     AND json_extract(${column},'$.basis')=? AND ${held}`).bind(a.version+1,id,settled,id,a.version)
-  const rests = settled != null ? [...rest(db,id,[],'drafted',by,held,id,a.version),follow('draft'),follow('live')] :
+  // A source that text did not name when it was published counts as changed, until someone checks the guide against it.
+  const earlier = () => taken === 'live' ? rest(db,id,[],'drafted',by,held,id,a.version) : [
+    db.prepare(`UPDATE relies SET drafted=COALESCE((SELECT value FROM json_each(?) WHERE key=relies.source),'unrecorded')
+      WHERE article=? AND follows IS NOT NULL AND ${held}`).bind(taken,id,id,a.version),
+    db.prepare(`DELETE FROM relies WHERE article=? AND follows IS NULL AND ${held}`).bind(id,id,a.version)
+  ]
+  const rests = taken != null ? earlier() : settled != null ? [...rest(db,id,[],'drafted',by,held,id,a.version),follow('draft'),follow('live'),
+    db.prepare(`UPDATE history SET snapshot=json_set(snapshot,'$.basis',?) WHERE action='publish' AND article IN (SELECT id FROM translations WHERE origin=?)
+      AND json_extract(snapshot,'$.basis')=? AND ${held}`).bind(a.version+1,id,settled,id,a.version)] :
     relies ? rest(db,id,relies,'drafted',by,held,id,a.id == null ? 1 : a.version) : action !== 'publish' ? [] : [
     // Publishing moves the live text to the revisions its draft names. A draft that names none leaves them alone.
     db.prepare(`DELETE FROM relies WHERE article=? AND drafted IS NULL AND ${held}

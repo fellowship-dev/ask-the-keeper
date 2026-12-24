@@ -185,7 +185,7 @@ try {
     assert.equal(await p.inputValue('#body'),draft.body)
     assert.equal((await drafts())[0].version,pending.version)
     await p.click('#save')
-    await p.locator('#message',{hasText:/Draft saved|Borrador guardado/}).waitFor()
+    await p.locator('#message',{hasText:/No draft waits any more|Ya no hay ningún borrador/}).waitFor()
     const [back] = await drafts()
     assert.deepEqual([back.body,back.publishedVersion],[draft.body,back.version])
     assert.match(await p.locator('#state').innerText(),/^(Published|Publicado)$/)

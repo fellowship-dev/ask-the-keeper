@@ -1534,6 +1534,8 @@ test('saving the published text again drops the waiting draft and leaves its tra
   const list = async () => new Map((await json(manage())).articles.map(a => [a.id,a]))
   let found = (await list()).get(translation.id)
   assert.deepEqual([found.behind, found.updateWaiting, found.basis, found.version], [false,false,4,open.version])
+  const {history} = await json(call('/api/manage?history='+translation.id, undefined, env.EDITOR_TOKEN))
+  assert.deepEqual(history.filter(entry => entry.kept).map(entry => entry.version), [translation.version], 'its earlier text can still be taken up')
   assert.equal((await catalog()).articles[0].body, before.articles[0].body)
   assert.equal((await catalog()).articles[0].published, before.articles[0].published)
   // Another topic is a change, and so is a new publish: the translation is behind, with what changed since.

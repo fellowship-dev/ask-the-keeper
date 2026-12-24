@@ -547,3 +547,33 @@ test('a # line that Markdown does not read as a heading never ends a section', a
   inside.forEach((text,i) => assert.equal(last[i],lines(text)+5,text))
   headings.forEach((text,i) => assert.equal(last[inside.length+i],lines(text)+1,text))
 })
+
+test('an earlier text brought back goes back to the sources it followed', async t => {
+  const {read, due, written, edit, moved, publish, json, call, studio, env} = site(t)
+  const money = await written(refund, [at(fares,'a1')])
+  const past = async () => (await json(call('/api/manage?history='+money.id, undefined, env.EDITOR_TOKEN))).history.filter(entry => entry.kept).map(entry => entry.version)
+  const take = async (guide, taken, fields = refund) => (await json(call('/api/manage',{action:'save',taken,
+    article:{...fields,id:guide.id,version:guide.version}}, env.EDITOR_TOKEN))).article
+  await moved(fares,'a2')
+  // The old text stayed public for a while after its source had changed.
+  const newer = await publish(await edit(money, {body:'Ask within 14 days.'}, [at(fares,'a2'), at(desk,'d1')]))
+  assert.deepEqual(await due(), [])
+  assert.deepEqual(await past(), [newer.version,money.version])
+  const back = await publish(await take(newer, money.version))
+  assert.deepEqual([back.body, back.due], [refund.body,true])
+  assert.deepEqual(back.sourceChanges.map(({source,follows,revision}) => [source,follows,revision]), [[desk,'unrecorded','d1'],[fares,'a1','a2']])
+  assert.deepEqual(await due(), [refund.title])
+  // Someone compares it, and it is settled.
+  await read('record_check', {id:money.id, reason, relies:(await read('list_due'))[0].check.relies})
+  assert.deepEqual(await due(), [])
+  // The text readers see now goes back to nothing. With an edit on top it still follows what it followed.
+  const waiting = await edit(await studio(money.id), {body:'Ask within 21 days.'}, [at(fares,'a2')])
+  const live = await publish(await take(waiting, back.version, {...refund,body:refund.body+' Keep the receipt.'}))
+  assert.deepEqual([live.due, live.relies], [false,[at(desk,'d1'),at(fares,'a2')]])
+  for (const taken of [1,99,'2']) {
+    assert.equal((await call('/api/manage',{action:'save',taken,article:{...refund,body:'Other',id:live.id,version:live.version}}, env.EDITOR_TOKEN)).status, 400)
+  }
+  // Checks do not push the published texts out of the history.
+  for (let i = 0; i < 55; i++) await read('record_check', {id:money.id, reason})
+  assert.deepEqual(await past(), [live.version,back.version,newer.version,money.version])
+})
