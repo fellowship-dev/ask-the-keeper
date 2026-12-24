@@ -57,6 +57,23 @@ test('a description is the first paragraph in plain words, cut at a word',async(
   assert.ok(description.startsWith('Lee la guía. palabra') && description.endsWith(' palabra…') && description.length<=160,description)
 })
 
+test('a link in a translation opens the guide in the same language where it is published',async()=>{
+  const german = {...site,locale:'de',base:'/de',default:'es',languages:['es','de']}
+  const body = '[Preis](/a/precio#section-3) [Hund](/a/perro) [Original](/a/cambio) [Bild](/media/a.png) [Fern](https://x.example/a/precio)'
+  const guides = [{slug:'aenderung',title:'Ändern',body,updated:1000,alternates:{es:'/a/cambio'}},
+    {slug:'preis',title:'Preis',body:'5',updated:1000,alternates:{es:'/a/precio'}}]
+  const html = await (await page(assets,new URL(origin+'/de/a/aenderung'),german,guides)).text()
+  for (const href of ['/de/a/preis"','/a/perro"','/a/cambio"','/media/a.png"','https://x.example/a/precio"']) assert.ok(html.includes('<a href="'+href),href)
+  assert.ok(!html.includes('"/a/precio'))
+  assert.match(await agentText('/de/a/aenderung.md',origin,german,guides).text(),/\[Preis\]\(https:\/\/guides\.example\/de\/a\/preis\) \[Hund\]\(https:\/\/guides\.example\/a\/perro\)/)
+  // The original keeps every link it was written with, one to a translation included.
+  const spanish = {...german,locale:'es',base:''}
+  const original = [{slug:'cambio',title:'Cambio',body:'[Deutsch](/de/a/preis) [Precio](/a/precio#section-3)',updated:1000,alternates:{de:'/de/a/aenderung'}},
+    {slug:'precio',title:'Precio',body:'5',updated:1000,alternates:{de:'/de/a/preis'}}]
+  const plain = await (await page(assets,new URL(origin+'/a/cambio'),spanish,original)).text()
+  assert.ok(plain.includes('<a href="/de/a/preis"') && plain.includes('<a href="/a/precio#section-3"'))
+})
+
 test('guide markup escapes text and restricts embedded media to local paths',()=>{
   const html=markup('<b>test</b> ![A "quote"](/media/demo.png) ![Video](/media/demo.webm) ![Remote](https://example.org/image.png)')
   assert.match(html,/&lt;b&gt;/)

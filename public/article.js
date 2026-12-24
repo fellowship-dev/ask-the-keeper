@@ -1,4 +1,4 @@
-import {escape as e, markup, productPath, topicPath, articlePath} from './format.js'
+import {escape as e, followLanguage, markup, productPath, topicPath, articlePath} from './format.js'
 import {text} from './strings.js'
 
 // The same document works as a direct link and after opening a search result.
@@ -17,7 +17,7 @@ export function articleHTML(item, items, site) {
     t.trySearch+'</p>'
 
   const links = []
-  const prose = '<div class="prose">'+markup(item.body,item.sectionIds,(id,labelHTML)=>{
+  const prose = '<div class="prose">'+markup(followLanguage(item,items,site),item.sectionIds,(id,labelHTML)=>{
     links.push('<a href="#'+id+'">'+labelHTML+'</a>')
   })+'</div>'
   const label = t.onThisPage

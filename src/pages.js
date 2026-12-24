@@ -1,4 +1,4 @@
-import {escape as e, excerpt, directory, flow, localLink, articlePath, languageBase} from '../public/format.js'
+import {escape as e, excerpt, directory, flow, followLanguage, localLink, articlePath, languageBase} from '../public/format.js'
 import {strings, text as words} from '../public/strings.js'
 
 import {rank} from '../public/search.js'
@@ -51,7 +51,7 @@ export function agentText(path,origin,site,articles) {
   }
   const guide = articles.find(a=>articlePath(a.slug,base)+'.md'===path)
   if (!guide) return text('# 404\n',404)
-  const body = guide.body.replace(localLink,(_,href)=>']('+origin+href+')').split(/\r?\n/).map(raw => {
+  const body = followLanguage(guide,articles,site).replace(localLink,(_,href)=>']('+origin+href+')').split(/\r?\n/).map(raw => {
     const steps = flow(raw.trim())
     return steps ? steps.caption+'\n\n'+steps.list.map((step,i)=>(i+1)+'. '+step.trim()).join('\n') : raw
   }).join('\n')

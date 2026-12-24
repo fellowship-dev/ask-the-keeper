@@ -90,6 +90,17 @@ export function render(container, body, sectionIds) {
 export const languageBase = (lang, first) => lang === first ? '' : '/' + lang
 export const articlePath = (slug, base = '') => base + '/a/' + encodeURIComponent(slug)
 
+// A translation keeps the links of its original. Each one opens the guide in the language being read where that is
+// published, at its start, because sections are numbered per text. A link to its own original stays: it was put there on purpose.
+export function followLanguage(item, articles, site) {
+  const own = new Map(articles.filter(a => a.slug !== item.slug && a.alternates?.[site.default])
+    .map(a => [a.alternates[site.default], articlePath(a.slug, site.base)]))
+  return own.size ? item.body.replace(localLink, (link, href) => {
+    const to = own.get(href.split('#')[0])
+    return to ? '](' + to + ')' : link
+  }) : item.body
+}
+
 // The other languages as plain links: the same guide where it is published, otherwise that language's home.
 export function languageLinks(site, alternates = {}) {
   const {languages = [], locale} = site
