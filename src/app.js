@@ -92,7 +92,8 @@ async function route(req,env,access,ctx) {
     return {site,...await published(db,langs,site.locale)}
   }
   if (read && path==='/api/public') return Response.json(await catalog(await database(env.DB),url.searchParams.get('lang')))
-  const agent = path==='/mcp'
+  // The agent key also adds pictures, which a job sends as files. A tool call would put them through the model as text.
+  const agent = path==='/mcp' || path==='/api/pictures' && !!env.AGENT_TOKEN && req.headers.get('authorization')==='Bearer '+env.AGENT_TOKEN
   check(agent || path==='/api/suggest' || path==='/api/manage' || path==='/api/pictures' || path==='/api/events',404,'Page unavailable.')
   check(req.method==='POST' || (read && (path==='/api/manage' || path==='/api/pictures')),405,'Method not allowed.')
   const origin = req.headers.get('origin')
@@ -113,6 +114,7 @@ async function route(req,env,access,ctx) {
     req.headers.get('authorization')==='Bearer '+key,401,'Check your access key.')
   const db = await database(env.DB)
   if (path==='/api/pictures') {
+    check(!agent || !read && !json(req),403,'The agent key can only add pictures.')
     if (read) return Response.json({pictures:await pictures(db)})
     // A picture arrives as it is. JSON names one to remove, which changes public pages.
     if (!json(req)) return Response.json({path:await savePicture(db,await received(req,largest),by.person)})

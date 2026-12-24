@@ -29,6 +29,16 @@ The Worker accepts the key only when AGENT_TOKEN has at least 32 characters, dif
 
 `sources` is a list of up to 10 strings of 1 to 300 characters each. `relies` is a list of up to 20 objects with a `source` of 1 to 200 characters and a `revision` of 1 to 100, no source twice. Pass only those two fields. The history adds them to your `sources`, so do not repeat them there. In `save_draft` it replaces the list the article had and cannot be empty. In `record_check` it has to include every source the article names, or be empty to remove them all. Pass `save_draft` only the arguments in this table. Other fields of a `list_drafts` entry are refused, and so is `slug` with an `id`. `usefulness_report` is not part of these jobs.
 
+## Pictures
+
+A tool call cannot carry a picture. With the key, `node scripts/keeper.mjs picture FILE` in this skill's folder adds a PNG, JPEG or WebP image of up to 500 KB and prints its `path`. Write that in the draft on a line of its own: `![What it shows](PATH)`. Anyone who has the address can open the picture at once, before a reviewer publishes, and only a person can remove it. The same file gets the same address again. Photos keep the place and device a camera wrote into them, so send only screenshots you made for this. A client a person connected cannot do this: name the picture and its step in your output instead.
+
+| Message | Cause |
+| --- | --- |
+| Send a PNG, JPEG or WebP image. | Another kind of file. |
+| Request too large. | Over 500 KB. Crop it to the part that matters, or save it as JPEG or WebP. |
+| Check your access key. | The key is wrong, or the installation is older and takes pictures only in Studio. |
+
 ## The version rule
 
 - Without `id` and `version`, `save_draft` creates a new private article at version 1. Its address is `slug`, up to 80 lowercase letters, digits and hyphens. Without it the Worker makes one from the words of the title. If that one is taken, it ends in the first eight characters of the `id`, such as `change-sailing-8592f4a8`. Choose it when guides you draft together link to each other.

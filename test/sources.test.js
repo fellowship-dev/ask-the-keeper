@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os'
 import {basename, join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {promisify} from 'node:util'
+import worker from '../src/app.js'
 import {mutate} from '../src/store.js'
 import {agentOf, bilingual, fixture} from './fixture.js'
 
@@ -34,7 +35,7 @@ function site(t) {
 }
 
 // A repository with two files, the script to test and the help center it talks to.
-async function checkout(t, {call, env}) {
+async function checkout(t, {env}) {
   const run = promisify(execFile)
   const repo = await mkdtemp(join(tmpdir(),'ferry-'))
   t.after(() => rm(repo,{recursive:true,force:true}))
@@ -46,9 +47,9 @@ async function checkout(t, {call, env}) {
   await git('init','-q')
   await commit('Start')
   const server = createServer(async (req,res) => {
-    let body = ''
-    for await (const chunk of req) body += chunk
-    const response = await call(req.url,JSON.parse(body),req.headers.authorization.slice(7))
+    const {authorization, 'content-type':type} = req.headers
+    const response = await worker.fetch(new Request('https://guides.example'+req.url,{method:'POST',body:Buffer.concat(await Array.fromAsync(req)),
+      headers:{authorization,'content-type':type}}),env)
     res.writeHead(response.status,{'content-type':'application/json'}).end(await response.text())
   })
   await new Promise(resolve => server.listen(0,'127.0.0.1',resolve))
@@ -312,8 +313,8 @@ test('only an original names sources, and naming them leaves its translations cu
 })
 
 test('the source check compares a checkout with the recorded revisions and names only the guides that changed', async t => {
-  const {env, call, read, due, written} = site(t)
-  const {run, repo, git, commit, script, check, connected} = await checkout(t,{call,env})
+  const {env, read, due, written} = site(t)
+  const {run, repo, git, commit, script, check, connected} = await checkout(t,{env})
   const hash = path => git('rev-parse','HEAD:'+path)
 
   await written(refund,[at(fares,await hash('src/fares.js'))])
@@ -367,8 +368,8 @@ test('the source check compares a checkout with the recorded revisions and names
 })
 
 test('the source check says what a changed part covers now and which published guides no source watches', async t => {
-  const {env, call, change, read, written, edit, due} = site(t)
-  const {run, repo, commit, script, check} = await checkout(t,{call,env})
+  const {env, change, read, written, edit, due} = site(t)
+  const {run, repo, commit, script, check} = await checkout(t,{env})
   const name = async (...paths) => JSON.parse((await run(process.execPath,[script,'ferry',...paths],{cwd:repo})).stdout)
   await writeFile(join(repo,'src/refunds.js'),'export const LATE = 50\n')
   await commit('Late refunds')
@@ -411,8 +412,8 @@ test('a translation is never listed as a guide without sources', async t => {
 })
 
 test('on GitHub a changed source puts a notice on its file, and the workflow to copy records only a push', async t => {
-  const {env, call, change, written, edit, due} = site(t)
-  const {run, repo, git, commit, script, connected} = await checkout(t,{call,env})
+  const {env, change, written, edit, due} = site(t)
+  const {run, repo, git, commit, script, connected} = await checkout(t,{env})
   const read = async path => JSON.parse((await run(process.execPath,[script,'ferry',path],{cwd:repo})).stdout)
   await writeFile(join(repo,'src/fares.js'),'// Fares\nexport const days = 7\nexport const bags = 2\n')
   await commit('Bags')
@@ -464,8 +465,8 @@ test('on GitHub a changed source puts a notice on its file, and the workflow to 
 })
 
 test('a job without an MCP client calls any tool with one command', async t => {
-  const {env, call, read} = site(t)
-  const {repo, connected} = await checkout(t,{call,env})
+  const {env, call, json, read} = site(t)
+  const {repo, connected} = await checkout(t,{env})
   const client = fileURLToPath(new URL('../.agents/skills/keep-current/scripts/keeper.mjs',import.meta.url))
   const use = (args, input = '', env = connected) => new Promise(resolve => {
     const child = execFile(process.execPath,[client,...args],{cwd:repo,env},(error,stdout,stderr) => resolve({code:error?.code ?? 0,stdout,stderr}))
@@ -489,14 +490,22 @@ test('a job without an MCP client calls any tool with one command', async t => {
   assert.ok(!drafts.includes('##['))
   assert.ok(JSON.parse(drafts).some(guide => guide.title === '##[error]dogs'))
   assert.match((await use(['list_due'],'',{...connected,AGENT_TOKEN:''})).stderr,/^Set KEEPER_URL and AGENT_TOKEN\./)
+  // A picture goes as the file it is, and the answer is the address to write in a draft.
+  await writeFile(join(repo,'gate.png'),Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),Buffer.alloc(9000,7)]))
+  const {path} = JSON.parse((await use(['picture','gate.png'])).stdout)
+  assert.match(path,/^\/media\/[0-9a-f]{32}\.png$/)
+  assert.equal((await call(path)).status,200)
+  assert.deepEqual((await json(call('/api/pictures',undefined,env.EDITOR_TOKEN))).pictures.map(({person}) => person),['agent-key'])
+  assert.match((await use(['picture','draft.json'])).stderr,/^picture answered HTTP 400\. Send a PNG, JPEG or WebP image\.$/m)
+  assert.match((await use(['picture'])).stderr,/^Usage/)
   await symlink(client,join(repo,'linked.mjs'))
   const linked = await promisify(execFile)(process.execPath,[join(repo,'linked.mjs'),'list_due'],{env:connected})
   assert.equal(linked.stdout.trim(),'[]')
 })
 
 test('a source can be one part of a file, and a change elsewhere in the file leaves its guide alone', async t => {
-  const {env, call, read, due, written} = site(t)
-  const {run, repo, commit, script, check} = await checkout(t,{call,env})
+  const {env, read, due, written} = site(t)
+  const {run, repo, commit, script, check} = await checkout(t,{env})
   // No key and no address: naming a source asks the help center nothing.
   const ask = (...paths) => run(process.execPath,[script,'ferry',...paths],{cwd:repo,env:{PATH:process.env.PATH}})
   const name = async (...paths) => JSON.parse((await ask(...paths)).stdout)
@@ -584,8 +593,8 @@ ferry:src/limits.js#BIKES covers line 2: export const BIKES = 6
 })
 
 test('a # line that Markdown does not read as a heading never ends a section', async t => {
-  const {env, call} = site(t)
-  const {run, repo, commit, script} = await checkout(t,{call,env})
+  const {env} = site(t)
+  const {run, repo, commit, script} = await checkout(t,{env})
   const f = '```'
   const inside = [
     '<!-- was:\n## Old\n-->', '- <!-- was:\n## Old\n-->', '<pre>\n\n# note\n</pre>', '<style>\n\n# note\n</style>', '<div>\n# note\n</div>', '{/* was:\n\n## Old\n*/}',
