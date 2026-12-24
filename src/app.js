@@ -65,8 +65,8 @@ async function route(req,env,access) {
     if (path==='/robots.txt') return discovery(path,publicOrigin)
     const db = await database(env.DB)
     const site = await branding(db,env,lang)
-    check(site.locale===lang,404,'Page unavailable.')
-    const {articles,signals} = await published(db,langs,lang)
+    // A language with nothing published answers its addresses with the default language's missing page.
+    const {articles,signals} = await published(db,langs,site.locale)
     if (path==='/sitemap.xml') {
       const translated = []
       for (const code of site.languages.slice(1)) {

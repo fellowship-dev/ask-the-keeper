@@ -1,5 +1,6 @@
 import {guides, seedFerry} from '../scripts/demo.mjs'
 import {capture as screenshot} from '../scripts/capture.mjs'
+import {strings} from '../public/strings.js'
 // Run against an isolated Wrangler local database. The guides remain available for visual review.
 import assert from 'node:assert/strict'
 import {mkdir} from 'node:fs/promises'
@@ -33,6 +34,9 @@ async function reader(page, device) {
   const miss = page.waitForRequest(req=>req.url().endsWith('/api/events') && req.postDataJSON().event==='miss')
   await input.press('Enter')
   await miss
+  // The topics stay in view under a search that finds nothing.
+  await page.locator('#content .group').first().waitFor()
+  await capture(page, device+'-no-match')
   await page.locator('#results button').click()
   assert.equal(await input.inputValue(),'')
   if (device === 'desktop') {
@@ -40,6 +44,17 @@ async function reader(page, device) {
     await page.keyboard.press('/')
     assert(await input.evaluate(el => el === document.activeElement))
   }
+  // No guide says "allowed". The closest one is offered, counted as a miss, and Enter does not open it.
+  await input.fill('Is my dog allowed on the deck?')
+  const partial = page.waitForRequest(req=>req.url().endsWith('/api/events') && req.postDataJSON().event==='miss')
+  await input.press('Enter')
+  await partial
+  assert.equal(await page.locator('#results a').first().getAttribute('href'),'/a/pets')
+  assert.equal(await page.locator('#status').innerText(),strings.en.closest)
+  assert.equal(new URL(page.url()).pathname,'/')
+  assert(await page.locator('#content').isHidden())
+  await capture(page, device+'-closest')
+  await input.press('Escape')
   await input.fill('sailng')
   const first = page.locator('#results a').first()
   await first.waitFor()
@@ -66,10 +81,10 @@ async function reader(page, device) {
   assert(response.ok())
   assert.equal('query' in response.request().postDataJSON(),false)
   await page.locator('.vote button').first().waitFor({state:'detached'})
-  assert.equal(events.filter(e=>e.event==='miss').length,1)
+  assert.equal(events.filter(e=>e.event==='miss').length,2)
   assert.equal(events.filter(e=>e.event==='search').length,1)
   assert.equal(events.filter(e=>e.event==='first_open').length,1)
-  assert.doesNotMatch(JSON.stringify(events), /sailng|zzzzzzzzz/)
+  assert.doesNotMatch(JSON.stringify(events), /sailng|zzzzzzzzz|allowed/)
   assert.deepEqual(await page.context().cookies(),[])
   await page.goBack()
   await first.waitFor()

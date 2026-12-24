@@ -1,4 +1,4 @@
-import {escape as e, directory, flow, localLink, articlePath, languageBase} from '../public/format.js'
+import {escape as e, excerpt, directory, flow, localLink, articlePath, languageBase} from '../public/format.js'
 import {strings, text as words} from '../public/strings.js'
 
 import {rank} from '../public/search.js'
@@ -68,7 +68,7 @@ export async function page(assets,url,site,articles,signals) {
   const missing = !home && !guide
   const name = t.helpCenter
   const title = (guide?.title || (missing?'404':name))+' · '+site.name
-  const description = guide ? guide.body.split('\n')[0].replace(/[*#`]/g,'').slice(0,160) : site.description
+  const description = guide ? excerpt(guide.body,160) : site.description
   const content = home ? directory(rank(articles,"",signals,site.locale),site) : articleHTML(guide,articles,site)
   const template = await assets.fetch(new Request(new URL('/index.html',url)))
   if (!template.ok) return template

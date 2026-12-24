@@ -1,6 +1,6 @@
 import {topicFor} from './topics.js'
-import {rank} from './search.js'
-import {directory, selectedProduct, articlePath, languageLinks} from './format.js'
+import {rank, suggest as closest} from './search.js'
+import {directory, selectedProduct, articlePath, languageLinks, excerpt} from './format.js'
 import {articleHTML} from './article.js'
 import {text} from './strings.js'
 
@@ -74,9 +74,7 @@ function searchResult(item) {
   const summary = add(anchor, 'div')
   if (item.product) add(summary,'small',[item.product,item.category].filter(Boolean).join(' › '))
   add(summary, 'strong', item.title)
-  const plain = item.body.split(/\n\s*\n/)[0].replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/[#*>_`]/g, '').replace(/\s+/g, ' ').trim()
-  add(summary, 'p', plain.length > 150 ? plain.slice(0, 147).replace(/\s+\S*$/, '') + '…' : plain)
+  add(summary, 'p', excerpt(item.body, 150))
   anchor.addEventListener('auxclick', event => {
     if (event.button===1) choose(item.id)
   })
@@ -155,17 +153,23 @@ function suggest(restored = null) {
   if (!query) return
   const scope = selectedProduct(catalog.articles,location.hash)
   const articles = scope===null ? catalog.articles : catalog.articles.filter(a=>(a.product || '')===scope)
-  const matches = rank(articles, query, catalog.signals, catalog.site.locale)
+  const {signals, site:{locale}} = catalog
+  const exact = rank(articles, query, signals, locale)
+  // A question with a word no guide uses still gets the guides a support form would suggest.
+  const matches = exact.length ? exact : closest({articles, signals}, query, undefined, locale)
   if (!interaction) {
-    interaction = {query,found:matches.length>0}
+    // Closest guides stay a miss in the report: no guide has the reader's words.
+    interaction = {query,found:exact.length>0}
     settleTimer = setTimeout(settle,1500)
   }
   if (!matches.length) {
+    // The topics, or the guide being read, stay in view.
+    content.hidden = false
     status.textContent = t.noMatches
     add(results, 'button', t.clearSearch).onclick = clearSearch
     return
   }
-  status.textContent = matches.length === 1 ? t.oneResult : matches.length + t.results
+  status.textContent = !exact.length ? t.closest : matches.length === 1 ? t.oneResult : matches.length + t.results
   for (const match of matches) searchResult(match)
 }
 
@@ -185,7 +189,8 @@ function keyboard(event) {
   } else if (event.key === 'Enter' && inField) {
     event.preventDefault()
     settle()
-    results.querySelector('a')?.click()
+    // Only a full match opens by itself. The reader chooses among the closest.
+    if (interaction?.found) results.querySelector('a')?.click()
   } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault()
     const next = event.key === 'ArrowDown'

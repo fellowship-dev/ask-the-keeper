@@ -24,8 +24,8 @@ stateDiagram-v2
 | ID | What the screen shows | Code today |
 | --- | --- | --- |
 | `find.home` | Search and topics | Directory |
-| `find.results` | Matching titles and snippets | Results with links |
-| `find.miss` | No matches and a way back | Clear button |
+| `find.results` | Matching titles and snippets, or the closest guides when none has every word | Results with links |
+| `find.miss` | No matches, a way back and the topics | Clear button above the directory |
 | `find.guide` | Article and related guides | Article heading |
 
 ## Transitions

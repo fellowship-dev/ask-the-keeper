@@ -40,6 +40,13 @@ export function headingText(line) {
   return line.startsWith('## ') ? line.slice(3) : null
 }
 
+// The first paragraph as plain text, cut at a word.
+export function excerpt(body, max) {
+  const plain = body.trim().split(/\n\s*\n/)[0].replace(/!?\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[#*>_`]/g, '').replace(/\s+/g, ' ').trim()
+  return plain.length > max ? plain.slice(0, max - 1).replace(/\s+\S*$/, '') + '…' : plain
+}
+
 export function markup(body, sectionIds, onHeading) {
   let index = 0
   const blocks = []

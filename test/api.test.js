@@ -836,6 +836,19 @@ async function trilingual(t) {
   return {...site, original, alone, en, de, open, html}
 }
 
+test('a configured language with nothing published answers with a page, not JSON', async t => {
+  const site = bilingual(t)
+  site.env.LANGUAGES = 'es,en,de'
+  await site.publish(await site.save({...guide, slug:'cambiar-correo'}))
+  for (const path of ['/de/', '/de/a/cambiar-correo']) {
+    const response = await site.call(path)
+    assert.deepEqual([response.status, response.headers.get('content-type')], [404, 'text/html; charset=utf-8'], path)
+    const html = await response.text()
+    for (const part of ['<html lang="es">', '<h1>Guía no disponible</h1>', '<a class="back" href="/">', 'content="noindex"']) assert.ok(html.includes(part), part)
+  }
+  assert.equal((await site.call('/de/llms.txt')).status, 404)
+})
+
 test('German is a third language with its own addresses, words and search rules', async t => {
   const {json, call, open, html, de} = await trilingual(t)
   const german = await open('de')
