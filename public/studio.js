@@ -1,5 +1,6 @@
 import {previewReader} from './preview.js'
-import { render, articlePath, compared, languageBase } from './format.js'
+import { render, articlePath, compared, languageBase, topicList } from './format.js'
+import {rank} from './search.js'
 import {strings, text, shipped} from './strings.js'
 import {copy, column} from './copy.js'
 import {difference} from './difference.js'
@@ -101,7 +102,7 @@ const standing = entry => t(entry.updateWaiting ? 'updateWaiting' : entry.status
 function changed() {
   $('unsaved').hidden = !dirty()
   $('save').disabled = !!current && !dirty()
-  $('withdraw').disabled = $('correct').disabled = $('match').disabled = dirty()
+  $('withdraw').disabled = $('delete').disabled = $('correct').disabled = $('match').disabled = dirty()
   $('publish').hidden = writer() || hasLive(current) && current.version === current.publishedVersion && !dirty()
   $('preview').textContent = t($('publish').hidden ? 'preview' : 'reviewPublish')
 }
@@ -687,14 +688,18 @@ $('publish').onclick = () => { $('review').close(); transition('publish') }
 $('withdraw').onclick = () => { if (confirm(t('withdraw'))) transition('unpublish') }
 // An agent's proposal nobody wants, or a guide started by mistake. The original of a deleted translation stays open.
 $('delete').onclick = () => {
+  const {id,version} = current, guide = guideOf(current)
   if (confirm(t('confirmDelete'))) run(async () => {
-    const {id,version} = current, guide = guideOf(current)
     await request('/api/manage',{action:'delete',id,version})
-    articles = (await request('/api/manage')).articles
-    openArticle(articles.find(a => a.id === guide.id) ?? null)
-    $('title').focus({preventScroll:true})
+    articles = articles.filter(a => a.id !== id)
+    openArticle(null)
+    if (several()) {
+      articles = (await request('/api/manage')).articles
+      openArticle(articles.find(a => a.id === guide.id) ?? null)
+    }
     return t('deleted')
-  })
+  // The page takes no focus while it works.
+  }).then(() => $(current?.id === id ? 'delete' : 'title').focus({preventScroll:true}))
 }
 // One form takes the reason for a check and for a translation that still matches its original.
 function ask(action) {
@@ -852,7 +857,7 @@ $('activity').onclick = async () => {
         openArticle(article)
         $('title').focus({preventScroll:true})
       }
-      row.append(open,element('small',[t('views')+view,t('reads')+read,t('yesVotes')+yes,t('noVotes')+no].join(' · ')))
+      row.append(open,element('small',[several() && article.lang?.toUpperCase(),t('views')+view,t('reads')+read,t('yesVotes')+yes,t('noVotes')+no].filter(Boolean).join(' · ')))
       return row
     }))
   } catch (error) {
@@ -879,6 +884,17 @@ function previewBrand() {
 }
 
 $('seeBrand').onclick = () => { brandDialog.scrollTop = 0 }
+// From what readers see, never from a draft: the names of this list are public.
+let listed = ''
+async function showTopics() {
+  $('topicOrder').hidden = true
+  try {
+    const {site,articles,signals} = await request('/api/public')
+    const topics = topicList(rank(articles,'',signals,site.locale),site)
+    $('topics').value = listed = topics.join('\n')
+    $('topicOrder').hidden = topics.length < 2
+  } catch { /* The order stays as it is, and the other settings can be changed. */ }
+}
 $('appearance').onclick = () => {
   $('brandForm').reset()
   images = {}
@@ -892,6 +908,7 @@ $('appearance').onclick = () => {
   for (const key of ['description','support','accent']) $(key).value = brand[key]
   $('coast').checked = brand.coast ?? !brand.logo
   $('attribution').checked = brand.attribution
+  showTopics()
   // One name and welcome message for each other language of the site. An empty one uses the shared text.
   const hint = element('p',t('sharedHint'))
   hint.className = 'hint'
@@ -980,11 +997,13 @@ for (const key of imageKeys) {
 }
 $('brandForm').onsubmit = async event => {
   event.preventDefault()
-  const {i18n,...shared} = brand
+  const {i18n,topics,...shared} = brand
   const site = {...shared,...images,coast:$('coast').checked,name:$('brandName').value.trim(),attribution:$('attribution').checked}
   for (const key of ['description','support','accent']) site[key] = $(key).value.trim()
   if (several()) site.i18n = Object.fromEntries(langs.slice(1).map(code =>
     [code,{name:$('brandName-'+code).value,description:$('description-'+code).value}]))
+  // Only an order the owner touched is sent. Without it the home page keeps the one it has.
+  if (!$('topicOrder').hidden && $('topics').value !== listed) site.topics = $('topics').value.split('\n')
   lockBrand(true)
   $('brandError').textContent = t('wait')
   try {
