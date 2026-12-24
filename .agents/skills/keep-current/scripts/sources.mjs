@@ -10,6 +10,8 @@
 //
 //   node sources.mjs NAME src/fares.js 'docs/fares.md#refunds' 'src/limits.js#CUTOFF'
 //
+// The answer lists each source that changed, with what a part covers now, and the published guides no source watches.
+//
 // Run it in a checkout of the product, at the revision your users have. NAME is the prefix of its sources:
 // for `ferry:src/fares.js` it is `ferry`. A revision is the Git hash of the file or folder at HEAD, or `removed`.
 // After a `#` comes a part of a file: in Markdown the section under the heading with that anchor, in any other file
@@ -101,6 +103,10 @@ function read(path, commit = 'HEAD') {
   if (!covers.length) return {revision:'removed', anchors:markdown(file) && headings(lines).map(([,, anchor]) => anchor)}
   return {revision:run(['hash-object', '--stdin'], covers.map(([, line]) => line).join('\n').trimEnd()+'\n').trim(), covers, section:markdown(file)}
 }
+// What a part covers, for whoever has to judge whether it still decides the text.
+const described = ({covers, section}) => section ? 'lines '+covers[0][0]+' to '+covers.at(-1)[0]+': '+covers[0][1] :
+  covers.slice(0,10).map(([number, line]) => 'line '+number+': '+line.trim().slice(0,160)).join('\n  ')+
+  (covers.length > 10 ? '\n  and '+(covers.length-10)+' more' : '')
 const revisionOf = (path, commit) => read(path, commit).revision
 
 function lastChange(path) {
@@ -134,9 +140,7 @@ async function main() {
     const missing = found.filter(item => item.revision === 'removed')
     if (missing.length) throw new Error('Not at HEAD: '+missing.map(({source, anchors}) => source+(anchors ? ' (its sections: '+anchors.join(', ')+')' : '')).join(', '))
     // What a part covers goes beside the answer, so nobody relies on a line that is not in it.
-    for (const {source, covers, section} of found) if (covers) console.error(source+' covers '+(section ?
-      'lines '+covers[0][0]+' to '+covers.at(-1)[0]+': '+covers[0][1] : covers.slice(0,10).map(([number, line]) => 'line '+number+': '+line.trim().slice(0,160)).join('\n  ')+
-      (covers.length > 10 ? '\n  and '+(covers.length-10)+' more' : '')))
+    for (const {source, ...part} of found) if (part.covers) console.error(source+' covers '+described(part))
     return console.log(JSON.stringify(found.map(({source, revision}) => ({source, revision}))))
   }
   const call = connect()
@@ -144,7 +148,7 @@ async function main() {
   if (since) git('rev-parse', '--verify', since+'^{commit}')
   // A shallow clone knows the right revisions but not which commit changed a file.
   const shallow = git('rev-parse', '--is-shallow-repository') === 'true'
-  const all = await call('list_sources')
+  const [all, texts] = await Promise.all([call('list_sources'), call('list_drafts')])
   const mine = all.filter(({source}) => source.startsWith(name+':'))
   // A misspelled name would otherwise report that nothing changed.
   if (all.length && !mine.length) throw new Error('No guide names a source that starts with '+name+':')
@@ -152,13 +156,13 @@ async function main() {
   const current = mine.map(item => {
     const path = item.source.slice(name.length+1)
     try {
-      const {revision:now, covers} = read(path)
-      return {...item, revision:since ? revisionOf(path, since) : item.revision, path, now, line:covers?.[0][0]}
+      const {revision:now, ...part} = read(path)
+      return {...item, revision:since ? revisionOf(path, since) : item.revision, path, now, ...part, line:part.covers?.[0][0]}
     } catch (error) { failed.push({source:item.source, error:message(error)}); return null }
   }).filter(Boolean)
   // Another product's checkout has none of them. Recording that every source was removed would be wrong for every guide.
   if (current.some(item => item.revision !== 'removed') && current.every(item => item.now === 'removed')) throw new Error('None of the '+name+': sources exists at HEAD. Run this in the checkout of '+name+'. If they are really gone, call record_source with the revision removed.')
-  for (const {source, path, line, now:revision, revision:before, guides} of current) {
+  for (const {source, path, line, now:revision, revision:before, guides, ...part} of current) {
     if (revision === before) continue
     try {
       const reason = ('Source check: '+(shallow ? 'changed at or before '+head : lastChange(path) || 'the path changed')).slice(0,300).toWellFormed()
@@ -167,11 +171,14 @@ async function main() {
       // The title readers see. A waiting draft may have another one, and a job's log can be public.
       const named = due.map(({id, slug, title}) => ({id, slug, title:guides.find(guide => guide.id === id)?.title ?? title}))
       if (process.env.GITHUB_ACTIONS && named.length) notice({path, line, guides:named})
-      changed.push({source, before, revision, reason, guides:named})
+      changed.push({source, before, revision, reason, ...(part.covers && {covers:described(part)}), guides:named})
     } catch (error) { failed.push({source, error:message(error)}) }
   }
+  // Nothing can notice a change for these: they name no source, or only ones that are gone. Their addresses are public, a waiting title is not.
+  const watched = new Set(all.flatMap(({guides}) => guides.filter(({revision}) => revision && revision !== 'removed').map(({id}) => id)))
+  const withoutSources = texts.filter(({id, publishedVersion, translates}) => publishedVersion != null && !translates && !watched.has(id)).map(({slug}) => slug).sort()
   // GitHub also obeys ##[command] in the middle of a line, and a reason holds a commit's subject.
-  console.log(JSON.stringify({compared:mine.length, otherSources:all.length-mine.length, recorded:!dry, changed, ...(failed.length && {failed})}, null, 2).replaceAll('##[', '#\\u0023['))
+  console.log(JSON.stringify({compared:mine.length, otherSources:all.length-mine.length, recorded:!dry, changed, withoutSources, ...(failed.length && {failed})}, null, 2).replaceAll('##[', '#\\u0023['))
   if (failed.length) process.exitCode = 1
 }
 
