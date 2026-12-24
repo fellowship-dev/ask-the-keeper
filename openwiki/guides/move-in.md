@@ -17,6 +17,7 @@ Look for an export in the settings of the old help center, or an API that lists 
 
 - **Zendesk.** [The articles API](https://developer.zendesk.com/api-reference/help_center/help-center-api/articles/) answers without signing in, with only the articles such a visitor can view. Its `body` is HTML and `edited_at` the last edit of the text. Sections, categories and translations have lists of their own.
 - **Intercom.** [The articles API](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/articles/listarticles) needs an access token, so do not count on it to leave anything out: each article has a `state` and, from API version 2.16, a `help_center_audience`, which is `everyone` for an open one. Its `body` is HTML.
+- **Confluence.** Take the page as it is rendered, `view` or `export_view`. The `storage` format keeps code, link texts and dates in marks of its own that no browser shows, and the script does not read them.
 
 ## Steps for the agent
 
@@ -52,10 +53,11 @@ Write a JSON file and run `node SKILL/scripts/convert.mjs ARTICLE.json`:
 }
 ```
 
-For several articles at once, the file is `{"links": {}, "pictures": {}, "articles": []}`, with the other fields in each article. The answer is a list in the same order.
+For several articles at once, the file is `{"links": {}, "pictures": {}, "articles": []}`, with the other fields in each article. The answer is a list in the same order. An article the script cannot convert has an `error` there that names the field, the others keep their answer, and the script ends with code 1.
 
 - `links` is the whole table of step 4, the same for every article. Such a link then opens the new guide, at its start. A link to anything else on the old host keeps its words and loses its address. One with a query that is not in the table opens the guide for the address without it, and a warning says so.
 - `note` is what the reviewer has to know first, in one short sentence: a contradiction, an old date in the text, a staff note you removed. Leave it out when there is nothing.
+- `updated` is a date, or the seconds since 1970 as Intercom has them.
 - Always give `url`. Without it, full links to the old help center stay in the text.
 - The answer has the `body`, the `warnings` with the section, the words and the address of each, and a `reason` of up to 300 characters: your note, the date of the old text, and how many warnings of each kind there are. The reviewer reads it at the top of **Review & publish**. After your repairs, run it again with `"settled": ["table", "points"]` and take only the new `reason`. A kind is settled when you repaired every case of it, or compared each with the old article and found it right. Pictures, videos, forms, scripts, broken HTML and hidden or struck-out text always stay in the reason. With several articles, `settled` goes inside each.
 
@@ -73,7 +75,9 @@ It works on the HTML of any help center. For Markdown, change it by hand into wh
 | Video or map | A link, or left out when the file is on the old host |
 | Mail or phone link | The address or number as plain text |
 | Picture | Left out, unless you give its new address |
-| Hidden, struck-out or scripted parts | Left out. Text that a class or a style sheet hid or struck out comes through: look for it on the old page |
+| Hidden, struck-out or scripted parts | Left out, also when a style moved them off the page, cut them off or made them transparent. A closed fold-out made that way counts as hidden: the warning has its words, and a person decides whether they belong in the guide. Text that a class or a style sheet hid or struck out comes through: look for it on the old page |
+| Code block | One line of code per line. With a link or a backtick in it, ordinary lines |
+| Button | Left out. One that is a heading or a link keeps its words |
 
 ## Pictures
 

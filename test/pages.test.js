@@ -76,6 +76,11 @@ test('a link in a translation opens the guide in the same language where it is p
   assert.ok(plain.includes('<a href="/de/a/preis"') && plain.includes('<a href="/a/precio#section-3"'))
 })
 
+test('a bracket before a link is text', () => {
+  assert.equal(markup('[See [prices](https://example.org/p)]'),'<p>[See <a href="https://example.org/p" rel="noreferrer">prices</a>]</p>')
+  assert.equal(markup('Press [ to open the [menu](/a/menu).'),'<p>Press [ to open the <a href="/a/menu" rel="noreferrer">menu</a>.</p>')
+})
+
 test('guide markup escapes text and restricts embedded media to local paths',()=>{
   const html=markup('<b>test</b> ![A "quote"](/media/demo.png) ![Video](/media/demo.webm) ![Remote](https://example.org/image.png)')
   assert.match(html,/&lt;b&gt;/)
