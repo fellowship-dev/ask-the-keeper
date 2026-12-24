@@ -570,9 +570,22 @@ test('an earlier text brought back goes back to the sources it followed', async 
   const waiting = await edit(await studio(money.id), {body:'Ask within 21 days.'}, [at(fares,'a2')])
   const live = await publish(await take(waiting, back.version, {...refund,body:refund.body+' Keep the receipt.'}))
   assert.deepEqual([live.due, live.relies], [false,[at(desk,'d1'),at(fares,'a2')]])
+  // A source the guide stopped naming comes back with the text, to be checked: nobody recorded its changes meanwhile.
+  const alone = await written({...refund,title:'Pets on board',slug:'pets',body:'Small dogs travel free.'}, [at('src/pets.js','p1')])
+  const other = await publish(await edit(alone, {body:'Dogs travel free.'}, [at(desk,'d1')]))
+  const again = await take(other, alone.version, {...refund,title:'Pets on board',slug:'pets',body:'Small dogs travel free.'})
+  assert.deepEqual((await publish(again)).sourceChanges.map(({source,follows}) => [source,follows]), [[desk,'unrecorded'],['src/pets.js','unrecorded']])
   for (const taken of [1,99,'2']) {
     assert.equal((await call('/api/manage',{action:'save',taken,article:{...refund,body:'Other',id:live.id,version:live.version}}, env.EDITOR_TOKEN)).status, 400)
   }
+  assert.equal((await call('/api/manage',{action:'save',taken:back.version,relies:[at(desk,'d1')],
+    article:{...refund,body:'Other',id:live.id,version:live.version}}, env.EDITOR_TOKEN)).status, 400)
+  // The same when a check removed the last source before the text was replaced.
+  const single = await written({...refund,title:'Bikes on board',slug:'bikes',body:'Bikes cost 5.'}, [at('src/bikes.js','b1')])
+  await read('record_check', {id:single.id, reason, relies:[]})
+  const later = await publish(await edit(await studio(single.id), {body:'Bikes cost 9.'}))
+  assert.equal(later.relies, undefined)
+  assert.equal((await publish(await take(later, single.version, {...refund,title:'Bikes on board',slug:'bikes',body:'Bikes cost 5.'}))).due, true)
   // Checks do not push the published texts out of the history.
   for (let i = 0; i < 55; i++) await read('record_check', {id:money.id, reason})
   assert.deepEqual(await past(), [live.version,back.version,newer.version,money.version])
