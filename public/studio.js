@@ -860,7 +860,7 @@ async function showPictures(change) {
       image.alt = ''
       image.loading = 'lazy'
       const shows = guides.length ? t('shownIn')+guides.join(' · ') : t('shownNowhere')
-      const added = t('addedBy')+(person === 'editor-key' ? t('editorKey') : person)+' · '+new Date(time).toLocaleDateString(document.documentElement.lang,{dateStyle:'medium'})
+      const added = t('addedBy')+(person === 'editor-key' ? t('editorKey') : person)+' · '+new Date(time).toLocaleString(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short'})
       about.append(element('strong',shows),element('small',added))
       row.append(image,about)
       if (!writer()) {
