@@ -400,7 +400,46 @@ for (const el of document.querySelectorAll('[data-close]')) el.onclick = ()=>el.
 $('agent').onclick = ()=>{
   $('manual').hidden = true
   $('copyAgent').textContent = t('copyAgent')
+  $('connected').replaceChildren()
   $('agents').showModal()
+  showConnections()
+}
+let listing = 0
+async function showConnections() {
+  const turn = ++listing
+  $('connectedNote').textContent = t('wait')
+  const day = time => new Date(time).toLocaleDateString(document.documentElement.lang,{day:'numeric',month:'short'})
+  try {
+    const {connections} = await request('/api/connections')
+    // The dialog was opened again meanwhile, or a connection was ended: this list is an old one.
+    if (turn !== listing) return
+    $('connected').replaceChildren(...connections.map(one => {
+      const row = element('section',''), end = element('button',t('endConnection')), agent = one.agent || t('unnamedAgent')
+      end.type = 'button'
+      end.className = 'remove'
+      end.setAttribute('aria-label',t('endConnection')+' · '+agent+' · '+one.person)
+      end.onclick = async () => {
+        if (!confirm(t('endConnection')+' · '+agent+'?')) return
+        end.disabled = true
+        $('connectedNote').textContent = t('wait')
+        try {
+          await request('/api/connections',{action:'end',id:one.id,person:one.person})
+          listing++
+          row.remove()
+          $('connectedNote').textContent = t('connectionEnded')
+          $('copyAgent').focus()
+        } catch (error) {
+          end.disabled = false
+          $('connectedNote').textContent = error.constructor === Error ? error.message : t('offline')
+        }
+      }
+      row.append(element('strong',agent),element('small',[one.person,t('approved')+day(one.since),t('endsOn')+day(one.until)].join(' · ')),end)
+      return row
+    }))
+    $('connectedNote').textContent = connections.length ? '' : t('noConnections')
+  } catch (error) {
+    if (turn === listing) $('connectedNote').textContent = error.constructor === Error ? error.message : t('offline')
+  }
 }
 async function copyValue(value,button,input) {
   try {

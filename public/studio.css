@@ -12,7 +12,7 @@ input,textarea{width:100%}
 textarea{display:block;resize:vertical}
 .hint{margin-top:var(--sm)}
 #message:not(:empty){padding:var(--sm) 4vw;background:var(--mist);position:sticky;top:0;z-index:3}
-#message.error,#brandError,#unsaved,#withdraw,#delete,#members .remove,#branding [id^=clear]{color:var(--danger)}
+#message.error,#brandError,#unsaved,#withdraw,#delete,#members .remove,#connected .remove,#branding [id^=clear]{color:var(--danger)}
 .account{position:relative}
 #options::after{content:"⌄";margin-left:var(--sm)}
 #options[aria-expanded=true]{background:var(--mist)}
@@ -50,7 +50,7 @@ summary{font:var(--heading);padding:var(--sm) 0}
 nav{margin-top:var(--md);max-height:62dvh;overflow:auto;padding:var(--sm)}
 nav button{display:block;text-align:left;width:100%;background:transparent;border-color:transparent}
 nav button[aria-current]{background:var(--surface);border-color:var(--edge);box-shadow:inset var(--xs) 0 var(--accent)}
-nav small,#members small,.change small,#tabs small{display:block;font-weight:400;margin-top:var(--xs)}
+nav small,#members small,#connected small,.change small,#tabs small{display:block;font-weight:400;margin-top:var(--xs)}
 .chips{gap:var(--xs);margin-top:var(--sm)}
 .chip{font-size:.8rem;font-weight:400;color:var(--muted);padding:0 var(--sm);border:1px solid var(--line);border-radius:var(--pill)}
 .chip[data-status=behind]{color:var(--ink);border-color:var(--signal)}
@@ -120,9 +120,10 @@ article pre{white-space:pre-wrap}
 #branding input[type=file]{font-size:.875rem}
 .panel{width:min(94%,540px);padding-bottom:var(--lg)}
 .inviteFields input{flex:1 1 200px}
-#members section,.changes>li{padding:var(--md) 0;border-top:1px solid var(--edge)}
-#members section div,#feedback,#agents p,#agents input,#copyAgent,#correctForm button{margin-top:var(--md)}
+#members section,#connected section,.changes>li{padding:var(--md) 0;border-top:1px solid var(--edge)}
+#members section div,#connected .remove,#connected:not(:empty),#connectedNote:not(:empty),#agents h2,#feedback,#agents p,#agents input,#copyAgent,#correctForm button{margin-top:var(--md)}
 #members a{padding-block:var(--sm)}
+#agents h2{font-size:1rem}
 #used,#shown,#usageNote:not(:empty),#galleryNote:not(:empty){margin-top:var(--md)}
 #changes button{margin-top:var(--sm)}
 #used section{padding:var(--md) 0;border-top:1px solid var(--edge)}
