@@ -43,7 +43,7 @@ Reasons and sources are private to the team. Titles, bodies and keywords become 
 
 Until a guide names its sources, a changed one goes unnoticed. Do this once when the help center starts to follow a repository, and again for guides written in Studio. Work in a checkout of the product at the released revision.
 
-1. Call `list_drafts`. Take each published original: `publishedVersion` is set, `translates` is not, and `relies` is empty. Read its published text at its public address plus `.md`: `/a/SLUG.md`.
+1. Call `list_drafts`. Take each published original: it has a `publishedVersion`, and no `translates` and no `relies`. Read its published text at its public address plus `.md`: `/a/SLUG.md`.
 2. List the statements a change in the product could make untrue: labels, numbers, limits, steps, defaults, outcomes. For each, find the place that decides it. Prefer the code or the setting to a document that repeats it.
 3. Name the smallest part that decides it: `src/limits.js#CUTOFF` for a line, `docs/fares.md#refunds` for a section. Name a whole file only when most of it decides the guide. Many guides on one large file all come due for every change to it, and the team stops reading the list. Leave out what you opened and did not need. Fewer than ten is usual, 20 is the limit.
 4. Run `node SKILL/scripts/sources.mjs NAME PATH...` for them. It prints `relies` and says which lines each part covers. Read those lines and compare them with the guide.
