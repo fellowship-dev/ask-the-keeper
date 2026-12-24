@@ -103,6 +103,7 @@ test('every Studio and consent string exists in each shipped language and every 
     empty:['No matching articles','Sin coincidencias','Keine passenden Anleitungen'],
     draft:['Draft','Borrador','Entwurf'],
     published:['Published','Publicado','Veröffentlicht'],
+    withheld:['Not public','No es pública','Nicht öffentlich'],
     publishedDue:['Published. It is still marked Check due, because a source changed. If the text agrees with it now, choose Still correct.','Publicado. Sigue marcado con Comprobación pendiente, porque cambió una fuente. Si el texto ya coincide con ella, elige Sigue correcto.','Veröffentlicht. Sie bleibt mit Prüfung fällig markiert, weil sich eine Quelle geändert hat. Wenn der Text jetzt mit ihr übereinstimmt, wählen Sie Stimmt noch.'],
     revision:['Draft · previous version live','Borrador · versión anterior publicada','Entwurf · vorherige Version veröffentlicht'],
     unsaved:['Unsaved edits','Cambios sin guardar','Ungespeicherte Änderungen'],

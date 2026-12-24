@@ -8,7 +8,6 @@ export function escape(value) {
 
 // A link or media address on this site: one leading slash, no backslash.
 const local = String.raw`\/(?![\/\\])[^\s)\\]*`
-export const localLink = new RegExp(String.raw`\]\((${local})\)`, 'g')
 // Bold and code come first, as in `pattern`: a link written inside them is text.
 const address = new RegExp(String.raw`\*\*[^*\n]+\*\*|\`[^\`\n]+\`|\]\((https?:\/\/[^\s)]+|${local})\)`, 'gi')
 const pattern = new RegExp(String.raw`\*\*([^*\n]+)\*\*|\`([^\`\n]+)\`|(!?)\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|${local})\)`, 'gi')
@@ -91,6 +90,9 @@ export function render(container, body, sectionIds) {
 // The sources of a live text at their latest revisions: what a check of it states.
 export const compared = (relies, changes) => relies.filter(item => item.revision).map(({source,revision}) =>
   ({source,revision:changes.find(change => change.source === source)?.revision ?? revision}))
+
+// The links and pictures of this site with their full address, for a copy that is read elsewhere. A link shown in code stays as it is written.
+export const fullAddresses = (body, origin) => body.replace(address, (text, href) => href?.startsWith('/') ? '](' + origin + href + ')' : text)
 
 // The default language keeps bare addresses. Every other language lives under its code.
 export const languageBase = (lang, first) => lang === first ? '' : '/' + lang

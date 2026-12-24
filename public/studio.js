@@ -94,13 +94,15 @@ window.addEventListener('beforeunload', event => {
 const addressOf = article => articlePath(article.slug, article.lang && languageBase(article.lang,brand.default))
 const hasLive = a => a?.publishedVersion != null
 const writer = () => access.role === 'writer'
-const state = a => t(!hasLive(a) ? 'draft' : a.publishedVersion === a.version ? 'published' : 'revision')
+// Readers cannot open a published translation while its original is unpublished.
+const withheld = a => hasLive(a) && !hasLive(guideOf(a))
+const state = a => t(!hasLive(a) ? 'draft' : withheld(a) ? 'withheld' : a.publishedVersion === a.version ? 'published' : 'revision')
 const several = () => langs.length > 1
 const speaks = () => current?.lang ?? pending?.lang ?? langs[0]
 const named = () => langs.includes(speaks()) ? {lang:speaks()} : {}
 // The original whose summary lists this article, or the article itself.
 const guideOf = a => a && (articles.find(o => o.languages && Object.values(o.languages).some(entry => entry.id === a.id)) ?? a)
-const standing = entry => t(entry.updateWaiting ? 'updateWaiting' : entry.status === 'published' && entry.draftWaiting ? 'revision' : entry.status)
+const standing = (entry,guide) => t(!hasLive(guide) && !['draft','missing'].includes(entry.status) ? 'withheld' : entry.updateWaiting ? 'updateWaiting' : entry.status === 'published' && entry.draftWaiting ? 'revision' : entry.status)
 function changed() {
   $('unsaved').hidden = !dirty()
   $('save').disabled = !!current && !dirty()
@@ -159,10 +161,10 @@ function list() {
       const chips = element('span','')
       chips.className = 'chips'
       chips.append(...langs.map(code => {
-        const chip = element('span',code.toUpperCase()+' · '+standing(a.languages[code]))
+        const chip = element('span',code.toUpperCase()+' · '+standing(a.languages[code],a))
         chip.className = 'chip'
         chip.dataset.status = a.languages[code].status
-        chip.setAttribute('aria-label',spoken(code)+' · '+standing(a.languages[code]))
+        chip.setAttribute('aria-label',spoken(code)+' · '+standing(a.languages[code],a))
         return chip
       }))
       b.append(chips)
@@ -179,6 +181,8 @@ $('filter').oninput = list
 
 async function verify(article) {
   $('copy').disabled = true
+  $('live').hidden = withheld(article)
+  if (withheld(article)) { $('check').textContent = t('originalHidden'); return }
   $('check').textContent = t('verify')
   let ok = false
   try {
@@ -201,7 +205,7 @@ function tabs(guide) {
     const entry = guide.languages[code]
     const tab = element('button',strings[code].language)
     tab.type = 'button'
-    tab.append(element('small',standing(entry)))
+    tab.append(element('small',standing(entry,guide)))
     if (code === speaks()) tab.setAttribute('aria-current','true')
     tab.onclick = () => {
       if (code === speaks() || !canLeave()) return

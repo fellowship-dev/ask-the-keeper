@@ -123,6 +123,7 @@ const words = {
   changed:['Changed in the original: Elige un nuevo horario','Cambió en el original: Elige un nuevo horario'],
   matches:['Matches the original','Coincide con el original'],
   matched:['Translation published as matching','Traducción publicada como coincidente'],
+  withheld:['Not public','No es pública'],
   hidden:['The original is not published, so readers cannot see this translation.','El original no está publicado, así que los lectores no ven esta traducción.'],
   first:['Publish the original first. A translation goes public only after its original.','Publica primero el original. Una traducción solo se hace pública después de su original.']
 }
@@ -300,6 +301,18 @@ async function studio(page, device, ui) {
   await page.locator('#message.error',{hasText:t('first')}).waitFor()
   assert.equal(await page.locator('#state').innerText(), t('draft'))
   await publish(withdrawn)
+  // A translation that was published is not public either while its original is unpublished, and does not say that it is.
+  const source = (await listed()).find(a => a.slug === sailingGuide.slug)
+  const {article:taken} = await manage({action:'unpublish',id:source.id,version:source.version})
+  await page.locator('#reload').click()
+  await page.locator('main:not([inert])').waitFor()
+  await library()
+  assert.deepEqual(await chips(sailingGuide), ['ES · '+t('draft'),'EN · '+t('withheld')])
+  await open(sailingGuide,'en')
+  await page.locator('#check',{hasText:t('hidden')}).waitFor()
+  assert.equal(await page.locator('#state').innerText(), t('withheld'))
+  assert.equal(await page.locator('#live:visible').count(), 0)
+  await publish(taken)
   assert.deepEqual((await catalog('en')).articles.map(a => a.slug).sort(), Object.values(translated).sort())
 }
 
