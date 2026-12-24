@@ -259,6 +259,7 @@ Without LANGUAGES nothing changes for readers or editors: the same addresses, ca
 
 - `GET /api/public` gains `site.languages`, `site.default`, `site.base` and each article’s `lang` and `alternates`.
 - `GET /api/manage` gains `site.languages`, `site.default` and `site.base`.
+- An article no reader ever saw carries `neverPublished` in `GET /api/manage` and `list_drafts`.
 - Each result of the MCP `search` tool gains `lang` and `alternates`.
 - `POST /api/suggest` answers 400 when `lang` is present but is not a string.
 - A Markdown copy gains the `Content-Language` header.

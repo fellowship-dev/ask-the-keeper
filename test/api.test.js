@@ -1107,14 +1107,15 @@ test('a site without LANGUAGES gets the same Studio list and the same answers fr
   now += 1000
   const draft = await save({...guide, title:'Cerrar la cuenta'})
   now += 91*86400000
-  const before = await frozen.drafts(await frozen.database(env.DB), 90)
+  // The one field added since: a guide no reader ever saw says so.
+  const before = (await frozen.drafts(await frozen.database(env.DB), 90)).map(a => a.id === draft.id ? {...a,neverPublished:true} : a)
   const listed = await json(manage())
   // Studio's whole payload is the one from before languages, plus the three site fields the setup guide declares.
   assert.deepEqual(listed, {site:{name:'Guides', description:'Ayuda', accent:'#00685e', support:'', attribution:true, logo:'', favicon:'',
     revision:0, locale:'es', languages:['es'], default:'es', base:''}, articles:before})
   assert.deepEqual(await json(call('/api/manage?behind='+live.id, undefined, env.EDITOR_TOKEN)), {behind:null})
   assert.deepEqual(Object.keys(listed.articles[0]).sort(), ['body','category','change','checked','due','id','keywords','product',
-    'published','publishedVersion','sectionIds','slug','title','updated','version'])
+    'neverPublished','published','publishedVersion','sectionIds','slug','title','updated','version'].sort())
   assert.deepEqual(await read('list_drafts'), before)
   assert.deepEqual(await read('list_due'), [{id:live.id, slug:live.slug, title:guide.title,
     url:'https://guides.example/a/cambiar-correo', published:live.published, checked:null}])
@@ -1563,7 +1564,7 @@ test('a reviewer deletes a draft no reader ever saw, and nothing else', async t 
   const {article:first} = await json(translate(original,{...english,slug:'change-email'}))
   const {article:edited} = await json(manage({action:'save',article:{...first,body:'Open your account.'}}))
   assert.deepEqual((await drafts()).map(a => [a.id,!!a.neverPublished]).sort(), [[original.id,false],[first.id,true]].sort())
-  assert.equal((await remove(edited,{role:'writer',person:'writer@example.org'})).status, 403)
+  assert.equal((await remove(edited,{mcp:false,role:'writer',person:'writer@example.org'})).status, 403)
   assert.equal((await remove(first)).status, 409, 'someone changed it meanwhile')
   assert.equal((await remove(original)).status, 409)
   assert.equal((await manage({action:'delete',id:edited.id})).status, 400)

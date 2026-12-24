@@ -107,7 +107,6 @@ test('every Studio and consent string exists in each shipped language and every 
     list:['List','Lista','Liste'],
     code:['Code','Código','Code'],
     link:['Link','Enlace','Link'],
-<<<<<<< HEAD
     activity:['Reader activity','Actividad de lectores','Leseraktivität'],
     activityHelp:['The last 28 days. Anonymous counts, not people: repeat visits and votes count again.','Los últimos 28 días. Son conteos anónimos, no personas: las visitas y los votos repetidos vuelven a contar.','Die letzten 28 Tage. Anonyme Zählungen, keine Personen: Wiederholte Besuche und Stimmen zählen erneut.'],
     searches:['Searches: ','Búsquedas: ','Suchen: '],
@@ -117,15 +116,8 @@ test('every Studio and consent string exists in each shipped language and every 
     yesVotes:['Helpful: ','Útil: ','Hilfreich: '],
     noVotes:['Not helpful: ','No útil: ','Nicht hilfreich: '],
     noActivity:['Nobody has opened a guide or searched in this time.','Nadie abrió una guía ni buscó en este período.','In dieser Zeit hat niemand eine Anleitung geöffnet oder gesucht.'],
-  activityHelp:['The last 28 days. Anonymous counts, not people: repeat visits and votes count again.','Los últimos 28 días. Son conteos anónimos, no personas: las visitas y los votos repetidos vuelven a contar.','Die letzten 28 Tage. Anonyme Zählungen, keine Personen: Wiederholte Besuche und Stimmen zählen erneut.'],
-  searches:['Searches: ','Búsquedas: ','Suchen: '],misses:['without a full match: ','sin coincidencia completa: ','ohne volle Übereinstimmung: '],
-  views:['Views: ','Visitas: ','Aufrufe: '],reads:['Read: ','Leídas: ','Gelesen: '],yesVotes:['Helpful: ','Útil: ','Hilfreich: '],noVotes:['Not helpful: ','No útil: ','Nicht hilfreich: '],
-  noActivity:['Nobody has opened a guide or searched in this time.','Nadie abrió una guía ni buscó en este período.','In dieser Zeit hat niemand eine Anleitung geöffnet oder gesucht.'],
-    picture:['Picture','Imagen','Bild'],pictures:['Pictures','Imágenes','Bilder'],
-=======
     picture:['Picture','Imagen','Bild'],
     pictures:['Pictures','Imágenes','Bilder'],
->>>>>>> pictures
     pictureAlt:['Say what the picture shows, for people who cannot see it','Di qué muestra la imagen, para quien no puede verla','Beschreiben Sie, was das Bild zeigt, für Menschen, die es nicht sehen können'],
     pictureAdded:['Picture added. Save the draft to keep it in the guide.','Imagen agregada. Guarda el borrador para que quede en la guía.','Bild eingefügt. Speichern Sie den Entwurf, damit es in der Anleitung bleibt.'],
     picturesHelp:['Pictures added in Studio. Anyone who has the address of one can open it, also before its guide is published.','Imágenes agregadas en el editor. Cualquiera que tenga la dirección de una puede abrirla, también antes de publicar su guía.','Im Studio eingefügte Bilder. Wer die Adresse eines Bildes hat, kann es öffnen, auch bevor die Anleitung veröffentlicht ist.'],
@@ -157,6 +149,9 @@ test('every Studio and consent string exists in each shipped language and every 
     live:['Open public article ↗','Ver artículo público ↗','Öffentliche Anleitung öffnen ↗'],
     unpublish:['Unpublish','Retirar','Zurückziehen'],
     withdraw:['Remove the public article? Your saved draft will remain.','¿Retirar el artículo público? Conservarás el borrador guardado.','Öffentliche Anleitung zurückziehen? Ihr gespeicherter Entwurf bleibt erhalten.'],
+    deleteDraft:['Delete draft','Eliminar borrador','Entwurf löschen'],
+    deleted:['Draft deleted','Borrador eliminado','Entwurf gelöscht'],
+    confirmDelete:['Delete this draft and its history for good? It was never published, so no reader loses anything.','¿Eliminar de forma definitiva este borrador y su historial? Nunca se publicó, así que ningún lector pierde nada.','Diesen Entwurf und seinen Verlauf endgültig löschen? Er wurde nie veröffentlicht, Leser verlieren also nichts.'],
     saved:['Draft saved','Borrador guardado','Entwurf gespeichert'],
     removed:['Article unpublished','Artículo retirado','Anleitung zurückgezogen'],
     copy:['Copy link','Copiar enlace','Link kopieren'],
