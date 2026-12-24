@@ -1054,10 +1054,21 @@ test('LANGUAGES with the wrong language first moves and loses nothing, and the r
 // The agent tools as an unattended job calls them, or as the person who approved a client when `access` is given.
 const reason = 'Translated from the published guide'
 
+test('an agent chooses the address of a new guide, so guides drafted together can link to each other', async t => {
+  const {read, refused} = agentOf(fixture(t))
+  const pets = {title:'¿Puedo viajar con mi perro?', body:'Sí. Mira [las tarifas](/a/tarifas).', slug:'mascotas', reason}
+  const dog = await read('save_draft', pets)
+  assert.equal(dog.slug, 'mascotas')
+  assert.equal(await refused('save_draft', pets), 'The address mascotas is taken. Choose another, or edit the guide that has it.')
+  assert.match(await refused('save_draft', {...pets, slug:'Mis Mascotas'}), /^Invalid slug\./)
+  assert.equal(await refused('save_draft', {...pets, id:dog.id, version:dog.version, slug:'perros'}), 'The address of a guide never changes. Leave out slug.')
+  assert.deepEqual((await read('list_drafts')).filter(a => a.title === pets.title).map(a => [a.slug,a.version]), [['mascotas',1]])
+})
+
 test('a site without LANGUAGES gets the same Studio list and the same answers from every agent tool', async t => {
   const site = fixture(t)
   const {env, call, json, manage, save, publish} = site
-  const {use, read, refused} = agentOf(site)
+  const {use, read} = agentOf(site)
   let now = Date.UTC(2026,0,1)
   t.mock.method(Date, 'now', () => now)
   const live = await publish(await save({...guide, slug:'cambiar-correo'}))
@@ -1094,14 +1105,6 @@ test('a site without LANGUAGES gets the same Studio list and the same answers fr
   // An id without `lang` is accepted as it always was.
   assert.equal((await read('record_check', {id:live.id, reason})).version, live.version)
   assert.equal((await read('save_draft', {...guide, id:revision.id, version:revision.version, reason})).version, revision.version+1)
-  // An agent chooses the address of a new guide, so guides drafted together can link to each other. It never changes after that.
-  const pets = {title:'¿Puedo viajar con mi perro?', body:'Sí. Mira [las tarifas](/a/tarifas).', slug:'mascotas', reason}
-  const dog = await read('save_draft', pets)
-  assert.equal(dog.slug, 'mascotas')
-  assert.equal(await refused('save_draft', pets), 'The address mascotas is taken. Choose another, or edit the guide that has it.')
-  assert.match(await refused('save_draft', {...pets, slug:'Mis Mascotas'}), /^Invalid slug\./)
-  assert.equal(await refused('save_draft', {...pets, id:dog.id, version:dog.version, slug:'perros'}), 'The address of a guide never changes. Leave out slug.')
-  assert.deepEqual((await read('list_drafts')).filter(a => a.title === pets.title).map(a => [a.slug,a.version]), [['mascotas',1]])
   // Every argument an existing call sends is still accepted, and nothing new is required.
   const {result:{tools}} = await json(call('/mcp', rpc('tools/list'), env.AGENT_TOKEN))
   const schema = name => tools.find(tool => tool.name === name).inputSchema
