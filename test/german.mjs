@@ -197,6 +197,8 @@ async function studio(page, device) {
   await page.locator('#title:focus').waitFor()
   assert.equal(await page.locator('#state').innerText(), t('published'))
   assert.equal(await page.locator('#preview').innerText(), t('preview'))
+  // With the languages above the editor it is taller than the screen, and its actions are still in sight.
+  assert.deepEqual(await page.locator('#preview').evaluate(el => [scrollY,el.getBoundingClientRect().bottom <= innerHeight]), [0,true])
   assert.deepEqual(await page.locator('#tabs button').evaluateAll(tabs => tabs.map(tab => tab.firstChild.textContent)), ['Español','English','Deutsch'])
   await library()
   assert.equal(await page.locator('#filter').getAttribute('placeholder'), t('filter'))
@@ -215,8 +217,15 @@ async function studio(page, device) {
   await page.locator('#publicNote',{hasText:t('behindNote')+'Englisch, Deutsch.'}).waitFor()
   assert.equal(await page.locator('#review .primary:visible').count(), 1)
   await allGerman()
+  // Another guide waits, so the reviewer is offered it, in words that fit.
+  const extra = await save({title:'¿Hay cafetería a bordo?',body:'Sí, en la cubierta principal.',category:salida.category})
   await page.locator('#publish').click()
   await message('published')
+  await page.locator('#next:focus').waitFor()
+  assert.equal(await page.locator('#next').innerText(), t('nextDraft').replace('{count}','1'))
+  await allGerman()
+  await capture(page, device+'-studio-de-next')
+  await manage({action:'delete',id:extra.id,version:extra.version})
   await library()
   assert.deepEqual(await chips().allInnerTexts(), ['ES · '+t('published'),'EN · '+t('behind'),'DE · '+t('behind')])
   // On the original, one line names the translations that are behind and opens each.
