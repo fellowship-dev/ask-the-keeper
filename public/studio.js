@@ -818,7 +818,7 @@ for (const key of imageKeys) {
         canvas.height = Math.max(1,Math.round(bitmap.height*scale))
         ctx.drawImage(bitmap,0,0,canvas.width,canvas.height)
         const data = canvas.toDataURL('image/png')
-        if (data.length <= (icon?32000:135000)) {
+        if (data.length <= (icon?32000:60000)) {
           images[key] = data
           break
         }

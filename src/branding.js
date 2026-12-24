@@ -54,6 +54,8 @@ function overrides(value,others) {
 function invalid() { throw new Problem(400,'Check the brand fields and HTTPS support link.') }
 
 const png = 'data:image/png;base64,'
+// Both images are stored in one row, and a D1 backup writes a row as one statement. D1 loads none above 100,000 bytes.
+const largest = {logo:44*1024, icon:24*1024}
 function image(value,previous,icon) {
   if (!value) return ''
   if (value === previous) return null // preserve stored bytes
@@ -63,7 +65,7 @@ function image(value,previous,icon) {
   try {raw = atob(encoded)} catch { invalid() }
   const bytes = Uint8Array.from(raw, c => c.charCodeAt(0))
   const header = new DataView(bytes.buffer)
-  if (bytes.length < 57 || bytes.length > (icon ? 24 : 100)*1024 ||
+  if (bytes.length < 57 || bytes.length > (icon ? largest.icon : largest.logo) ||
       header.getUint32(0)!==0x89504e47 || header.getUint32(4)!==0x0d0a1a0a ||
       header.getUint32(8)!==13 || raw.slice(12,16)!=='IHDR' ||
       !header.getUint32(16) || header.getUint32(16)>(icon?256:1600) ||

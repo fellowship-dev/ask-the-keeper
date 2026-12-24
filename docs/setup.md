@@ -122,7 +122,7 @@ An installation made before December 23, 2026 has a Worker and a database named 
 
 The Worker creates missing tables and adds the team role column on its first request after a deploy, so an existing database needs no manual migration. Existing members become reviewers. Existing guides stay originals in the default language.
 
-Before upgrading, export D1 to protected storage with `npx wrangler d1 export ask-the-keeper --remote --output=backup.sql` using your actual database name and a fresh filename. Verify the export in a separate database. Preserve the binding on redeploy. Keep the prior Worker version for rollback. Rolling back code does not roll back data. A Worker version from before roles ignores them: after such a rollback every member, including a writer, can publish until you restore the newer version, and changes made meanwhile get no history entry. Once a translation is published, see [Rolling back](#rolling-back) first.
+Before upgrading, export D1 to protected storage with `npx wrangler d1 export ask-the-keeper --remote --output=backup.sql` using your actual database name and a fresh filename. Verify the export in a separate database. If loading it stops with `Statement too long`, the logo was saved before Keeper limited its size: upload it again under **Settings → Branding**, publish and export again. Preserve the binding on redeploy. Keep the prior Worker version for rollback. Rolling back code does not roll back data. A Worker version from before roles ignores them: after such a rollback every member, including a writer, can publish until you restore the newer version, and changes made meanwhile get no history entry. Once a translation is published, see [Rolling back](#rolling-back) first.
 
 ## How search works
 
