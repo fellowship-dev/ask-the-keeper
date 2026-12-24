@@ -66,7 +66,7 @@ It works on the HTML of any help center. For Markdown, change it by hand into wh
 | Heading | One level. A lower heading takes the words of the one above it when that has no text of its own, unless it carries its number: 1.1 under 1. |
 | Numbered step | A paragraph that starts with its number in bold, and its bullets after it |
 | Bullets inside a bullet | One line: "Fuel and gas: petrol cans (even when empty); camping gas" |
-| Table with one row of headings, no merged cells and no list in a cell | The same table, without a warning, because every value keeps its place |
+| Table with one row of headings, rows of one length, no merged cells and no list in a cell | The same table, without a warning, because every value keeps its place |
 | Any other table | One bullet per row that names every column. Under a merged heading: "Price per person, Adult: €14" |
 | Fold-out section | A section with its own heading |
 | Contents list of the page | Left out. The help center makes its own |

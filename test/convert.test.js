@@ -1,3 +1,6 @@
+// To repeat the comparison with a browser's tree: build random HTML from a list of tags with some hidden or struck out and some
+// ends missing, number its words, and read it with convert() and with parse5's parseFragment(div, html). A word under a hidden or
+// struck-out element there must be in the warnings and not in the body, and every other word in the body.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {execFile} from 'node:child_process'
@@ -69,6 +72,39 @@ test('a table keeps every value with its row and column, also under merged headi
   assert.equal(from('<table><tr><th>Only</th><th>headings</th></tr></table>').body, '- **Only:** headings')
   // A number of columns nobody can mean does not stop the script.
   assert.match(from('<table><tr><td colspan="999999999">A</td><td rowspan="999999999">B</td></tr></table>').body, /A.*B/s)
+})
+
+test('a cell that is hidden or struck out leaves the others under their headings', () => {
+  const table = (...rows) => '<table>'+rows.map(row => '<tr>'+row+'</tr>').join('')+'</table>'
+  const head = '<th>Fare</th><th>Old price</th><th>Price</th>'
+  for (const style of ['text-decoration:line-through','visibility:hidden','visibility:collapse','opacity:0','font-size:0']) {
+    const result = from(table(head, '<td>Saver</td><td style="'+style+'">€25</td><td>€20</td>'))
+    assert.equal(result.body, '| Fare | Old price | Price |\n| --- | --- | --- |\n| Saver |  | €20 |')
+    assert.match(result.warnings[0].text, /€25/)
+    assert.match(markup(result.body), /Saver<\/th><td><\/td><td>€20/)
+  }
+  assert.equal(from(table('<th style="visibility:hidden"></th><th>Adult</th><th>Child</th>', '<td>Saver</td><td>€12</td><td>€6</td>')).body, '|  | Adult | Child |\n| --- | --- | --- |\n| Saver | €12 | €6 |')
+  // Without its place in one row, the row is shorter than the others.
+  const gone = from(table(head, '<td>Saver</td><td style="display:none">€25</td><td>€20</td>'))
+  assert.match(gone.body, /^- \*\*Saver:\*\*/)
+  assert.deepEqual(kinds(gone), ['hidden','table'])
+  assert.equal(from(table(head, '<td>Saver</td><td>€25</td><td>€20</td>', '').replace('<tr></tr>', '<tr style="visibility:collapse"><td>Staff</td><td>1</td><td>2</td></tr>')).warnings[0].kind, 'hidden')
+  for (const col of ['<col style="visibility:collapse">','<colgroup style="visibility: collapse"><col></colgroup>']) {
+    const result = from(table(head, '<td>Saver</td><td>€25</td><td>€20</td>').replace('<table>', '<table>'+col))
+    assert.match(result.body, /^- \*\*Saver:\*\*/)
+    assert.deepEqual(kinds(result), ['style','table'])
+  }
+})
+
+test('a table in a heading, a foot written first and lines in a cell keep their words', () => {
+  const rows = '<tr><th>Fare</th><th>Price</th></tr><tr><td>Saver</td><td>€12</td></tr>'
+  assert.equal(from('<h2><table>'+rows+'</table></h2><p>One.</p>').body, '## Saver: Price: €12\n\nOne.')
+  assert.equal(from('<details><summary><table>'+rows+'</table></summary>One.</details>').body, '## Saver: Price: €12\n\nOne.')
+  assert.match(from('<table><thead><tr><th>Fare</th><th>Price</th></tr></thead><tfoot><tr><td>All</td><td>€9</td></tr></tfoot><tbody><tr><td>Saver</td><td><p>€12</p><p>€6 for a<br>child</p></td></tr></tbody></table>').body,
+    /\| Saver \| €12; €6 for a; child \|\n\| All \| €9 \|$/)
+  assert.match(from('<table><tr><th>More than<br>a day</th><th>Price</th></tr><tr><td>Yes</td><td>1</td></tr></table>').body, /^\| More than a day \|/)
+  assert.deepEqual(kinds(from('<table><tr><th>A</th><th>B</th></tr><tr><td rowspan="0">1</td><td>2</td></tr></table>')), ['table','merged'])
+  assert.equal(from('<table><tr><th>Phone</th><td></td></tr><tr><td>Sat</td><td>8</td></tr></table>').body, '- Phone\n- **Sat:** 8')
 })
 
 test('a list inside a bullet stays with its words', () => {
@@ -249,6 +285,9 @@ test('what leaves the guide is named in a warning, wherever it stands', async t 
     ['text without a size','<p style="opacity:0.5">Open <span style="font-size:0px">4471</span></p>','hidden','4471','Open'],
     ['a style block that strikes out','<style>.old{text-decoration:line-through}</style><p>One.</p>','style','.old','One.'],
     ['text for readers without scripts','<p>One.</p><noscript>Call us.</noscript>','noscript','Call us.','One.\n\nCall us.'],
+    ['a dialog that is closed','<p>One.</p><dialog>4471</dialog><dialog open>Two.</dialog>','hidden','4471','One.\n\nTwo.'],
+    ['a comment with an odd end','<p>One <!-- 4471 --!>two</p><p hidden>4472</p>','hidden','4472','One two'],
+    ['a comment without an end','<p>One.</p><!-- <p>Two.</p>','broken','Two.','One.\n\n<!--\n\nTwo.'],
     ['a script in code','<p><code>abc<script>show()</script></code></p>','script','show()','`abc`'],
     ['text inside a video','<video src="https://v.example/a.mp4"><p>Bring your ticket.</p></video>','embed','Bring your ticket.','[v.example](https://v.example/a.mp4)'],
     ['a link inside an object','<object data="/a.swf"><a href="/a.pdf">Read it</a></object>','embed','/a.pdf',''],

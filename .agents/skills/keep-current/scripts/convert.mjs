@@ -34,7 +34,7 @@ const kinds = {
   link:['link removed','links removed'],
   guess:['link matched without its query','links matched without their query'],
   form:['form field left out','form fields left out'],
-  style:['style block that hides something','style blocks that hide something'],
+  style:['style that hides something','styles that hide something'],
   noscript:['text for readers without scripts','texts for readers without scripts'],
   script:['script left out','scripts left out'],
   broken:['piece of broken HTML','pieces of broken HTML'],
@@ -90,21 +90,29 @@ function decode(text, inAddress) {
 }
 
 // What the old page did not show, or showed as no longer true.
-const isHidden = ({tag, attrs}) => tag === 'template' || tag === 'title' || 'hidden' in attrs ||
-  /(?<![\w-])(display\s*:\s*none|visibility\s*:\s*hidden|(opacity|font-size)\s*:\s*0(\.0+)?(?![\d.]))/i.test(attrs.style ?? '')
+// The first kind leaves no gap on the page, the second keeps its place.
+const isGone = ({tag, attrs}) => tag === 'template' || tag === 'title' || tag === 'dialog' && !('open' in attrs) || 'hidden' in attrs ||
+  /(?<![\w-])display\s*:\s*none/i.test(attrs.style ?? '')
+const isHidden = node => isGone(node) ||
+  /(?<![\w-])(visibility\s*:\s*(hidden|collapse)|(opacity|font-size)\s*:\s*0(\.0+)?(?![\d.]))/i.test(node.attrs.style ?? '')
 const isStruck = ({tag, attrs}) => ['s','strike','del'].includes(tag) || /text-decoration[^;]*line-through/i.test(attrs.style ?? '')
 
 // Tags, text and nothing else: [{text}] and [{tag, close, attrs, source, content}].
 function* tokens(html, warn) {
   const attribute = /[\s/]*([^\s/>=][^\s/>=]*)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>"'][^\s>]*))?/y
+  const comment = /<!--(?:-?>|[^]*?--!?>)/y
   let at = 0, text = 0
   while ((at = html.indexOf('<', at)) >= 0) {
     const start = at, [, slash, name] = /^<(\/?)([a-z][^\s/>]*)/i.exec(html.slice(at, at+80)) ?? []
     let end
-    if (html.startsWith('<!--', at)) end = html.indexOf('-->', at+2)+3
+    if (html.startsWith('<!--', at)) {
+      comment.lastIndex = at
+      end = comment.test(html) ? comment.lastIndex : 0
+      if (!end) warn('broken', 'A comment that never ends hid the rest of the old page: '+html.slice(at, at+200))
+    }
     else if (name || /[!?/]/.test(html[at+1] ?? '')) end = html.indexOf('>', at)+1
     // A sign such as in `a < b`, or a tag or comment that never ends, is text.
-    if (!end || end === 2) { at++; continue }
+    if (!end) { at++; continue }
     const attrs = {}
     if (name) {
       attribute.lastIndex = at+name.length+slash.length+1
@@ -263,7 +271,12 @@ function parse(html, warn) {
       if (!find(words('table'), words('template'))) return
       pop(find(homes[tag], none)+1)
       if (/^t[dh]$/.test(tag) && top().tag !== 'tr') open({tag:'tr', attrs:{}, kids:[]})
-      return /^col/.test(tag) ? undefined : open(node)
+      if (!/^col/.test(tag)) return open(node)
+      if (/visibility\s*:\s*collapse/i.test(node.attrs.style ?? '')) {
+        top().collapsed = true
+        warn('style', 'A table hides a column, whose values stand in this text. Compare it with the old table: '+node.source)
+      }
+      return
     }
     if (['html','head','body'].includes(tag) && stack.length > 1) return
     if (tag === 'form' && (form || tableFrame.has(top().tag))) return
@@ -390,6 +403,8 @@ export function convert({html, title = '', url, updated = '', note = '', settled
       if (kind) {
         const held = contents(kid)
         if (held) warn(kind, (kind === 'hidden' ? 'Left out what the old page hid: ' : 'Left out struck-out text: ')+held)
+        // An empty cell keeps the others under their headings.
+        if (/^t[dh]$/.test(kid.tag) && !isGone(kid)) { kid.kids = []; return true }
       }
       else if (kid.tag === 'script') warn('script', 'Left out a script, which may have shown something: '+(kid.attrs.src ?? kid.content.trim().slice(0,200)))
       else if (kid.tag === 'style') { const rules = {attrs:{style:kid.content}}; if (isHidden(rules) || isStruck(rules)) warn('style', 'A style block hides or strikes out parts of the old page, which stand in this text if it has any: '+kid.content.trim().slice(0,200)) }
@@ -532,7 +547,8 @@ export function convert({html, title = '', url, updated = '', note = '', settled
 
   function tabular(node, out, at) {
     const rows = [], captions = []
-    const gather = (part, head) => part.kids.forEach(kid => {
+    const last = kid => kid.tag === 'tfoot'
+    const gather = (part, head) => [...part.kids.filter(kid => !last(kid)), ...part.kids.filter(last)].forEach(kid => {
       if (kid.tag === 'tr') rows.push({head, cells:kid.kids.filter(cell => /^t[dh]$/.test(cell.tag))})
       else if (/^t(head|body|foot)$/.test(kid.tag)) gather(kid, kid.tag === 'thead')
       else captions.push(kid)
@@ -544,13 +560,16 @@ export function convert({html, title = '', url, updated = '', note = '', settled
     if (rows.flatMap(row => row.cells).length === 1) return out.blocks.push(...render({kids:rows.flatMap(row => row.cells)[0].kids}, at))
     let grid = rows.map(() => [])
     let merged = false
+    // Lines of a value are parts of it. Those of a heading are only wrapped.
+    const value = (cell, glue) => render({kids:cell.kids}, {within:'bullet'}).flatMap(block => block.items ? oneLine(block) : block.text.split('\n'))
+      .reduce((text, line) => text+(line.startsWith(P) || new RegExp('[,;:.!?…'+P+']'+B+'?$').test(text) ? ' ' : glue)+line, '').slice(glue.length)
     rows.forEach((row, y) => {
       let x = 0
       for (const cell of row.cells) {
         while (grid[y][x]) x++
         const span = name => Math.min(Math.max(parseInt(cell.attrs[name]) || 1, 1), 100)
-        const text = flat(cell), entry = {text, head:cell.tag === 'th', strong:new RegExp('^'+B+'[^'+B+']*'+B+'$').test(text)}
-        merged ||= span('colspan')*span('rowspan') > 1
+        const text = value(cell, cell.tag === 'th' || row.head || !y ? ' ' : '; '), entry = {text, head:cell.tag === 'th', strong:new RegExp('^'+B+'[^'+B+']*'+B+'$').test(text)}
+        merged ||= span('colspan')*span('rowspan') > 1 || parseInt(cell.attrs.rowspan) === 0
         for (let down = 0; down < span('rowspan') && y+down < rows.length; down++) {
           for (let right = 0; right < span('colspan'); right++) grid[y+down][x+right] ??= entry
         }
@@ -562,15 +581,15 @@ export function convert({html, title = '', url, updated = '', note = '', settled
     grid = grid.map(row => Array.from(row, cell => cell ?? blank))
     const width = Math.max(0, ...grid.map(row => row.length))
     const whole = row => width > 1 && row.length === width && row.every(cell => cell === row[0])
-    const isHead = (row, y) => rows[y].head || row.some(cell => cell.text) && (row.every(cell => cell.head || !cell.text) || !y && row.every(cell => cell.strong || cell.head || !cell.text))
+    const isHead = (row, y) => rows[y].head || row.some(cell => cell.text) && (row.slice(1).some(cell => cell.text) || row.every(cell => cell.head)) && (row.every(cell => cell.head || !cell.text) || !y && row.every(cell => cell.strong || cell.head || !cell.text))
     let first = 0
     while (first < grid.length && isHead(grid[first], first)) first++
     if (first === grid.length) first = 0
     const heads = grid.slice(0, first).filter(row => !whole(row))
     // Row for row and cell for cell the same, so there is nothing for a reviewer to compare and no warning.
     const parts = node => every(node, inner => ['ul','ol','dl','table'].includes(inner.tag)).length > 0
-    if (first === 1 && !merged && width > 1 && at.within !== 'bullet' && !rows.some(row => row.cells.some(parts))) {
-      return out.blocks.push({type:'table', rows:grid.filter(row => row.length).map((row, y) => row.map(cell => y ? cell.text : unmarked(cell.text)))})
+    if (first === 1 && !merged && !node.collapsed && width > 1 && grid.every(row => row.length === width) && at.within !== 'bullet' && !at.heading && !rows.some(row => row.cells.some(parts))) {
+      return out.blocks.push({type:'table', rows:grid.map((row, y) => row.map(cell => y ? cell.text : unmarked(cell.text)))})
     }
     const name = x => [...new Set(heads.map(row => row[x]).filter(Boolean))].map(cell => unmarked(cell.text)).filter(Boolean).join(', ')
     let items
@@ -599,7 +618,7 @@ export function convert({html, title = '', url, updated = '', note = '', settled
   }
 
   function heading(node, out, at, level) {
-    const [first, ...rest] = render(node, at.within ? at : {})
+    const [first, ...rest] = render(node, {within:at.within, heading:true})
     if (!first) return
     const line = first.items ? oneLine(first) : first.text.replace(/\n/g, ' ')
     const text = tidy(unmarked(line).replace(new RegExp(P+'[^'+P+']*'+P, 'g'), image => { rest.unshift({type:'p', text:image}); return '' })
