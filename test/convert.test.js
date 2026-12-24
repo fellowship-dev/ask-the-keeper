@@ -52,7 +52,14 @@ test('a table keeps every value with its row and column, also under merged headi
   assert.deepEqual(kinds(result), ['table','merged'])
   assert.match(text(result,'table'), /“Group size”/)
   // The first row is the heading when all of it is bold. Values keep their commas.
-  assert.equal(from('<table><tr><td><b>Fare</b></td><td><b>Changes</b></td></tr><tr><td>Saver</td><td>Free, once</td></tr></table>').body, '- **Saver:** Changes: Free, once')
+  const simple = from('<table><tr><td><b>Fare</b></td><td><b>Changes</b></td></tr><tr><td>Saver</td><td>Free,<br>once</td></tr><tr><td>A|B</td><td><a href="/hc/articles/360010000009">Ask</a> <code>x|y</code></td></tr></table>')
+  assert.deepEqual([simple.body, simple.warnings], ['| Fare | Changes |\n| --- | --- |\n| Saver | Free, once |\n| A\\|B | [Ask](/a/cancel-ticket) `x\\|y` |', []])
+  assert.match(markup(simple.body), /<th scope="col">Fare<\/th>.*<td>A\|B<\/td><td><a href="\/a\/cancel-ticket" rel="noreferrer">Ask<\/a> <code>x\|y<\/code><\/td>/)
+  // In a step it is a table too. In a bullet, or with a list in a cell, it stays on lines of its own kind.
+  const prices = '<table><tr><th>Fare</th><th>Price</th></tr><tr><td>Saver</td><td>€12</td></tr></table>'
+  assert.equal(from('<ol><li>'+prices+'</li></ol>').body, '**1.**\n\n| Fare | Price |\n| --- | --- |\n| Saver | €12 |')
+  assert.equal(from('<ul><li>'+prices+'</li></ul>').body, '- **Saver:** Price: €12')
+  assert.equal(from(prices.replace('€12', '<ul><li>€12</li><li>€14</li></ul>')).body, '- **Saver:** Price: €12; €14')
   assert.equal(from('<table><tr><td>Saturday</td><td>08:00</td></tr><tr><td>Sunday</td><td>Closed</td></tr></table>').body, '- **Saturday:** 08:00\n- **Sunday:** Closed')
   // One value for several rows, a row across the table and a frame of one cell.
   assert.equal(from('<table><tr><th>Port</th><th>Day</th><th>Opens</th></tr><tr><td rowspan="2">Merrin</td><td>Sat</td><td>8</td></tr><tr><td>Sun</td><td>9</td></tr><tr><td colspan="3">Closed in January</td></tr></table>').body,
@@ -177,21 +184,23 @@ test('broken HTML loses no word', () => {
     // The words outside the tags, and of the two tags that hide some.
     for (const [word] of html.replace(/<\/?[a-z][a-z0-9]*(\s[a-z]+="[^"<]*")*>/gi, ' ').matchAll(said)) assert.ok(kept.includes(word), word+' of '+html+' in '+kept)
   }
-  const deep = from('<div>'.repeat(5000)+'<ul><li>'.repeat(5000)+'Deep')
-  assert.match(deep.body, /Deep/)
+  assert.throws(() => from('<div>'.repeat(200)+'<div hidden>4471</div>'), /more than 200 elements inside each other/)
+  assert.match(from('<svg>'+'<path/>'.repeat(300)+'</svg><p>Icon</p>').body, /^Icon$/)
 })
 
 test('the reason fits a draft, with the note and the age of the text first', () => {
-  const html = '<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table><img src="/a.png"><p>As shown above.</p>'
+  const html = '<table><tr><td>1</td><td>2</td></tr></table><img src="/a.png"><p>As shown above.</p>'
   assert.equal(from(html, {updated:'2022-03-14T08:00:00Z', note:'Contradicts Cancel your ticket: refund until 48 hours.'}).reason,
     'Contradicts Cancel your ticket: refund until 48 hours. Moved from the old help center, last changed 2022-03-14. Not compared with the product. Check: 1 sentence that points at something missing, 1 picture left out, 1 table now bullets.')
-  const full = from(html, {note:'x'.repeat(200)}).reason
-  assert.match(full, /something missing and more\.$|Not compared with the product\.$/)
+  const full = from(html, {note:'x'.repeat(190)}).reason
+  assert.match(full, /Not compared with the product\. Check the warnings\.$/)
+  assert.match(from(html, {note:'x'.repeat(150)}).reason, /Check: 1 sentence that points at something missing.* and more\.$/)
   assert.equal(evidence(full).reason, full)
   const settled = from(html, {settled:['table','points']})
   assert.match(settled.reason, /Check: 1 picture left out\.$/)
   assert.equal(settled.warnings.length, 3)
   assert.throws(() => from(html, {settled:['tables']}), /`settled` holds kinds of warnings, not tables: long, points/)
+  for (const kind of ['hidden','struck','style','broken','picture','embed','form','script']) assert.throws(() => from(html, {settled:[kind]}), new RegExp('cannot take '+kind))
   assert.throws(() => evidence('x'.repeat(maximum.reason+1)))
   assert.throws(() => from(html, {note:'x'.repeat(300)}), /`note` is \d+ characters too long/)
   assert.equal(maximum.body, limits.body)
@@ -208,6 +217,7 @@ test('an address of the wrong kind stops the script, and the command prints JSON
   const both = await run(JSON.stringify({links:{'/b':'/a/boats'}, articles:[{html:'<a href="/b">Boats</a>', url}, {html:'<p>Two</p>', url}]}))
   assert.deepEqual(JSON.parse(both.stdout).map(one => [one.url, one.body]), [[url, '[Boats](/a/boats)'], [url, 'Two']])
   assert.match((await run(JSON.stringify({articles:[{html:'<p>One</p>'}, {title:'Two'}]}))).stderr, /^Article 2 \(Two\): Give the HTML/)
+  assert.match((await run(JSON.stringify({settled:['table'], articles:[]}))).stderr, /`settled` inside each article/)
   const refused = await run('{}')
   assert.deepEqual([refused.code, refused.stderr], [1, 'Give the HTML of the article as `html`.\n'])
 })
@@ -229,6 +239,16 @@ test('what leaves the guide is named in a warning, wherever it stands', async t 
     ['struck out in code','<p><code><s>OLD</s>NEW</code></p>','struck','OLD','`NEW`'],
     ['struck out in a code block','<pre><del>OLD</del>NEW</pre>','struck','OLD','`NEW`'],
     ['a struck-out picture','<p>One.</p><del><img src="/a.png"></del>','struck','/a.png','One.'],
+    ['a hidden block in an inline tag that ends first','<span>Open <div hidden>Staff </span>4471</div>','hidden','4471','Open'],
+    ['a hidden block in a link before the next link','<a>Open <div hidden>Staff <a>4471</a></div></a>','hidden','4471','Open'],
+    ['a hidden block in bold that ends first','<b>Open <div hidden>Staff </b>4471</div>','hidden','4471','**Open**'],
+    ['struck-out text that goes on in the next paragraph','<p>Now €20 <s>was</p><p>€25</s></p>','struck','€25','Now €20'],
+    ['a hidden button without an end','<p>Open</p><button hidden>Staff 4471','hidden','4471','Open'],
+    ['a hidden frame without an end','<p>Open</p><iframe hidden>Staff 4471','hidden','4471','Open'],
+    ['text without opacity','<p>Open <span style="opacity: 0">4471</span></p>','hidden','4471','Open'],
+    ['text without a size','<p style="opacity:0.5">Open <span style="font-size:0px">4471</span></p>','hidden','4471','Open'],
+    ['a style block that strikes out','<style>.old{text-decoration:line-through}</style><p>One.</p>','style','.old','One.'],
+    ['text for readers without scripts','<p>One.</p><noscript>Call us.</noscript>','noscript','Call us.','One.\n\nCall us.'],
     ['a script in code','<p><code>abc<script>show()</script></code></p>','script','show()','`abc`'],
     ['text inside a video','<video src="https://v.example/a.mp4"><p>Bring your ticket.</p></video>','embed','Bring your ticket.','[v.example](https://v.example/a.mp4)'],
     ['a link inside an object','<object data="/a.swf"><a href="/a.pdf">Read it</a></object>','embed','/a.pdf',''],
@@ -260,6 +280,8 @@ test('an address with a query leads to its own guide or to none', () => {
   const result = from(html, {links:table})
   assert.equal(result.body, '[A](/a/first) [B](/a/second) C [D](/a/tickets)')
   assert.match(text(result,'link'), /id=14/)
+  assert.match(text(result,'guess'), /“D” led to .*from=mail#fees and now opens \/a\/tickets/)
+  assert.equal(result.warnings.length, 2)
   // Another article of the same script is not a place on this page.
   assert.equal(from('<a href="/faq.php?id=13#top">B</a>', {url:'https://help.ferry.example/faq.php?id=12', links:table}).body, '[B](/a/second)')
   assert.equal(from('<a href="/faq?x#a">B</a>', {url:undefined, links:{'/faq':'/a/faq'}}).body, '[B](/a/faq)')
@@ -271,11 +293,11 @@ test('an address with a query leads to its own guide or to none', () => {
 test('no mark of the format comes from text that was typed', () => {
   const words = body => markup(body).replaceAll('\u2060', '').replaceAll('`', '&#39;')
   for (const mark of ['## Heading','- Bullet','* Not on Sundays','**bold**','`code`','[a](https://ferry.example)','[a](/a/ferry)',
-    '![a](/media/a.png)','![a](/media/a.webm)','!flow A | B | C']) {
+    '![a](/media/a.png)','![a](/media/a.webm)','!flow A | B | C','| A | B |\n| --- | :-: |\n| 1 | 2 |','A | B\n-|-']) {
     // It is a mark when the format shows it as something else than a paragraph with these signs.
-    const paragraph = '<p>'+mark.replaceAll('`', '&#39;')+'</p>'
+    const paragraph = '<p>'+mark.replaceAll('`', '&#39;').replaceAll('\n', '<br>')+'</p>'
     assert.notEqual(words(mark), paragraph, mark)
-    const result = from('<p>'+mark+'</p>')
+    const result = from('<p>'+mark.replaceAll('\n', '<br>')+'</p>')
     assert.equal(words(result.body), paragraph, mark)
     assert.deepEqual(kinds(result), ['sign'], mark)
   }

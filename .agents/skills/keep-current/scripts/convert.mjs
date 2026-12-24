@@ -9,7 +9,8 @@
 //             Without it nothing says which links lead there, and they stay as they are
 //   updated   when the old text was last changed, such as 2022-03-14
 //   note      what the reviewer has to know first, in your words. It opens the reason
-//   settled   the kinds of warning you repaired, or compared and found right, such as ["table"]. The reason leaves them out
+//   settled   the kinds of warning you repaired, or compared and found right, such as ["table"]. The reason leaves them out.
+//             What did not move or was hidden always stays in it
 //   links     {"OLD ADDRESS": "/a/NEW-ADDRESS"} for every article that moves
 //   pictures  {"OLD ADDRESS": "![What it shows](/media/FILE.png)"} for every picture you added
 //
@@ -31,8 +32,10 @@ const kinds = {
   picture:['picture left out','pictures left out'],
   embed:['video or map','videos or maps'],
   link:['link removed','links removed'],
+  guess:['link matched without its query','links matched without their query'],
   form:['form field left out','form fields left out'],
   style:['style block that hides something','style blocks that hide something'],
+  noscript:['text for readers without scripts','texts for readers without scripts'],
   script:['script left out','scripts left out'],
   broken:['piece of broken HTML','pieces of broken HTML'],
   merged:['table with merged cells','tables with merged cells'],
@@ -46,16 +49,19 @@ const kinds = {
   code:['code block','code blocks']
 }
 
+// A repair does not settle these: a reviewer has to know them.
+const lasting = new Set(['hidden','struck','style','broken','picture','embed','form','script'])
+
 // ---- Reading HTML
 
 const words = text => new Set(text.split(' '))
 const voids = words('area base br col embed hr img input link meta param source track wbr')
 // Their content is never markup.
-const raw = words('script style iframe title xmp')
+const raw = words('script style iframe textarea title xmp')
 const blocks = words('address article aside blockquote body center dd details dialog div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr html li main nav ol p pre section summary table ul')
 const inlines = words('a abbr acronym b bdi bdo big caption cite code col colgroup data del dfn em font head i ins kbd label legend map mark meter nobr noscript output picture progress q rp rt ruby s samp small span strike strong sub sup tbody td tfoot th thead time tr tt u var')
 // What stands in them shows only when they fail. Without an end they would take the rest of the article along.
-const holders = words('audio button canvas object select svg textarea video')
+const holders = words('audio button canvas object select svg video')
 const isHeading = tag => /^h[1-6]$/.test(tag)
 
 // The named characters of Latin-1 in their order from 160, then the others an editor writes.
@@ -82,6 +88,11 @@ function decode(text, inAddress) {
     return code && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : '\ufffd'
   })
 }
+
+// What the old page did not show, or showed as no longer true.
+const isHidden = ({tag, attrs}) => tag === 'template' || tag === 'title' || 'hidden' in attrs ||
+  /(?<![\w-])(display\s*:\s*none|visibility\s*:\s*hidden|(opacity|font-size)\s*:\s*0(\.0+)?(?![\d.]))/i.test(attrs.style ?? '')
+const isStruck = ({tag, attrs}) => ['s','strike','del'].includes(tag) || /text-decoration[^;]*line-through/i.test(attrs.style ?? '')
 
 // Tags, text and nothing else: [{text}] and [{tag, close, attrs, source, content}].
 function* tokens(html, warn) {
@@ -113,13 +124,15 @@ function* tokens(html, warn) {
     if (start > text) yield {text:html.slice(text, start)}
     if (name) {
       const tag = name.toLowerCase(), token = {tag, close:!!slash, attrs, source:html.slice(start, end), content:''}
-      if (holders.has(tag)) token.alone = !new RegExp('</'+tag+'[\\s>]', 'i').test(html.slice(end))
+      const gone = isHidden(token) || isStruck(token)
+      // Hidden, it does take the rest along, as in a browser.
+      if (holders.has(tag) && !gone) token.alone = token.source.endsWith('/>') && tag === 'svg' || !new RegExp('</'+tag+'[\\s>]', 'i').test(html.slice(end))
       if (raw.has(tag) && !slash) {
         const closing = new RegExp('</'+tag+'\\s*>', 'gi')
         closing.lastIndex = end
         const match = closing.exec(html)
         // Without an end the text after it stays, where a browser would hide all of it.
-        if (match) { token.content = html.slice(end, match.index); end = closing.lastIndex }
+        if (match || gone) { token.content = html.slice(end, match?.index); end = match ? closing.lastIndex : html.length }
       }
       yield token
     }
@@ -128,32 +141,159 @@ function* tokens(html, warn) {
   if (text < html.length) yield {text:html.slice(text)}
 }
 
-// Which open element a start tag ends, and where the search for it stops.
-const ends = {li:['li','ul ol'], dt:['dt dd','dl'], dd:['dt dd','dl'], tr:['tr','table'], td:['td th','tr table'], th:['td th','tr table'],
-  thead:['thead tbody tfoot','table'], tbody:['thead tbody tfoot','table'], tfoot:['thead tbody tfoot','table'], a:['a','td th table']}
+// The tree a browser builds, by the rules of the HTML standard for tags that are missing or out of order: 13.2.6.
+// They decide which words stand inside a hidden or struck-out part, so guessing them would publish some of those.
 const deepest = 200
+const formatting = words('a b big code em font i nobr s small strike strong tt u')
+const special = new Set([...blocks, ...words('button caption iframe noscript object select tbody td template textarea tfoot th thead title tr xmp')])
+const scope = words('caption object table td template th')
+const buttonScope = new Set([...scope, 'button']), listScope = new Set([...scope, 'ul', 'ol'])
+const implied = words('dd dt li optgroup option p rp rt')
+const rowGroups = words('tbody tfoot thead')
+const tableFrame = new Set(['table', 'tr', ...rowGroups])
+// Where each part of a table goes. A browser takes one out of any other place.
+const homes = {caption:words('table'), col:words('table'), colgroup:words('table'), tbody:words('table'), tfoot:words('table'), thead:words('table'),
+  tr:new Set(['table', ...rowGroups]), td:tableFrame, th:tableFrame}
 
 function parse(html, warn) {
   const root = {tag:'', attrs:{}, kids:[]}, stack = [root]
-  const close = (tags, stops) => {
-    const [found, stop] = [words(tags), words(stops)]
-    for (let i = stack.length-1; i > 0 && !stop.has(stack[i].tag); i--) if (found.has(stack[i].tag)) { stack.length = i; return }
+  // The formatting that is still on, with null where a cell or an object starts anew.
+  const active = []
+  let form = null
+  const none = new Set()
+  const top = () => stack.at(-1)
+  const find = (tags, stops) => {
+    for (let i = stack.length-1; i > 0; i--) {
+      if (tags.has(stack[i].tag)) return i
+      if (stops.has(stack[i].tag)) return 0
+    }
+    return 0
+  }
+  const pop = index => {
+    for (const {tag} of stack.splice(index)) if (scope.has(tag) && tag !== 'table') active.length = Math.max(active.lastIndexOf(null), 0)
+  }
+  const end = (tags, stops) => { const index = find(tags, stops); if (index) pop(index); return index }
+  // What does not belong between the cells of a table stands before it.
+  const place = (node, parent = top()) => {
+    const fits = typeof node === 'string' ? !node.trim() : Object.hasOwn(homes, node.tag) || ['script','style','template'].includes(node.tag)
+    if (!tableFrame.has(parent.tag) || fits) return parent.kids.push(node)
+    let index = stack.lastIndexOf(parent)
+    while (stack[index].tag !== 'table') index--
+    const {kids} = stack[index-1], at = kids.indexOf(stack[index])
+    kids.splice(at < 0 ? kids.length : at, 0, node)
+  }
+  const open = node => {
+    place(node)
+    stack.push(node)
+    if (stack.length > deepest) throw new Error('The article has more than '+deepest+' elements inside each other. Clean up its HTML first.')
+    if (scope.has(node.tag) && node.tag !== 'table') active.push(null)
+    if (formatting.has(node.tag)) {
+      const same = active.slice(active.lastIndexOf(null)+1).filter(other => other.source === node.source)
+      if (same.length > 2) active.splice(active.indexOf(same[0]), 1)
+      active.push(node)
+    }
+  }
+  // Formatting that a block cut off goes on in the next one. Only what takes text out of the guide matters for that.
+  const resume = () => {
+    for (let i = active.lastIndexOf(null)+1; i < active.length; i++) {
+      if (stack.includes(active[i]) || !isHidden(active[i]) && !isStruck(active[i])) continue
+      const again = {...active[i], kids:[]}
+      place(again)
+      stack.push(active[i] = again)
+    }
+  }
+  const endInline = tag => {
+    for (let i = stack.length-1; i > 0; i--) {
+      if (stack[i].tag === tag) return pop(i)
+      if (special.has(stack[i].tag)) return
+    }
+  }
+  // The end of formatting inside a block that started within it: the block stays open, without the formatting.
+  const endFormatting = tag => {
+    for (let round = 0; round < 8; round++) {
+      const at = active.findLastIndex((node, i) => node?.tag === tag && i > active.lastIndexOf(null))
+      if (at < 0) return round ? undefined : endInline(tag)
+      const node = active[at], from = stack.indexOf(node)
+      if (from < 0) return void active.splice(at, 1)
+      if (stack.slice(from+1).some(inner => scope.has(inner.tag))) return
+      const to = stack.findIndex((inner, i) => i > from && special.has(inner.tag))
+      active.splice(at, 1)
+      if (to < 0) return pop(from)
+      const block = stack[to], parent = stack[from-1], {kids} = stack[to-1]
+      kids.splice(kids.indexOf(block), 1)
+      const between = []
+      let last = block, bookmark = at
+      stack.slice(from+1, to).reverse().forEach((inner, distance) => {
+        const index = active.indexOf(inner)
+        if (index < 0) return
+        if (distance > 2) { active.splice(index, 1); if (index < bookmark) bookmark--; return }
+        const again = {...inner, kids:[last]}
+        if (last === block) bookmark = index+1
+        active[index] = last = again
+        between.unshift(again)
+      })
+      place(last, parent)
+      const rest = {...node, kids:block.kids}
+      block.kids = [rest]
+      active.splice(bookmark, 0, rest)
+      stack.splice(from, to-from+1, ...between, block, rest)
+    }
+  }
+  const endTag = tag => {
+    const one = new Set([tag])
+    if (formatting.has(tag)) endFormatting(tag)
+    else if (tag === 'p') { if (!end(one, buttonScope)) place({tag, attrs:{}, kids:[]}) }
+    else if (tag === 'li') end(one, listScope)
+    else if (isHeading(tag)) end(words('h1 h2 h3 h4 h5 h6'), scope)
+    else if (tag === 'table' || Object.hasOwn(homes, tag)) end(one, words('table template'))
+    else if (tag === 'template') end(one, none)
+    else if (tag === 'form') {
+      const index = form ? stack.indexOf(form) : 0
+      form = null
+      if (index < 1 || stack.slice(index+1).some(inner => scope.has(inner.tag))) return
+      while (implied.has(top().tag)) pop(stack.length-1)
+      stack.splice(index, 1)
+    } else if (['html','head','body'].includes(tag)) return
+    else if (blocks.has(tag) || tag === 'button' || tag === 'object') end(one, scope)
+    else endInline(tag)
+  }
+  const startTag = node => {
+    const {tag} = node
+    if (Object.hasOwn(homes, tag)) {
+      if (!find(words('table'), words('template'))) return
+      pop(find(homes[tag], none)+1)
+      if (/^t[dh]$/.test(tag) && top().tag !== 'tr') open({tag:'tr', attrs:{}, kids:[]})
+      return /^col/.test(tag) ? undefined : open(node)
+    }
+    if (['html','head','body'].includes(tag) && stack.length > 1) return
+    if (tag === 'form' && (form || tableFrame.has(top().tag))) return
+    if (['li','dd','dt'].includes(tag)) {
+      const same = tag === 'li' ? words('li') : words('dd dt')
+      for (let i = stack.length-1; i > 0; i--) {
+        if (same.has(stack[i].tag)) { pop(i); break }
+        if (special.has(stack[i].tag) && !['address','div','p'].includes(stack[i].tag)) break
+      }
+    }
+    if (tag === 'table' && tableFrame.has(top().tag)) end(words('table'), none)
+    if (blocks.has(tag)) end(words('p'), buttonScope)
+    if (isHeading(tag) && isHeading(top().tag)) pop(stack.length-1)
+    if (tag === 'button') end(words('button'), scope)
+    if (/^opt/.test(tag) && top().tag === 'option') pop(stack.length-1)
+    if (tag === 'a' && active.slice(active.lastIndexOf(null)+1).some(other => other.tag === 'a')) endFormatting('a')
+    if (!blocks.has(tag) && !['script','style','template','title'].includes(tag)) resume()
+    if (tag === 'form') form = node
+    const drawing = node.source.endsWith('/>') && find(words('svg math'), none)
+    if (voids.has(tag) || raw.has(tag) || node.alone || drawing) place(node)
+    else open(node)
   }
   for (const token of tokens(html, warn)) {
-    const {tag} = token
-    if (!tag) {
-      const text = clean(decode(token.text))
+    if (!token.tag) {
       for (const [name] of token.text.matchAll(/&[a-z][a-z0-9]*;/gi)) if (!Object.hasOwn(names, name.slice(1,-1))) warn('broken', 'Unknown character code '+name)
-      stack.at(-1).kids.push(text)
-    } else if (token.close && tag !== 'br') {
-      close(tag, tag === 'li' ? 'ul ol table' : tag === 'tr' || /^t(able|head|body|foot)$/.test(tag) ? '' : /^t[dh]$/.test(tag) ? 'table' : 'td th table')
-    } else {
-      if (blocks.has(tag)) close('p', 'td th table')
-      if (Object.hasOwn(ends, tag)) close(...ends[tag])
-      const node = {...token, kids:[]}
-      stack.at(-1).kids.push(node)
-      if (!voids.has(tag) && !raw.has(tag) && !token.alone && stack.length < deepest) stack.push(node)
-    }
+      const text = clean(decode(token.text))
+      if (text.trim()) resume()
+      place(text)
+    } else if (token.close && token.tag !== 'br') endTag(token.tag)
+    else startTag({...token, kids:[]})
   }
   return root
 }
@@ -166,9 +306,6 @@ const plain = node => source(node).replace(/\s+/g, ' ').trim()
 const media = ({attrs}) => attrs['data-src'] || attrs['data-original'] || attrs['data-lazy-src'] || attrs.src || attrs.data || attrs.srcset?.trim().split(/[\s,]/)[0]
 // The words of a part and the addresses in it, for a warning about all of it.
 const contents = node => [plain(node) || node.content?.trim(), ...every(node, kid => media(kid) || kid.attrs.href).map(kid => media(kid) || kid.attrs.href)].filter(Boolean).join(' ')
-
-const isHidden = ({tag, attrs}) => tag === 'template' || tag === 'title' || 'hidden' in attrs || /display\s*:\s*none|visibility\s*:\s*hidden/i.test(attrs.style ?? '')
-const isStruck = ({tag, attrs}) => ['s','strike','del'].includes(tag) || /text-decoration[^;]*line-through/i.test(attrs.style ?? '')
 
 // ---- Writing a guide
 
@@ -197,6 +334,8 @@ function typed(text, isLine, warn) {
     let safe = piece.replace(/\*(?=\*)/g, '*'+joiner).replace(/\](?=\((?:https?:|\/))/gi, ']'+joiner)
     if (ticks) safe = safe.replaceAll('`', "'")
     if (isLine && !index) safe = safe.replace(/^(#(?=# )|!(?=flow )|[*-](?= ))/, '$1'+joiner)
+      // Under a line with a pipe, a line of dashes with one would make a table of both.
+      .replace(/^(?=.*\|)([|:\s]*-)(?=[-|:\s]*$)/, '$1'+joiner)
     return safe
   }).join('')
   if (kept !== text) warn('sign', 'Signs that are marks here were made plain, with an invisible character or an apostrophe: '+shown(text))
@@ -217,6 +356,7 @@ export function convert({html, title = '', url, updated = '', note = '', settled
   for (const to of Object.values(links)) if (!local.test(to)) throw new Error('`links` leads to /a/ADDRESS, not to '+to)
   for (const line of Object.values(pictures)) if (!picture.test(line)) throw new Error('`pictures` holds lines such as ![What it shows](/media/FILE.png), not '+line)
   for (const kind of settled) if (!Object.hasOwn(kinds, kind)) throw new Error('`settled` holds kinds of warnings, not '+kind+': '+Object.keys(kinds).join(', '))
+  for (const kind of settled) if (lasting.has(kind)) throw new Error('`settled` cannot take '+kind+': a reviewer has to know it.')
   const warnings = []
   let section = ''
   const warn = (kind, text) => warnings.push({kind, text, ...(section && {section})})
@@ -252,7 +392,7 @@ export function convert({html, title = '', url, updated = '', note = '', settled
         if (held) warn(kind, (kind === 'hidden' ? 'Left out what the old page hid: ' : 'Left out struck-out text: ')+held)
       }
       else if (kid.tag === 'script') warn('script', 'Left out a script, which may have shown something: '+(kid.attrs.src ?? kid.content.trim().slice(0,200)))
-      else if (kid.tag === 'style') { if (isHidden({attrs:{style:kid.content}})) warn('style', 'A style block hides parts of the old page, which stand in this text if it has any: '+kid.content.trim().slice(0,200)) }
+      else if (kid.tag === 'style') { const rules = {attrs:{style:kid.content}}; if (isHidden(rules) || isStruck(rules)) warn('style', 'A style block hides or strikes out parts of the old page, which stand in this text if it has any: '+kid.content.trim().slice(0,200)) }
       else {
         if (isHeading(kid.tag)) section = plain(kid)
         prune(kid)
@@ -294,7 +434,9 @@ export function convert({html, title = '', url, updated = '', note = '', settled
       say(!label || bare(label) === bare(to) ? label || to : label+' ('+to+')')
     } else {
       const to = resolve(address), here = address.startsWith('#') || url && address.includes('#') && key(address) === key(url)
-      const target = here ? undefined : moved.get(key(address)) ?? moved.get(key(address, false)) ?? (web(to) ? href(to) : undefined)
+      const exact = moved.get(key(address)), loose = !here && !exact && moved.get(key(address, false))
+      if (loose && label) warn('guess', '“'+unmarked(label)+'” led to '+(to?.href ?? address)+' and now opens '+loose+', the guide for that address without its query')
+      const target = here ? undefined : exact ?? (loose || undefined) ?? (web(to) ? href(to) : undefined)
       if (target && label) out.line += link(label, target)
       else {
         say(label)
@@ -330,7 +472,7 @@ export function convert({html, title = '', url, updated = '', note = '', settled
     flush(out)
     return out.blocks
   }
-  const oneLine = block => block.items ? block.items.join('; ') : block.text.replace(/\n/g, ' ')
+  const oneLine = block => block.rows ? block.rows.at(-1).join('; ') : block.items ? block.items.join('; ') : block.text.replace(/\n/g, ' ')
   const flat = (node, at) => render({kids:node.kids}, {...at, within:'bullet'}).map(oneLine).join(' ')
 
   // A bullet with everything under it: a list inside goes behind its words, one level deeper in brackets.
@@ -364,7 +506,7 @@ export function convert({html, title = '', url, updated = '', note = '', settled
         const steps = render(item, {within:'step'})
         const mark = bold((letters && number > 0 && number < 27 ? String.fromCharCode((node.attrs.type === 'a' ? 96 : 64)+number) : number)+'.')
         if (steps.length) {
-          if (steps[0].items) steps.unshift({type:'p', text:mark})
+          if (!steps[0].text) steps.unshift({type:'p', text:mark})
           else steps[0] = {type:'p', text:mark+' '+steps[0].text}
           out.blocks.push(...steps)
         }
@@ -389,17 +531,15 @@ export function convert({html, title = '', url, updated = '', note = '', settled
   }
 
   function tabular(node, out, at) {
-    const rows = [], loose = []
+    const rows = [], captions = []
     const gather = (part, head) => part.kids.forEach(kid => {
-      if (kid.tag === 'tr') {
-        rows.push({head, cells:kid.kids.filter(cell => /^t[dh]$/.test(cell.tag))})
-        loose.push(...kid.kids.filter(cell => !/^t[dh]$/.test(cell.tag)))
-      } else if (/^t(head|body|foot)$/.test(kid.tag)) gather(kid, kid.tag === 'thead')
-      else if (!/^col(group)?$/.test(kid.tag)) loose.push(kid)
+      if (kid.tag === 'tr') rows.push({head, cells:kid.kids.filter(cell => /^t[dh]$/.test(cell.tag))})
+      else if (/^t(head|body|foot)$/.test(kid.tag)) gather(kid, kid.tag === 'thead')
+      else captions.push(kid)
     })
     gather(node, false)
-    // The caption, and anything broken HTML left between the cells.
-    out.blocks.push(...render({kids:loose}, at))
+    // parse() has put anything else before the table.
+    out.blocks.push(...render({kids:captions}, at))
     // One cell is a frame around ordinary text.
     if (rows.flatMap(row => row.cells).length === 1) return out.blocks.push(...render({kids:rows.flatMap(row => row.cells)[0].kids}, at))
     let grid = rows.map(() => [])
@@ -427,6 +567,11 @@ export function convert({html, title = '', url, updated = '', note = '', settled
     while (first < grid.length && isHead(grid[first], first)) first++
     if (first === grid.length) first = 0
     const heads = grid.slice(0, first).filter(row => !whole(row))
+    // Row for row and cell for cell the same, so there is nothing for a reviewer to compare and no warning.
+    const parts = node => every(node, inner => ['ul','ol','dl','table'].includes(inner.tag)).length > 0
+    if (first === 1 && !merged && width > 1 && at.within !== 'bullet' && !rows.some(row => row.cells.some(parts))) {
+      return out.blocks.push({type:'table', rows:grid.filter(row => row.length).map((row, y) => row.map(cell => y ? cell.text : unmarked(cell.text)))})
+    }
     const name = x => [...new Set(heads.map(row => row[x]).filter(Boolean))].map(cell => unmarked(cell.text)).filter(Boolean).join(', ')
     let items
     grid.forEach((row, y) => {
@@ -469,7 +614,6 @@ export function convert({html, title = '', url, updated = '', note = '', settled
 
   function write(node, out, at) {
     for (const kid of node.kids) {
-      // <noscript> is read like any other tag: its text may stand nowhere else, though a lazy picture can be reported twice.
       if (typeof kid === 'string') { const text = kid.replace(/\s+/g, ' '); out.line += at.bold && text.trim() ? bold(text) : text; continue }
       const {tag, attrs} = kid
       const onItsOwn = action => { flush(out); action() }
@@ -484,7 +628,7 @@ export function convert({html, title = '', url, updated = '', note = '', settled
       else if (tag === 'area') { if (attrs.href) warn('link', 'A part of a picture'+(attrs.alt ? ' “'+attrs.alt+'”' : '')+' led to '+(resolve(attrs.href)?.href ?? attrs.href)) }
       else if (['wbr','link','meta','base','source','track','param'].includes(tag)) continue
       else if (tag === 'xmp') out.line += kid.content
-      else if (['input','select','textarea','button'].includes(tag)) warn('form', 'Left out a form field or button: '+(plain(kid) || attrs.value || attrs.placeholder || attrs.type || tag))
+      else if (['input','select','textarea','button'].includes(tag)) warn('form', 'Left out a form field or button: '+(contents(kid) || attrs.value || attrs.placeholder || attrs.type || tag))
       else if (tag === 'a') anchor(kid, out, at)
       else if (tag === 'b' || tag === 'strong') write(kid, out, {...at, bold:true})
       else if (tag === 'q') { out.line += '“'; write(kid, out, at); out.line += '”' }
@@ -516,6 +660,8 @@ export function convert({html, title = '', url, updated = '', note = '', settled
       else if (tag === 'table') onItsOwn(() => tabular(kid, out, at))
       else if (blocks.has(tag)) { flush(out); write(kid, out, at); flush(out) }
       else {
+        // Its text may stand nowhere else.
+        if (tag === 'noscript' && plain(kid)) warn('noscript', 'Only readers without scripts saw this: '+plain(kid))
         if (!inlines.has(tag) && !['option','optgroup'].includes(tag)) warn('broken', 'Unknown tag, perhaps text in angle brackets: '+kid.source)
         write(kid, out, at)
       }
@@ -552,16 +698,20 @@ export function convert({html, title = '', url, updated = '', note = '', settled
   section = ''
   const body = all.map((block, index) => {
     if (block.type === 'h') section = block.text
-    const lines = (block.items ?? block.text.split('\n')).map(line => typed(line.replace(/\n/g, ' '), block.type === 'p', warn))
+    const lines = (block.rows?.flat() ?? block.items ?? block.text.split('\n')).map(line => typed(line.replace(/\n/g, ' '), block.type === 'p', warn))
     // Words such as "see below" still hold when a list, a link or a picture follows them.
-    const next = all[index+1], follows = next?.items || new RegExp('^['+L+P+']').test(next?.text ?? '')
+    const next = all[index+1], follows = next?.items || next?.rows || new RegExp('^['+L+P+']').test(next?.text ?? '')
     if (lost && block.type !== 'h') lines.forEach((line, i) => line.split(/(?<=[.!?])\s+/).forEach((sentence, j, sentences) => {
       const last = i === lines.length-1 && j === sentences.length-1
-      const leads = last && !next?.items && [...led].some(text => oneLine(block).endsWith(text))
+      const leads = last && !next?.items && !next?.rows && [...led].some(text => oneLine(block).endsWith(text))
       if (leads || !(last && follows) && !/^!?\[[^\]]*\]\([^)]*\)$/.test(sentence) && pointer.test(sentence)) {
         warn('points', 'This may point at something that did not move: '+sentence)
       }
     }))
+    if (block.rows) {
+      const line = cells => '| '+cells.join(' | ')+' |', [head, ...rest] = block.rows.map(row => line(lines.splice(0, row.length).map(cell => cell.replaceAll('|', '\\|'))))
+      return [head, line(block.rows[0].map(() => '---')), ...rest].join('\n')
+    }
     return lines.map(line => (block.type === 'h' ? '## ' : block.items ? '- ' : '')+line).join('\n')
   }).join('\n\n')
   section = ''
@@ -572,22 +722,24 @@ export function convert({html, title = '', url, updated = '', note = '', settled
 // The reviewer reads this beside Publish: what the agent noticed, how old the text is, then what to compare.
 function reasonFor(warnings, note, updated) {
   const start = (note.trim() ? note.trim()+' ' : '')+'Moved from the old help center'+(updated ? ', last changed '+updated.slice(0,10) : '')+'. Not compared with the product.'
-  if (start.length > maximum.reason) throw new Error('`note` is '+(start.length-maximum.reason)+' characters too long: the reason of a draft holds '+maximum.reason+'.')
   const found = Object.entries(kinds).map(([kind, [one, many]]) => {
     const count = warnings.filter(warning => warning.kind === kind).length
     return count && count+' '+(count === 1 ? one : many)
   }).filter(Boolean)
+  const least = start+(found.length ? ' Check the warnings.' : '')
+  if (least.length > maximum.reason) throw new Error('`note` is '+(least.length-maximum.reason)+' characters too long: the reason of a draft holds '+maximum.reason+'.')
   for (let kept = found.length; kept; kept--) {
     const reason = start+' Check: '+found.slice(0,kept).join(', ')+(kept < found.length ? ' and more' : '')+'.'
     if (reason.length <= maximum.reason) return reason
   }
-  return start
+  return least
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) try {
   const [file, ...rest] = process.argv.slice(2)
   if (!file || rest.length) throw new Error('Usage: node convert.mjs ARTICLE.json | -')
   const {articles, ...input} = JSON.parse(readFileSync(file === '-' ? 0 : file, 'utf8'))
+  if (articles && input.settled) throw new Error('Give `settled` inside each article.')
   const answer = articles ? articles.map((article, index) => {
     try { return {url:article.url, ...convert({...input, ...article})} }
     catch (error) { throw new Error('Article '+(index+1)+' ('+(article.url ?? article.title)+'): '+error.message) }
