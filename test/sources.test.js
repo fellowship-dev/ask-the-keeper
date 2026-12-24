@@ -570,6 +570,11 @@ test('an earlier text brought back goes back to the sources it followed', async 
   const waiting = await edit(await studio(money.id), {body:'Ask within 21 days.'}, [at(fares,'a2')])
   const live = await publish(await take(waiting, back.version, {...refund,body:refund.body+' Keep the receipt.'}))
   assert.deepEqual([live.due, live.relies], [false,[at(desk,'d1'),at(fares,'a2')]])
+  // A source the guide stopped naming comes back with the text, to be checked: nobody recorded its changes meanwhile.
+  const alone = await written({...refund,title:'Pets on board',slug:'pets',body:'Small dogs travel free.'}, [at('src/pets.js','p1')])
+  const other = await publish(await edit(alone, {body:'Dogs travel free.'}, [at(desk,'d1')]))
+  const again = await take(other, alone.version, {...refund,title:'Pets on board',slug:'pets',body:'Small dogs travel free.'})
+  assert.deepEqual((await publish(again)).sourceChanges.map(({source,follows}) => [source,follows]), [[desk,'unrecorded'],['src/pets.js','unrecorded']])
   for (const taken of [1,99,'2']) {
     assert.equal((await call('/api/manage',{action:'save',taken,article:{...refund,body:'Other',id:live.id,version:live.version}}, env.EDITOR_TOKEN)).status, 400)
   }

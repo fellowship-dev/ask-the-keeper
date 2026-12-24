@@ -493,11 +493,14 @@ export async function mutate(db, data, by, days, languages = []) {
   // What the dropped draft rested on goes with it. A translation that followed the published text follows it under its new number.
   const follow = column => db.prepare(`UPDATE answers SET ${column}=json_set(${column},'$.basis',?) WHERE id IN (SELECT id FROM translations WHERE origin=?)
     AND json_extract(${column},'$.basis')=? AND ${held}`).bind(a.version+1,id,settled,id,a.version)
-  // A source that text did not name when it was published counts as changed, until someone checks the guide against it.
+  // A source only one of the two texts names counts as changed, until someone checks the guide against it. Nobody may have
+  // recorded what happened to a source since the guide stopped naming it.
   const earlier = () => taken === 'live' ? rest(db,id,[],'drafted',by,held,id,a.version) : [
+    db.prepare(`DELETE FROM relies WHERE article=? AND follows IS NULL AND ${held}`).bind(id,id,a.version),
     db.prepare(`UPDATE relies SET drafted=COALESCE((SELECT value FROM json_each(?) WHERE key=relies.source),'unrecorded')
       WHERE article=? AND follows IS NOT NULL AND ${held}`).bind(taken,id,id,a.version),
-    db.prepare(`DELETE FROM relies WHERE article=? AND follows IS NULL AND ${held}`).bind(id,id,a.version)
+    db.prepare(`INSERT INTO relies(article,source,drafted) SELECT ?,key,'unrecorded' FROM json_each(?) WHERE ${held} ON CONFLICT(article,source) DO NOTHING`)
+      .bind(id,taken,id,a.version)
   ]
   const rests = taken != null ? earlier() : settled != null ? [...rest(db,id,[],'drafted',by,held,id,a.version),follow('draft'),follow('live'),
     db.prepare(`UPDATE history SET snapshot=json_set(snapshot,'$.basis',?) WHERE action='publish' AND article IN (SELECT id FROM translations WHERE origin=?)
