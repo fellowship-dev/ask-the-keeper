@@ -392,7 +392,7 @@ export async function mutate(db, data, by, days, languages = []) {
       id = crypto.randomUUID()
       const base = draft.title.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
         .replace(/[^a-z0-9]+/g,'-').slice(0,68).replace(/^-|-$/g,'') || 'article'
-      const slug = a.slug || base+'-'+id.slice(0,8)
+      const slug = a.slug ?? base+'-'+id.slice(0,8)
       if (typeof slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(slug)) throw new Problem(400,'Invalid slug. Use up to 80 lowercase letters a–z, digits and hyphens.')
       sql = 'INSERT INTO answers(id,slug,draft,version,updated) VALUES(?,?,?,1,?) ON CONFLICT DO NOTHING'
       args = [id,slug,JSON.stringify(draft),Date.now()]
