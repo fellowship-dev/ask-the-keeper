@@ -2,7 +2,7 @@
 import {chromium} from 'playwright'
 import {mkdir} from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import {guides, translations, welcomes, revision, keys} from '../scripts/demo.mjs'
+import {guides, translations, welcomes, revision, keys, agent} from '../scripts/demo.mjs'
 import {devices, capture, ready} from './ferry.mjs'
 
 const baseURL = 'http://127.0.0.1:8787'
@@ -16,10 +16,7 @@ for (const [lang,texts] of Object.entries(translations)) {
   assert.deepEqual(articles.map(a => a.slug).sort(), Object.values(texts).map(a => a.slug).sort())
 }
 // An agent is told which translations to write: the dog guide is behind in Spanish and missing in German.
-const {result} = await (await fetch(baseURL+'/mcp', {method:'POST', redirect:'error',
-  headers:{Authorization:'Bearer '+keys.agent,'Content-Type':'application/json',Accept:'application/json, text/event-stream'},
-  body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'list_behind',arguments:{}}})})).json()
-const tasks = JSON.parse(result.content[0].text)
+const tasks = await agent(new URL(baseURL), keys.agent)('list_behind')
 assert.equal(tasks.length, 13)
 assert.deepEqual(tasks.filter(task => task.original.url === baseURL+'/a/'+revision.slug).map(task => [task.lang,!!task.translation,task.fields]),
   [['es',true,['opening']],['de',false,undefined]])

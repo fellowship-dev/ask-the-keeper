@@ -79,7 +79,7 @@ export async function seedAgentDraft(base, key) {
   await tool('save_draft', {id,version,title,category,keywords,...(lang && {lang}),body:body.replace(from,to),reason,sources})
 }
 
-function editor(base, token) {
+export function editor(base, token) {
   local(base)
   return async data => {
     const response = await fetch(new URL('/api/manage',base), {

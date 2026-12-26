@@ -74,7 +74,9 @@ test('a refusal someone can cause in Studio carries a code beside its English te
 })
 
 test('votes require no browser state and the report keeps historical votes separate', async t => {
-  const {env,call,save,publish,catalog,json} = fixture(t)
+  const site = fixture(t)
+  const {env,call,save,publish,catalog,json} = site
+  const {read} = agentOf(site)
   const {id} = await publish(await save(guide))
   await env.DB.prepare('INSERT INTO votes VALUES (?,?,?)').bind(id,'historical',1).run()
   const vote = event=>call('/api/events',{event,id})
@@ -86,8 +88,7 @@ test('votes require no browser state and the report keeps historical votes separ
   assert.deepEqual((await catalog()).signals[id], {yes:2,no:2})
   const query = rpc('tools/call',{name:'usefulness_report'})
   assert.equal((await call('/mcp',query)).status,401)
-  const response = await json(call('/mcp',query,env.AGENT_TOKEN))
-  const report = JSON.parse(response.result.content[0].text)
+  const report = await read('usefulness_report')
   assert.equal(report.totals.yes,1)
   assert.equal(report.totals.no,2)
   assert.equal(report.totals.helpfulRate,1/3)
@@ -99,7 +100,9 @@ test('votes require no browser state and the report keeps historical votes separ
 })
 
 test('bounded topic counters reject free text and reports cover only the requested window', async t=>{
-  const {env,call,save,publish,change,json} = fixture(t)
+  const site = fixture(t)
+  const {env,call,save,publish,change,json} = site
+  const {use, read} = agentOf(site)
   const draft = await save(guide)
   const id = draft.id
   const send = data=>call('/api/events',data)
@@ -113,11 +116,8 @@ test('bounded topic counters reject free text and reports cover only the request
   for (const event of ['view','read','copy','first_open','result_open']) await json(send({event,id}))
   for (const event of ['search','miss']) await json(send({event,topic:'billing'}))
   await env.DB.prepare("INSERT INTO activity VALUES('2001-01-01','miss','other',20)").run()
-  const ask = days=>json(call('/mcp',rpc('tools/call',{
-    name:'usefulness_report',arguments:{days}
-  }),env.AGENT_TOKEN))
-  for (const invalid of [0,91]) assert.equal((await ask(invalid)).result.isError,true)
-  const report = JSON.parse((await ask(7)).result.content[0].text)
+  for (const invalid of [0,91]) assert.equal((await use('usefulness_report',{days:invalid})).result.isError,true)
+  const report = await read('usefulness_report',{days:7})
   assert.equal(report.totals.searches,2)
   assert.equal(report.totals.misses,1)
   assert.equal(report.totals.openRate,0.5)
@@ -151,9 +151,10 @@ test('management and MCP require separate configured credentials', async t => {
 })
 
 test('MCP can draft for editor review and search the public version', async t => {
-  const {call, json, env, manage, publish, catalog} = fixture(t)
+  const site = fixture(t)
+  const {call, json, env, manage, publish, catalog} = site
+  const {use, read, refused} = agentOf(site)
   const mcp = (method, params) => json(call('/mcp', rpc(method, params), env.AGENT_TOKEN))
-  const use = (name, args = {}) => mcp('tools/call', {name,arguments:args})
   const init = await mcp('initialize', {protocolVersion:'2025-06-18',capabilities:{},
     clientInfo:{name:'test',version:'1'}})
   assert.equal(init.result.protocolVersion, '2025-06-18')
@@ -163,21 +164,20 @@ test('MCP can draft for editor review and search the public version', async t =>
   const list = await mcp('tools/list')
   assert.deepEqual(list.result.tools.map(tool => tool.name).sort(), ['list_behind','list_drafts','list_due','list_sources','record_check','record_source','save_draft','search','usefulness_report'])
   assert.equal((await use('save_draft', guide)).error.code, -32602)
-  const saved = await use('save_draft', {...guide,reason:'Customers ask this every week'})
-  assert.ok(saved.result && !saved.result.isError)
-  const [draft] = (await json(manage())).articles
+  const draft = await read('save_draft', {...guide,reason:'Customers ask this every week'})
   assert.equal(draft.title, guide.title)
-  assert.match(JSON.stringify((await use('list_drafts')).result), /Cambiar correo/)
+  assert.deepEqual((await json(manage())).articles, [draft])
+  assert.deepEqual((await read('list_drafts')).map(article => article.title), [guide.title])
   assert.deepEqual((await catalog()).articles, [])
-  const search = async () => JSON.parse((await use('search',{query:'email'})).result.content[0].text)
+  const search = () => read('search',{query:'email'})
   assert.deepEqual(await search(), [])
   const live = await publish(draft)
   const [hit] = await search()
   assert.equal(hit.title, guide.title)
   assert.equal(hit.url, 'https://guides.example/a/' + live.slug)
   const revision = {...guide,id:live.id,version:live.version,body:'Private changes',reason:'The account screen moved'}
-  assert.equal((await use('save_draft',revision)).result.isError, false)
-  assert.equal((await use('save_draft',revision)).result.isError, true)
+  assert.equal((await read('save_draft',revision)).body, revision.body)
+  assert.equal(await refused('save_draft',revision), 'The article changed. Refresh before retrying.')
   assert.equal((await search())[0].body, guide.body)
   assert.equal((await json(manage())).articles[0].body, revision.body)
 })
@@ -259,13 +259,12 @@ test('legacy reader URLs move while clients keep their original API endpoint', a
 })
 
 test('product scope survives older editors and separates identical topics',async t=>{
-  const {save,publish,call,json,env,catalog}=fixture(t)
+  const site=fixture(t)
+  const {save,publish,catalog,call}=site
+  const {read}=agentOf(site)
   const ferry=await publish(await save({...guide,product:'Ferry'}))
   const bus=await save({...guide,product:'Bus'})
-  const search=async product=>{
-    const result=await json(call('/mcp',rpc('tools/call',{name:'search',arguments:{query:'email',product}}),env.AGENT_TOKEN))
-    return JSON.parse(result.result.content[0].text)
-  }
+  const search=product=>read('search',{query:'email',...(product && {product})})
   assert.deepEqual(await search('Bus'),[])
   await publish(bus)
   assert.deepEqual((await search('Ferry')).map(a=>a.id),[ferry.id])
@@ -415,10 +414,10 @@ test('a writer saves drafts while publishing, unpublishing and branding need a r
 })
 
 test('an agent draft records who approved it, the client, the reason and its sources', async t => {
-  const {env, call, json, manage} = fixture(t)
+  const site = fixture(t)
+  const {env, call, json, manage} = site
+  const {use, read} = agentOf(site)
   const agent = person('writer', true, 'Ferry Desk')
-  const use = (name, args, access) => json(call('/mcp', rpc('tools/call', {name, arguments:args}),
-    access ? undefined : env.AGENT_TOKEN, undefined, access))
   const reason = 'The cutoff moved to 45 minutes'
   const sources = ['Harbour notice 12', 'https://example.org/timetable']
   for (const invalid of [{}, {reason:' '}, {reason:'x'.repeat(301)}, {reason, sources:'Harbour notice 12'},
@@ -426,15 +425,14 @@ test('an agent draft records who approved it, the client, the reason and its sou
     assert.equal((await use('save_draft', {...sailing, ...invalid}, agent)).error.code, -32602)
   }
   assert.deepEqual((await json(manage())).articles, [])
-  const saved = await use('save_draft', {...sailing, reason, sources}, agent)
-  const draft = JSON.parse(saved.result.content[0].text)
+  const draft = await read('save_draft', {...sailing, reason, sources}, agent)
   const {time, ...change} = draft.change
   assert.deepEqual(change, {action:'save', person:'writer@example.org', agent:'Ferry Desk', reason, sources})
   assert.ok(Number.isSafeInteger(time))
-  assert.deepEqual(JSON.parse((await use('list_drafts', {}, agent)).result.content[0].text), [draft])
+  assert.deepEqual(await read('list_drafts', {}, agent), [draft])
   assert.deepEqual((await json(manage())).articles, [draft])
   assert.equal((await call('/api/manage', {action:'publish', id:draft.id, version:draft.version}, undefined, undefined, agent)).status, 401)
-  const next = JSON.parse((await use('save_draft', {...sailing, id:draft.id, version:draft.version, reason})).result.content[0].text)
+  const next = await read('save_draft', {...sailing, id:draft.id, version:draft.version, reason})
   assert.deepEqual({...next.change, time:0}, {action:'save', person:'agent-key', agent:null, reason, sources:[], time:0})
   const {article:live} = await json(manage({action:'publish', id:next.id, version:next.version}))
   assert.deepEqual({...live.change, time:0}, {action:'publish', person:'editor-key', agent:null, reason:null, sources:[], time:0})
@@ -516,14 +514,13 @@ test('the owner chooses a role with the invitation and can change it afterwards'
 })
 
 test('a published article is due after REVIEW_DAYS until a check or a new publish', async t => {
-  const {env, call, json, manage, change, save, publish, catalog} = fixture(t)
+  const site = fixture(t)
+  const {env, call, json, manage, change, save, publish, catalog} = site
+  const {use: tool, read, refused: refuse} = agentOf(site)
   const day = 86400000
   let now = Date.UTC(2026,0,1)
   t.mock.method(Date, 'now', () => now)
-  const tool = (name, args = {}, access) => json(call('/mcp', rpc('tools/call', {name, arguments:args}),
-    access ? undefined : env.AGENT_TOKEN, undefined, access))
-  const read = response => JSON.parse(response.result.content[0].text)
-  const due = async () => read(await tool('list_due'))
+  const due = () => read('list_due')
   const ids = async () => (await due()).map(a => a.id)
   const marks = async () => Object.fromEntries((await json(manage())).articles.map(a => [a.title, a.due]))
   const reason = 'Compared with the booking screen'
@@ -539,9 +536,7 @@ test('a published article is due after REVIEW_DAYS until a check or a new publis
   assert.deepEqual(await due(), [{id:live.id, slug:live.slug, title:sailing.title,
     url:'https://guides.example/a/'+live.slug, published:Date.UTC(2026,0,1), checked:null}])
   assert.equal((await manage({action:'check', id:gate.id, reason})).status, 409)
-  const refused = await tool('record_check', {id:gate.id, reason})
-  assert.equal(refused.result.isError, true)
-  assert.equal(refused.result.content[0].text, 'Only a published article can be checked.')
+  assert.equal(await refuse('record_check', {id:gate.id, reason}), 'Only a published article can be checked.')
   const silent = await manage({action:'check', id:live.id})
   assert.equal(silent.status, 400)
   assert.equal((await silent.json()).error, 'Give a reason of 1–300 characters.')
@@ -559,12 +554,12 @@ test('a published article is due after REVIEW_DAYS until a check or a new publis
   assert.deepEqual(await due(), [])
   now += 90*day+1
   assert.equal((await due())[0].checked.person, 'writer@example.org')
-  const byAgent = read(await tool('record_check', {id:live.id, reason, sources}, person('writer', true, 'Ferry Desk')))
+  const byAgent = await read('record_check', {id:live.id, reason, sources}, person('writer', true, 'Ferry Desk'))
   assert.deepEqual([byAgent.version, byAgent.publishedVersion, byAgent.due], [live.version, live.version, false])
   assert.deepEqual(byAgent.checked, {action:'check', person:'writer@example.org', agent:'Ferry Desk', reason, sources, time:now})
   assert.deepEqual(await catalog(), open)
   now += 90*day+1
-  const byKey = read(await tool('record_check', {id:live.id, reason}))
+  const byKey = await read('record_check', {id:live.id, reason})
   assert.deepEqual(byKey.checked, {action:'check', person:'agent-key', agent:null, reason, sources:[], time:now})
   assert.deepEqual(await due(), [])
   const {history} = await json(call('/api/manage?history=' + live.id, undefined, env.EDITOR_TOKEN))
@@ -799,7 +794,7 @@ test('a second language has its own addresses, catalog, search, sitemap entries 
   ]) assert.ok(sitemap.includes(part), part)
   assert.equal(sitemap.match(/<loc>/g).length, 5)
 
-  const found = JSON.parse((await json(call('/mcp', rpc('tools/call', {name:'search', arguments:{query:'email'}}), env.AGENT_TOKEN))).result.content[0].text)
+  const found = await agentOf({env, call, json}).read('search', {query:'email'})
   assert.deepEqual(found.map(a => a.id).sort(), [original.id, alone.id].sort())
   assert.ok(found.every(a => a.url.startsWith('https://guides.example/a/')))
   const ask = async body => (await json(call('/api/suggest', body))).articles
@@ -974,7 +969,7 @@ test('searches in another language are counted apart and the default language st
   const stored = async () => (await env.DB.prepare("SELECT event,dimension,total FROM activity WHERE event IN ('search','miss') ORDER BY event,dimension").all())
     .results.map(row => [row.event, row.dimension, row.total])
   assert.deepEqual(await stored(), [['miss','billing',2], ['miss','de:other',2], ['search','billing',1], ['search','de:billing',1], ['search','en:access',1]])
-  const report = JSON.parse((await json(call('/mcp', rpc('tools/call', {name:'usefulness_report'}), env.AGENT_TOKEN))).result.content[0].text)
+  const report = await agentOf({env, call, json}).read('usefulness_report')
   assert.deepEqual(report.topics, [
     {topic:'billing', searches:3, misses:2, missRate:2/3}, {topic:'other', lang:'de', searches:2, misses:2, missRate:1},
     {topic:'billing', lang:'de', searches:1, misses:0, missRate:0}, {topic:'access', lang:'en', searches:1, misses:0, missRate:0}])

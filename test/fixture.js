@@ -71,9 +71,9 @@ export function bilingual(t) {
   return {...site, translate}
 }
 
-export function agentOf({env, call, json}) {
+export function agentOf({env, call, json}, token = env.AGENT_TOKEN) {
   const use = (name, args = {}, access) => json(call('/mcp', rpc('tools/call', {name, arguments:args}),
-    access ? undefined : env.AGENT_TOKEN, undefined, access))
+    access ? undefined : token, undefined, access))
   const read = async (name, args, access) => {
     const {result} = await use(name, args, access)
     assert.equal(result.isError, false, result.content[0].text)
