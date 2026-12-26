@@ -106,13 +106,11 @@ test('a changed source is told for a guide that was due only for its age', async
 test('a message says which named key caused it', async t => {
   const {call, json, env, texts} = site(t)
   const create = async (name,power) => (await json(call('/api/keys',{action:'create',name,power},env.EDITOR_TOKEN))).key
-  const use = (key,name,args) => json(call('/mcp',rpc('tools/call',{name,arguments:{...args,reason}}),key))
   const all = await create('Weekly @check','all'), sources = await create('GitHub source check','sources')
-  const {result} = await use(all,'save_draft',{...pets,relies:[{source:'ferry:pets.md',revision:'r1'}]})
+  const {id,version} = await agentOf({env,call,json}, all).read('save_draft',{...pets,reason,relies:[{source:'ferry:pets.md',revision:'r1'}]})
   assert.deepEqual(texts(),[first.replace(studio,'Key: Weekly @\u200bcheck\n'+studio)])
-  const {id,version} = JSON.parse(result.content[0].text)
   await json(call('/api/manage',{action:'publish',id,version},env.EDITOR_TOKEN))
-  await use(sources,'record_source',{source:'ferry:pets.md',revision:'r2'})
+  await agentOf({env,call,json}, sources).read('record_source',{source:'ferry:pets.md',revision:'r2',reason})
   assert.deepEqual(texts(),['Check due: '+pets.title+'\nChanged source: ferry:pets.md ('+reason+')\nKey: GitHub source check\n'+studio])
 })
 

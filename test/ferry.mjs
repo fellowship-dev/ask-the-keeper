@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {mkdir} from 'node:fs/promises'
 import {capture as screenshot} from '../scripts/capture.mjs'
-import {translations} from '../scripts/demo.mjs'
+import {editor, translations} from '../scripts/demo.mjs'
 
 // The Spanish guides of the language walks, where Spanish is the default, and which of them the demo's English guides translate.
 export const originals = Object.values(translations.es)
@@ -16,14 +16,7 @@ export async function ferry(port) {
   const token = process.env.EDITOR_TOKEN
   assert(token, 'EDITOR_TOKEN is required')
   await mkdir('test-results', {recursive:true})
-  async function manage(data) {
-    const response = await fetch(new URL('/api/manage',base), {
-      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json',Origin:base.origin},
-      method:data ? 'POST' : 'GET', body:JSON.stringify(data), redirect:'error'
-    })
-    assert(response.ok, 'Fixture request failed ('+response.status+')')
-    return response.json()
-  }
+  const manage = editor(base, token)
   const save = async article => (await manage({action:'save',article})).article
   const publish = async ({id,version}) => (await manage({action:'publish',id,version})).article
   const catalog = async lang => (await fetch(new URL('/api/public?lang='+lang,base))).json()

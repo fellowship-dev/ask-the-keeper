@@ -15,10 +15,9 @@ function site(t) {
   const create = async (name,power = 'all') => all.json(ask({action:'create',name,power}))
   const end = id => all.json(ask({action:'end',id}))
   const as = (key,method,params) => all.call('/mcp',rpc(method,params),key)
-  const use = async (key,name,args = {}) => (await all.json(as(key,'tools/call',{name,arguments:args}))).result
   const upload = (bytes,key) => worker.fetch(new Request('https://guides.example/api/pictures',{method:'POST',body:bytes,
     headers:{'content-type':'image/png',authorization:'Bearer '+key}}),all.env)
-  return {...all, ask, create, end, as, use, upload}
+  return {...all, ask, create, end, as, upload}
 }
 
 test('a key is shown once, kept only as a hash, and stops at once when it ends', async t => {
@@ -83,29 +82,30 @@ test('a key needs a name of its own and one of the two powers', async t => {
 })
 
 test('a key for sources reports a changed source and can do nothing else', async t => {
-  const {env, json, publish, create, as, use, upload, call} = site(t)
-  const {read} = agentOf({env,call,json})
+  const all = site(t)
+  const {env, json, publish, create, as, upload, call} = all
+  const {read} = agentOf(all)
   await publish(await read('save_draft',{...refund,reason,relies:[{source:'ferry:src/fares.js',revision:'a1'}]}))
   const {key} = await create('GitHub source check','sources')
+  const keyed = agentOf(all, key)
   assert.deepEqual((await json(as(key,'tools/list'))).result.tools.map(tool => tool.name),['list_sources','record_source'])
-  assert.equal(JSON.parse((await use(key,'list_sources')).content[0].text)[0].source,'ferry:src/fares.js')
+  assert.equal((await keyed.read('list_sources'))[0].source,'ferry:src/fares.js')
   // It learns nothing about people, their reasons or what is not published.
   const [live] = await read('list_drafts')
   await read('save_draft',{...refund,title:'Secret title',id:live.id,version:live.version,reason})
   await read('save_draft',{...refund,title:'Secret guide',reason,relies:[{source:'ferry:src/fares.js',revision:'a1'}]})
   const guide = {id:live.id,slug:live.slug,title:refund.title}
-  const plain = async (name,args) => JSON.parse((await use(key,name,args)).content[0].text)
-  assert.deepEqual(await plain('list_sources'),[{source:'ferry:src/fares.js',revision:'a1',guides:[{...guide,revision:'a1'}]}])
+  assert.deepEqual(await keyed.read('list_sources'),[{source:'ferry:src/fares.js',revision:'a1',guides:[{...guide,revision:'a1'}]}])
   const change = {source:'ferry:src/fares.js',revision:'a2',reason}
-  assert.deepEqual(await plain('record_source',change),{source:change.source,revision:'a2',recorded:true,guides:[guide]})
-  assert.deepEqual(await plain('record_source',change),{source:change.source,revision:'a2',recorded:false,guides:[guide]})
+  assert.deepEqual(await keyed.read('record_source',change),{source:change.source,revision:'a2',recorded:true,guides:[guide]})
+  assert.deepEqual(await keyed.read('record_source',change),{source:change.source,revision:'a2',recorded:false,guides:[guide]})
   const [{sourceChanges:[{person,agent}]}] = await read('list_due')
   assert.deepEqual([person,agent],['agent-key','GitHub source check'])
   const {result:{tools}} = await json(as(env.AGENT_TOKEN,'tools/list'))
   assert.equal(tools.length,9)
   for (const {name} of tools.filter(tool => !/_sources?$/.test(tool.name))) {
-    const {isError,content} = await use(key,name,name === 'save_draft' ? {...refund,reason} : {})
-    assert.deepEqual([isError,content[0].text],[true,'This key can only report changed sources, with list_sources and record_source.'],name)
+    assert.equal(await keyed.refused(name,name === 'save_draft' ? {...refund,reason} : {}),
+      'This key can only report changed sources, with list_sources and record_source.',name)
   }
   assert.equal((await read('list_drafts')).length,2)
   assert.equal((await upload(picture(1),key)).status,403)
@@ -118,9 +118,10 @@ test('a key for sources reports a changed source and can do nothing else', async
 })
 
 test('history and pictures name the key, also after it has ended, and one limit counts every key', async t => {
-  const {env, call, json, create, end, use, upload} = site(t)
+  const all = site(t)
+  const {env, call, json, create, end, upload} = all
   const {id,key} = await create('Weekly check')
-  const draft = JSON.parse((await use(key,'save_draft',{...refund,reason})).content[0].text)
+  const draft = await agentOf(all, key).read('save_draft',{...refund,reason})
   assert.equal((await upload(picture(0),key)).status,200)
   await end(id)
   const {history:[{person,agent}]} = await json(call('/api/manage?history='+draft.id,undefined,env.EDITOR_TOKEN))
