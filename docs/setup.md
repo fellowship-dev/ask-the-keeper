@@ -4,7 +4,7 @@
 
 ## Try Cove Ferry locally
 
-From a checkout with Node.js 22.19 or newer and npm, run `npm run demo`. The first run downloads dependencies. Leave port 8787 free and wait for **Cove Ferry is ready**. You can try all nine guides without a Cloudflare account.
+From a checkout with Node.js 22.19 or newer and npm, run `npm run demo`. The first run downloads dependencies. It uses port 8787; choose another with `npm run demo -- --port 8788`. Wait for **Cove Ferry is ready** and use the addresses it prints. You can try all nine guides without a Cloudflare account.
 
 1. Open the [reader](http://127.0.0.1:8787/) in a private window. Search for **sailng**, typo included, and open **How do I change my sailing?** The cutoff is 30 minutes.
 2. Open [Studio](http://127.0.0.1:8787/studio) in a second window. Paste the editor key `cove-ferry-demo-only-never-use-live` into **Editor key** and select **Sign in**. Studio keeps the key in memory only. Enter it again after you reload or close the page.

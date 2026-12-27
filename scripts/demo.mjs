@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import {execFileSync, spawn} from 'node:child_process'
 import {once} from 'node:events'
-import {existsSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
+import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {createServer} from 'node:net'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
-import {pathToFileURL} from 'node:url'
+import {fileURLToPath, pathToFileURL} from 'node:url'
 
 const toGuide = ([slug,category,title,body,keywords = '']) => ({slug,category,title,body,keywords})
 export const guides = [
@@ -124,18 +124,49 @@ export async function seedFerry(base, token) {
   }
 }
 
+function chosenPort() {
+  const at = process.argv.findIndex(arg => /^--port(=|$)/.test(arg))
+  if (at < 0) return 8787
+  const [,value = process.argv[at+1]] = process.argv[at].split('=')
+  return /^\d+$/.test(value) && value >= 1024 && value <= 65535 ? Number(value) : null
+}
+
+// One sentence for a person who cannot start yet, before the install takes their time.
+async function obstacle(root, host, port, several) {
+  const needed = JSON.parse(readFileSync(join(root,'package.json'),'utf8')).engines.node.replace('>=','')
+  const found = process.versions.node
+  if (found.localeCompare(needed,'en',{numeric:true}) < 0) {
+    return `The demo needs Node.js ${needed} or newer, and this is ${found}. Update Node.js, then run npm run demo again.`
+  }
+  if (!port) return 'Choose a port from 1024 to 65535, for example: npm run demo -- --port 8788'
+  // This also refuses to seed an existing development server.
+  const probe = createServer().listen(port, host)
+  try {
+    await once(probe, 'listening')
+  } catch (error) {
+    if (error.code !== 'EADDRINUSE') throw error
+    return `Port ${port} is already in use, perhaps by another demo. Stop that program, or choose another port: ` +
+      `npm run demo -- ${several ? '--languages ' : ''}--port ${port < 65535 ? port+1 : port-1}`
+  }
+  await new Promise(resolve => probe.close(resolve))
+}
+
 async function demo() {
   const several = process.argv.includes('--languages')
-  const base = new URL('http://127.0.0.1:8787')
-  const root = join(import.meta.dirname, '..')
+  const host = '127.0.0.1'
+  const port = chosenPort()
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  const problem = await obstacle(root, host, port, several)
+  if (problem) {
+    console.error(problem)
+    process.exitCode = 1
+    return
+  }
+  const base = new URL(`http://${host}:${port}`)
   const cli = join(root, 'node_modules/wrangler/bin/wrangler.js')
   if (!existsSync(cli)) {
     execFileSync(process.execPath, [process.env.npm_execpath, 'ci', '--include=dev', '--no-audit', '--no-fund'], {stdio:'inherit'})
   }
-  // Refuse to seed an existing development server.
-  const probe = createServer().listen(Number(base.port), base.hostname)
-  await once(probe, 'listening')
-  await new Promise(resolve => probe.close(resolve))
 
   // Keep Wrangler away from the checkout's deployment bindings, .dev.vars and local D1.
   const dir = mkdtempSync(join(tmpdir(), 'keeper-demo-'))
