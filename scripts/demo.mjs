@@ -241,6 +241,9 @@ Press Ctrl+C to stop and discard this session.
   } finally {
     stop()
     await exit
+    // A process Wrangler leaves behind would otherwise keep this one waiting for its output.
+    server.stdout.destroy()
+    server.stderr.destroy()
     rmSync(dir, {recursive:true,force:true})
   }
 }
