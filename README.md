@@ -14,13 +14,13 @@ Clone this repository and run the following command from its root with Node.js 2
 npm run demo
 ```
 
-The demo uses port 8787. If something else is using it, choose another with `npm run demo -- --port 8788` and open the addresses the terminal prints.
+The demo uses port 8787. If something else is using it, choose another with `npm run demo -- --port 8788` and the terminal prints the addresses to open.
 
-When the terminal says **Cove Ferry is ready**, open the [reader](http://127.0.0.1:8787/) in a private window. Try typing `sailng`, typo included. Open **How do I change my sailing?** A passenger can change their ticket up to **30 minutes** before departure.
+When the terminal says **Cove Ferry is ready**, open the **Reader** address it prints in a private window. Try typing `sailng`, typo included. Open **How do I change my sailing?** A passenger can change their ticket up to **30 minutes** before departure.
 
 ### Change the cutoff
 
-Cove Ferry now needs **45 minutes**. Open [Studio](http://127.0.0.1:8787/studio) in another window and paste the editor key printed in the terminal into **Editor key**. In **Articles**, open the same guide, edit it and choose **Save draft**. Reload the passenger’s page. It still says 30 minutes.
+Cove Ferry now needs **45 minutes**. Open the **Studio** address in another window and paste the editor key printed in the terminal into **Editor key**. In **Articles**, open the same guide, edit it and choose **Save draft**. Reload the passenger’s page. It still says 30 minutes.
 
 Choose **Review & publish** to check the revised answer before anyone else sees it.
 
@@ -46,7 +46,7 @@ Press Ctrl+C to stop. The next run starts with the original nine fictional guide
 
 ## Host your own help center
 
-Every route needs a Cloudflare account and an editor key you generate, at least 32 random characters. Each one creates a Worker, a D1 database and a KV namespace there. Cloudflare’s free plan includes all three within [daily limits](https://developers.cloudflare.com/workers/platform/pricing/) and needs no payment card. [Measure your own usage](docs/setup.md#public-discovery) before you rely on it. Your own domain is optional.
+Every route needs a Cloudflare account and an editor key you generate, at least 32 random characters. Each one creates a Worker with its static files, a D1 database and a KV namespace there. This default setup can start on Workers Free, which Cloudflare offers [without a payment card](https://workers.cloudflare.com/), within its [free-plan limits](https://developers.cloudflare.com/workers/platform/pricing/). [Measure your own usage](docs/setup.md#public-discovery) before you rely on it. Your own domain is optional.
 
 | Route | What else it asks of you |
 | --- | --- |

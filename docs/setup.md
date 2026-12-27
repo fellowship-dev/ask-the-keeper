@@ -6,17 +6,17 @@
 
 From a checkout with Node.js 22.19 or newer and npm, run `npm run demo`. The first run downloads dependencies. It uses port 8787; choose another with `npm run demo -- --port 8788`. Wait for **Cove Ferry is ready** and use the addresses it prints. You can try all nine guides without a Cloudflare account.
 
-1. Open the [reader](http://127.0.0.1:8787/) in a private window. Search for **sailng**, typo included, and open **How do I change my sailing?** The cutoff is 30 minutes.
-2. Open [Studio](http://127.0.0.1:8787/studio) in a second window. Paste the editor key `cove-ferry-demo-only-never-use-live` into **Editor key** and select **Sign in**. Studio keeps the key in memory only. Enter it again after you reload or close the page.
+1. Open the **Reader** address in a private window. Search for **sailng**, typo included, and open **How do I change my sailing?** The cutoff is 30 minutes.
+2. Open the **Studio** address in a second window. Paste the editor key `cove-ferry-demo-only-never-use-live` into **Editor key** and select **Sign in**. Studio keeps the key in memory only. Enter it again after you reload or close the page.
 3. In **Articles**, open the same guide. Change 30 minutes to 45 and select **Save draft**. Reload the reader. It should still say 30.
 4. In Studio, choose **Review & publish**, check the new cutoff and select **Publish**. Reload the same reader link. It should now say 45.
 5. In **Articles**, open **Can I bring a bicycle?** An agent saved this draft through MCP with the demo’s agent key. Under the editor, read **Draft saved by the agent key**, its reason and its sources. Open **History** for every change. Choose **Review & publish** to see the reason first, above what changes and the article.
 6. Wait a minute and select **Reload** above the question in Studio, not the browser’s reload, which signs you out. The demo sets REVIEW_DAYS to one minute, so each guide shows **Check due** a minute after its last publish or check. Open one, choose **Still correct**, enter a reason and select **Record check**. The mark returns a minute later.
-7. Copy the `curl` line from the terminal into a second terminal. It calls the `search` tool at http://127.0.0.1:8787/mcp with the agent key `cove-ferry-agent-demo-never-use-live`. [Bring your own agent](#bring-your-own-agent) explains the request.
+7. Copy the `curl` line from the terminal into a second terminal. It calls the `search` tool at `/mcp` on the same address with the agent key `cove-ferry-agent-demo-never-use-live`. [Bring your own agent](#bring-your-own-agent) explains the request.
 
 The demo has no Google sign-in. **Team**, writers and **Connect an agent** do not appear in it. They need [Google sign-in](#google-sign-in) on your own installation.
 
-To see [several languages](#offer-more-than-one-language), run `npm run demo -- --languages` instead. The same nine English guides are there, four of them also in Spanish at http://127.0.0.1:8787/es/ and two in German at http://127.0.0.1:8787/de/. In Studio, **Can my dog travel with me?** has a Spanish translation that is **Behind** and no German one, and the agent’s `list_behind` tool lists both. Studio follows your browser’s language there. Change it under **Settings**.
+To see [several languages](#offer-more-than-one-language), run `npm run demo -- --languages` instead. The same nine English guides are there, four of them also in Spanish and two in German, at the addresses the terminal prints. In Studio, **Can my dog travel with me?** has a Spanish translation that is **Behind** and no German one, and the agent’s `list_behind` tool lists both. Studio follows your browser’s language there. Change it under **Settings**.
 
 The demo binds to your computer’s loopback address and uses temporary local storage. Press Ctrl+C to stop. Each run starts fresh. Keep the demo private to your machine and use fictional data. For your own installation, generate fresh keys and start with an empty database.
 

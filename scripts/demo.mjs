@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 import {fileURLToPath, pathToFileURL} from 'node:url'
+import util from 'node:util'
 
 const toGuide = ([slug,category,title,body,keywords = '']) => ({slug,category,title,body,keywords})
 export const guides = [
@@ -124,22 +125,24 @@ export async function seedFerry(base, token) {
   }
 }
 
-function chosenPort() {
-  const at = process.argv.findIndex(arg => /^--port(=|$)/.test(arg))
-  if (at < 0) return 8787
-  const [,value = process.argv[at+1]] = process.argv[at].split('=')
-  return /^\d+$/.test(value) && value >= 1024 && value <= 65535 ? Number(value) : null
-}
-
-// One sentence for a person who cannot start yet, before the install takes their time.
-async function obstacle(root, host, port, several) {
+// Each of these gives one sentence to a person who cannot start yet.
+function olderNode(root) {
   const needed = JSON.parse(readFileSync(join(root,'package.json'),'utf8')).engines.node.replace('>=','')
   const found = process.versions.node
-  if (found.localeCompare(needed,'en',{numeric:true}) < 0) {
-    return `The demo needs Node.js ${needed} or newer, and this is ${found}. Update Node.js, then run npm run demo again.`
-  }
-  if (!port) return 'Choose a port from 1024 to 65535, for example: npm run demo -- --port 8788'
-  // This also refuses to seed an existing development server.
+  return found.localeCompare(needed,'en',{numeric:true}) < 0 &&
+    `The demo needs Node.js ${needed} or newer, and this is ${found}. Update Node.js, then run npm run demo again.`
+}
+
+function options() {
+  const {values,positionals} = util.parseArgs({strict:false,options:{
+    languages:{type:'boolean'}, port:{type:'string',multiple:true,default:['8787']}
+  }})
+  const [port] = values.port
+  const usable = values.port.length === 1 && !positionals.length && /^\d+$/.test(port) && port >= 1024 && port <= 65535
+  return {several:Boolean(values.languages), port:usable && Number(port)}
+}
+
+async function busyPort(host, port, several) {
   const probe = createServer().listen(port, host)
   try {
     await once(probe, 'listening')
@@ -151,17 +154,21 @@ async function obstacle(root, host, port, several) {
   await new Promise(resolve => probe.close(resolve))
 }
 
+function refuse(sentence) {
+  console.error(sentence)
+  process.exitCode = 1
+}
+
 async function demo() {
-  const several = process.argv.includes('--languages')
   const host = '127.0.0.1'
-  const port = chosenPort()
   const root = fileURLToPath(new URL('..', import.meta.url))
-  const problem = await obstacle(root, host, port, several)
-  if (problem) {
-    console.error(problem)
-    process.exitCode = 1
-    return
-  }
+  const older = olderNode(root)
+  if (older) return refuse(older)
+  const {several,port} = options()
+  if (!port) return refuse('Choose one port from 1024 to 65535, for example: npm run demo -- --port 8788')
+  // Before the install, to save the wait. The port can still be taken while it runs.
+  const busy = await busyPort(host, port, several)
+  if (busy) return refuse(busy)
   const base = new URL(`http://${host}:${port}`)
   const cli = join(root, 'node_modules/wrangler/bin/wrangler.js')
   if (!existsSync(cli)) {
@@ -180,19 +187,21 @@ async function demo() {
   }
   writeFileSync(join(dir,'wrangler.json'), JSON.stringify(config))
   const server = spawn(process.execPath, [cli, 'dev', '--local', '--ip', base.hostname, '--port', base.port], {
-    cwd:dir, stdio:['ignore','inherit','inherit'], env:{...process.env,WRANGLER_SEND_METRICS:'false'}
+    cwd:dir, stdio:['ignore','inherit','inherit','ipc'], env:{...process.env,WRANGLER_SEND_METRICS:'false'}
   })
   const exit = once(server, 'exit')
+  // Only the Wrangler started here can say this, so another Cove Ferry on the port is never taken for this one.
+  const ready = new Promise(resolve => server.on('message', message => {
+    if (JSON.parse(message).event === 'DEV_SERVER_READY') resolve(true)
+  }))
   const stop = () => server.kill('SIGTERM')
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
   try {
-    for (let attempt = 0; ; attempt++) {
-      if (server.exitCode !== null || server.signalCode) throw new Error('Wrangler stopped before startup.')
-      const response = await fetch(new URL('/api/public',base), {redirect:'error',signal:AbortSignal.timeout(2000)}).catch(()=>null)
-      if (response?.ok && (await response.json()).site?.name === 'Cove Ferry') break
-      if (attempt >= 120) throw new Error('Could not start the local demo. Check the Wrangler output above.')
-      await delay(250)
+    if (!await Promise.race([ready, exit.then(() => false), delay(60000, false, {ref:false})])) {
+      const taken = server.exitCode !== null && await busyPort(host, port, several)
+      if (taken) return refuse(taken)
+      throw new Error('Could not start the local demo. Check the Wrangler output above.')
     }
     await seedFerry(base, keys.editor)
     await seedAgentDraft(base, keys.agent)
