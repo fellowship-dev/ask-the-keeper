@@ -4,7 +4,7 @@ import {connected,connections,ended,membership,owner,pendingInvite,team} from '.
 import {betterAuth} from 'better-auth/minimal'
 import {OAuthProvider,getOAuthApi} from '@cloudflare/workers-oauth-provider'
 import {page} from './consent.js'
-import {agentToken, namedKey} from './keys.js'
+import {configuredKey, keyFault, namedKey} from './keys.js'
 import app from './app.js'
 import {failed} from './log.js'
 import {siteOrigin} from './origin.js'
@@ -139,12 +139,16 @@ export function worker(identify) {
         if (!member) return error(401)
         return app.fetch(req,env,{mcp:false,person:email,role:member.role,owner:owner(env,email)},ctx)
       }
-      if (path==='/mcp' && agentToken(env,authorization)) return app.fetch(req,env,undefined,ctx)
+      if (path==='/mcp' && configuredKey(env,authorization,true)) return app.fetch(req,env,undefined,ctx)
       // Any other bearer token, an ended key among them, is for the OAuth provider to refuse.
       const named = path==='/mcp' && await namedKey(env,authorization)
       if (named) return app.fetch(req,env,named,ctx)
       if (path==='/mcp' || path==='/authorize' || path.startsWith('/oauth/') || path.startsWith('/.well-known/')) {
-        return await new OAuthProvider(approvals(origin,identify)).fetch(req,env,ctx)
+        const response = await new OAuthProvider(approvals(origin,identify)).fetch(req,env,ctx)
+        // Nobody's token was accepted, so the owner's log says if the agent key set on the Worker never can be.
+        const fault = path==='/mcp' && authorization && response.status===401 && keyFault(env,true)
+        if (fault) console.warn(fault)
+        return response
       }
       return app.fetch(req,env,undefined,ctx)
     } catch (e) {

@@ -1,7 +1,8 @@
 // Only this CI entry substitutes a fictional identity for Google's callback, and a slow list for a team's channel.
 import {worker} from '../src/worker.js'
 const app = worker(req=>req.headers.get('x-test-user'))
-const channel = 'https://channel.example/hook', said = []
+const channel = 'https://channel.example/hook', said = [], warned = []
+console.warn = (...args) => { warned.push(args.join(' ')) }
 const {fetch} = globalThis
 globalThis.fetch = async (to,init) => {
   if (String(to)!==channel) return fetch(to,init)
@@ -18,6 +19,7 @@ export default {
       env = {...env,OAUTH_KV:{get:(...a)=>kv.get(...a),put:(...a)=>kv.put(...a),list:(...a)=>kv.list(...a),delete:async()=>{throw new Error('KV is unavailable')}}}
     }
     if (new URL(req.url).pathname==='/test/said') return Response.json(said)
+    if (new URL(req.url).pathname==='/test/warned') return Response.json(warned.splice(0))
     return app.fetch(req,{...env,NOTICE_URL:channel,AGENT_TOKEN:req.headers.get('x-test-agent-token') ?? env.AGENT_TOKEN,
       PUBLIC_ORIGIN:req.headers.get('x-test-origin') ?? env.PUBLIC_ORIGIN,LOCALE:req.headers.get('x-test-language') || 'en',
       LANGUAGES:req.headers.get('x-test-languages') ?? env.LANGUAGES,

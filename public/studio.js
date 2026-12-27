@@ -28,10 +28,11 @@ const fields = { title:160, body:24000, product:64, category:64, keywords:300 }
 for (const [id, limit] of Object.entries(fields)) $(id).dataset.limit = limit
 // A browser that limits a field cuts a long paste without a word. So no field has a limit of its own: the text stays
 // whole, and what would send it asks here first and says what is too long.
-function fits(form, say) {
-  const field = [...form.querySelectorAll('[data-limit]')].find(el => el.value.length > el.dataset.limit)
+// `sent` is what the API counts of a text, where that is not all of it.
+function fits(form, say, sent = text => text) {
+  const field = [...form.querySelectorAll('[data-limit]')].find(el => sent(el.value).length > el.dataset.limit)
   if (!field) return true
-  const {length} = field.value, limit = Number(field.dataset.limit), count = n => n.toLocaleString(document.documentElement.lang)
+  const {length} = sent(field.value), limit = Number(field.dataset.limit), count = n => n.toLocaleString(document.documentElement.lang)
   const said = {name:form.querySelector('label[for="'+field.id+'"]').textContent.replace(/ \(.*\)$/,''),
     length:count(length),limit:count(limit),over:count(length-limit)}
   say(t('tooLong').replace(/\{(\w+)\}/g,(_,key) => said[key]),field)
@@ -520,7 +521,7 @@ $('copyKey').onclick = () => copyValue($('madeKey').value,$('copyKey'),$('madeKe
 $('jobPower').onchange = () => { $('powerHelp').textContent = t($('jobPower').value+'PowerHelp') }
 $('jobForm').onsubmit = event => {
   event.preventDefault()
-  if (!fits($('jobForm'),(text,field) => { field.focus(); $('jobNote').textContent = text })) return
+  if (!fits($('jobForm'),(text,field) => { field.focus(); $('jobNote').textContent = text },name => name.trim().normalize())) return
   refreshKeys({action:'create',name:$('jobName').value,power:$('jobPower').value})
 }
 function keyRow(one) {

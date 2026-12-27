@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {readFile, readdir} from 'node:fs/promises'
 import {fixture} from './fixture.js'
 import {siteOrigin} from '../src/origin.js'
-import {failed} from '../src/log.js'
+import {failed, faults} from '../src/log.js'
+import {Problem} from '../src/store.js'
 
 // What the Worker writes to its log during a test.
 function logged(t) {
@@ -25,9 +26,16 @@ test('PUBLIC_ORIGIN is read as an origin, and one that is no web address is refu
 
 test('PUBLIC_ORIGIN has one reader', async () => {
   const folder = new URL('../src/',import.meta.url)
+  // The Worker puts the parsed origin into env before anything else, so these two can compare with it as it is.
+  const behind = ['worker.js','team.js']
   for (const file of await readdir(folder)) {
+    if (file === 'origin.js') continue
     const source = await readFile(new URL(file,folder),'utf8')
-    if (file !== 'origin.js') assert.doesNotMatch(source,/new URL\(env\.PUBLIC_ORIGIN/,file)
+    // Without the name there is no alias, bracket or other spelling of a second reader.
+    const left = behind.includes(file) ? source.replace(/(?<!\.\.\.)\benv\.PUBLIC_ORIGIN\b/g,'').replace('{...env,PUBLIC_ORIGIN:own}','') : source
+    // The log knows the sentence about it.
+    assert.doesNotMatch(left.replace("'PUBLIC_ORIGIN is not a web address.","'"),/PUBLIC_ORIGIN/,file)
+    assert.doesNotMatch(source,/(new\s+URL|URL\s*\.\s*\w+)\s*\(\s*env\s*\.\s*PUBLIC_ORIGIN/,file)
   }
 })
 
@@ -40,8 +48,10 @@ test('a wrong PUBLIC_ORIGIN is named in the answer and the log, and a slash afte
   const unset = await all()
   env.PUBLIC_ORIGIN = 'https://guides.example'
   assert.deepEqual(await all(),unset)
-  env.PUBLIC_ORIGIN = 'https://guides.example/'
-  assert.deepEqual(await all(),unset)
+  for (const same of ['https://guides.example/','https://GUIDES.example','https://guides.example:443/start?a=1']) {
+    env.PUBLIC_ORIGIN = same
+    assert.deepEqual(await all(),unset,same)
+  }
   assert.deepEqual(lines,[])
   env.PUBLIC_ORIGIN = 'harbour.example'
   for (const path of ['/','/studio','/api/public','/api/manage']) {
@@ -64,13 +74,15 @@ test('the log says why a key set on the Worker can never work, and the answer do
     [{EDITOR_TOKEN:long,AGENT_TOKEN:long},'/api/manage',/because they are the same/],
     [{AGENT_TOKEN:'harbour-key'},'/mcp',/^AGENT_TOKEN is refused because it has fewer/],
     [{AGENT_TOKEN:'keeper_'+long},'/mcp',/^AGENT_TOKEN is refused because it starts with keeper_/],
+    [{AGENT_TOKEN:'keeper_'+long},'/api/pictures',/^AGENT_TOKEN is refused because it starts with keeper_/],
+    [{AGENT_TOKEN:'harbour-key'},'/api/pictures',/^AGENT_TOKEN is refused because it has fewer/],
     [{AGENT_TOKEN:undefined},'/mcp',null],
     [{},'/api/manage',null], [{},'/mcp',null]
   ]) {
     const before = {EDITOR_TOKEN:env.EDITOR_TOKEN,AGENT_TOKEN:env.AGENT_TOKEN}
     Object.assign(env,set)
     lines.length = 0
-    for (const token of [tried,path === '/mcp' ? set.AGENT_TOKEN : set.EDITOR_TOKEN]) {
+    for (const token of [tried,path === '/api/manage' ? set.EDITOR_TOKEN : set.AGENT_TOKEN]) {
       if (!token) continue
       const response = await call(path,path === '/mcp' ? mcp : undefined,token)
       assert.deepEqual([response.status,await response.json()],[401,{error:'Check your access key.'}])
@@ -93,14 +105,43 @@ test('an unexpected error reaches the log without what someone sent', async t =>
   const response = await call('/api/public')
   assert.deepEqual([response.status,await response.json()],[500,{error:'Service temporarily unavailable.'}])
   assert.equal(lines.length,1)
-  assert.match(lines[0],/^Unexpected TypeError\n\s+at /)
+  assert.match(lines[0],/^Unexpected TypeError(\n    at [a-z]+\.js:\d+:\d+)+$/)
   assert.doesNotMatch(lines[0],/ferry\.example|secret-body/)
-  failed(new Error('D1_ERROR: no such table: keys: SQLITE_ERROR'))
-  assert.match(lines[1],/^Unexpected Error: D1_ERROR: no such table: keys/)
+  // A provider's message can repeat a value, a name can be anything and a stack can be written by hand.
+  const secret = 'ana@ferry.example'
+  const say = (message,set) => { lines.length = 0; failed(Object.assign(new Error(message),set)); return lines.join('\n') }
+  for (const [message,cause] of [
+    ['no such table: keys: SQLITE_ERROR','a table or a column is missing'], ['UNIQUE constraint failed: '+secret,'a constraint refused the write'],
+    ['string or blob too big: '+secret,'a size limit was reached'], ['D1 DB is overloaded. '+secret,'the database is busy'],
+    ['Network connection lost. '+secret,'the database did not answer'], [secret,'another cause']
+  ]) {
+    const said = say('D1_ERROR: '+message)
+    assert.equal(said.split('\n')[0],'Unexpected database: '+cause)
+    assert(!said.includes(secret) && !said.includes('SQLITE'),said)
+  }
+  const forged = 'Error: x\n    at '+secret+' (src/'+secret+'.js:1:2)\n    at '+secret+' (src/app.js:3:4)\n    at '+secret+'\n    at f (worker.js:5:6)'
+  assert.equal(say('x',{name:secret,stack:forged}),'Unexpected Error\n    at app.js:3:4\n    at worker.js:5:6')
+  // Only a text on the list of known mistakes is written as it is, whatever status an answer has.
+  assert.equal(say(faults.origin),faults.origin)
+  assert.equal(say(faults.origin+secret).split('\n')[0],'Unexpected Error')
+  env.DB = {...DB,batch:() => { throw new Problem(500,secret) }}
+  lines.length = 0
+  assert.equal((await call('/api/public')).status,500)
+  assert.match(lines.join('\n'),/^Unexpected Error/)
+  assert(!lines.join('\n').includes(secret))
+  lines.length = 0
   failed('crew@ferry.example')
-  assert.equal(lines[2],'Unexpected Error')
+  assert.deepEqual(lines,['Unexpected Error'])
   // What a person can cause is an answer, not a fault of the installation.
   env.DB = DB
   assert.equal((await call('/api/nothing')).status,404)
-  assert.equal(lines.length,3)
+  assert.equal(lines.length,1)
+})
+
+test('the log can name every file of the Worker', async t => {
+  const lines = logged(t)
+  for (const file of await readdir(new URL('../src/',import.meta.url))) {
+    failed(Object.assign(new Error('x'),{stack:'Error: x\n    at f (file:///keeper/src/'+file+':1:2)'}))
+    assert.equal(lines.pop(),'Unexpected Error\n    at '+file+':1:2')
+  }
 })

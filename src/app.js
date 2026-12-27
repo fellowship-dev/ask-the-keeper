@@ -6,7 +6,7 @@ import {record, report} from './analytics.js'
 import {Problem, database, behindTranslations, discard, drafts, evidence, firstDraft, history, publishedText, published, pairs, mutate, matchOriginal, recordCheck, sendBack, checkDays} from './store.js'
 import {rpc} from './mcp.js'
 import {notice} from './notice.js'
-import {agentToken, createKey, endKey, keyFault, keys, namedKey} from './keys.js'
+import {configuredKey, createKey, endKey, keyFault, keys, namedKey} from './keys.js'
 import {failed} from './log.js'
 import {siteOrigin} from './origin.js'
 import {largest, picture, pictures, removePicture, savePicture} from './pictures.js'
@@ -98,7 +98,7 @@ async function route(req,env,access,ctx) {
   const authorization = req.headers.get('authorization')
   const named = !access && (path==='/mcp' || path==='/api/pictures') ? await namedKey(env,authorization) : null
   // An agent key also adds pictures, which a job sends as files. A tool call would put them through the model as text.
-  const agent = path==='/mcp' || path==='/api/pictures' && (!!named || agentToken(env,authorization))
+  const agent = path==='/mcp' || path==='/api/pictures' && (!!named || configuredKey(env,authorization,true))
   check(agent || path==='/api/suggest' || path==='/api/manage' || path==='/api/pictures' || path==='/api/keys' || path==='/api/events',404,'Page unavailable.')
   check(req.method==='POST' || (read && (path==='/api/manage' || path==='/api/pictures' || path==='/api/keys')),405,'Method not allowed.')
   const origin = req.headers.get('origin')
@@ -113,12 +113,10 @@ async function route(req,env,access,ctx) {
     const matches = suggest(found,query,product,site.locale)
     return Response.json({articles:matches.map(({title,slug})=>({title,url:publicOrigin+articlePath(slug,site.base)}))})
   }
-  const key = agent ? env.AGENT_TOKEN : env.EDITOR_TOKEN
   const by = named ?? (access?.mcp===agent ? access : {person:agent ? 'agent-key' : 'editor-key',role:'reviewer',owner:!agent})
-  const allowed = by===named || by===access || key?.trim().length>=32 && env.AGENT_TOKEN!==env.EDITOR_TOKEN &&
-    (agent ? agentToken(env,authorization) : authorization==='Bearer '+key)
+  const allowed = by===named || by===access || configuredKey(env,authorization,agent)
   // The answer stays the same for everyone. Only the owner's log says when no key could have worked.
-  const fault = !allowed && authorization && keyFault(env,agent)
+  const fault = !allowed && authorization && (keyFault(env,agent) || path==='/api/pictures' && keyFault(env,true))
   if (fault) console.warn(fault)
   check(allowed,401,'Check your access key.')
   const db = await database(env.DB)
@@ -186,8 +184,7 @@ export default {
     let res
     try { res = await route(req,env,access,ctx) }
     catch (e) {
-      if (!(e instanceof Problem)) failed(e)
-      else if (e.status>=500) console.error(e.message)
+      if (!(e instanceof Problem) || e.status>=500) failed(e)
       res = e instanceof Problem ? Response.json({error:e.message,...(e.code && {code:e.code})},{status:e.status}) :
         Response.json({error:'Service temporarily unavailable.'},{status:500})
     }
