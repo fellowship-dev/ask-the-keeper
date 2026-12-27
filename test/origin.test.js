@@ -25,17 +25,32 @@ test('PUBLIC_ORIGIN is read as an origin, and one that is no web address is refu
 })
 
 test('PUBLIC_ORIGIN has one reader', async () => {
+  // Every line of the Worker that names it, outside origin.js. worker.js puts the parsed origin into env before anything
+  // else, so the lines after that compare with it as it is. A new line, an alias too, has to use siteOrigin or be read here.
+  const known = {
+    'log.js':[
+      'origin:\'PUBLIC_ORIGIN is not a web address. Set it to one with its scheme, such as https://help.example.com.\''
+    ],
+    'team.js':[
+      'return req.headers.get(\'origin\')!==env.PUBLIC_ORIGIN ||'
+    ],
+    'worker.js':[
+      'baseURL:env.PUBLIC_ORIGIN, secret:env.BETTER_AUTH_SECRET,',
+      'if (req.method!==\'POST\' || req.headers.get(\'origin\')!==env.PUBLIC_ORIGIN) return error(403)',
+      'const retry = new URL(\'/studio\',env.PUBLIC_ORIGIN)',
+      'const back = new URL(\'/studio\',env.PUBLIC_ORIGIN)',
+      'if (req.method!==\'POST\' || !member || req.headers.get(\'origin\')!==env.PUBLIC_ORIGIN) return error(403)',
+      'if (own && own!==env.PUBLIC_ORIGIN) env = {...env,PUBLIC_ORIGIN:own}',
+      'const enabled = !!(origin===env.PUBLIC_ORIGIN && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET &&',
+      'if (env.GOOGLE_CLIENT_ID && env.PUBLIC_ORIGIN && origin!==env.PUBLIC_ORIGIN && path===\'/studio\') {',
+      'return Response.redirect(env.PUBLIC_ORIGIN+\'/studio\'+new URL(req.url).search,302)'
+    ]
+  }
   const folder = new URL('../src/',import.meta.url)
-  // The Worker puts the parsed origin into env before anything else, so these two can compare with it as it is.
-  const behind = ['worker.js','team.js']
   for (const file of await readdir(folder)) {
     if (file === 'origin.js') continue
     const source = await readFile(new URL(file,folder),'utf8')
-    // Without the name there is no alias, bracket or other spelling of a second reader.
-    const left = behind.includes(file) ? source.replace(/(?<!\.\.\.)\benv\.PUBLIC_ORIGIN\b/g,'').replace('{...env,PUBLIC_ORIGIN:own}','') : source
-    // The log knows the sentence about it.
-    assert.doesNotMatch(left.replace("'PUBLIC_ORIGIN is not a web address.","'"),/PUBLIC_ORIGIN/,file)
-    assert.doesNotMatch(source,/(new\s+URL|URL\s*\.\s*\w+)\s*\(\s*env\s*\.\s*PUBLIC_ORIGIN/,file)
+    assert.deepEqual(source.split('\n').filter(line => line.includes('PUBLIC_ORIGIN')).map(line => line.trim()),known[file] ?? [],file)
   }
 })
 

@@ -4,6 +4,7 @@ import {rank} from './search.js'
 import {strings, text, shipped} from './strings.js'
 import {copy, column} from './copy.js'
 import {difference} from './difference.js'
+import {jobName, longestJobName} from './job.js'
 import {closedLinks, drafted, entries, find, following, waits} from './library.js'
 
 const $ = id => document.getElementById(id)
@@ -26,6 +27,7 @@ let reviewing
 const t = key => copy[key][language]
 const fields = { title:160, body:24000, product:64, category:64, keywords:300 }
 for (const [id, limit] of Object.entries(fields)) $(id).dataset.limit = limit
+$('jobName').dataset.limit = longestJobName
 // A browser that limits a field cuts a long paste without a word. So no field has a limit of its own: the text stays
 // whole, and what would send it asks here first and says what is too long.
 // `sent` is what the API counts of a text, where that is not all of it.
@@ -521,7 +523,7 @@ $('copyKey').onclick = () => copyValue($('madeKey').value,$('copyKey'),$('madeKe
 $('jobPower').onchange = () => { $('powerHelp').textContent = t($('jobPower').value+'PowerHelp') }
 $('jobForm').onsubmit = event => {
   event.preventDefault()
-  if (!fits($('jobForm'),(text,field) => { field.focus(); $('jobNote').textContent = text },name => name.trim().normalize())) return
+  if (!fits($('jobForm'),(text,field) => { field.focus(); $('jobNote').textContent = text },jobName)) return
   refreshKeys({action:'create',name:$('jobName').value,power:$('jobPower').value})
 }
 function keyRow(one) {

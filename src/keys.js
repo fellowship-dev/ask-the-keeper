@@ -1,5 +1,6 @@
 import {Buffer} from 'node:buffer'
 import {Problem, database} from './store.js'
+import {jobName, longestJobName} from '../public/job.js'
 
 // `sources` can report changed sources and nothing else. `all` can do what AGENT_TOKEN can.
 const powers = ['sources','all']
@@ -43,8 +44,8 @@ export async function keys(db) {
 
 // The answer is the only place the key ever appears. What is stored cannot be turned back into it.
 export async function createKey(db,{name,power},person) {
-  const called = typeof name === 'string' ? name.trim().normalize() : ''
-  if (!called || called.length > 80 || /[\p{Cc}\p{Cf}]/u.test(called)) throw new Problem(400,'Give the key a name of 1–80 characters, none of them invisible.','badKeyName')
+  const called = typeof name === 'string' ? jobName(name) : ''
+  if (!called || called.length > longestJobName || /[\p{Cc}\p{Cf}]/u.test(called)) throw new Problem(400,'Give the key a name of 1–'+longestJobName+' characters, none of them invisible.','badKeyName')
   if (!powers.includes(power)) throw new Problem(400,'Choose what the key can do: '+powers.join(' or ')+'.')
   const id = crypto.randomUUID()
   const key = 'keeper_'+Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex')
