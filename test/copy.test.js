@@ -56,6 +56,7 @@ test('every Studio and consent string exists in each shipped language and every 
     reviewer:['Reviewer','Revisor','Redakteur'],
     writer:['Writer','Redactor','Autor'],
     writerNote:['A reviewer publishes your saved draft.','Un revisor publica tu borrador guardado.','Ein Redakteur veröffentlicht Ihren gespeicherten Entwurf.'],
+    writerSentBack:['A reviewer sent this draft back. Review the reason, then save a correction.','Un revisor devolvió este borrador. Revisa el motivo y luego guarda una corrección.','Ein Redakteur hat diesen Entwurf zurückgegeben. Prüfen Sie den Grund und speichern Sie dann eine Korrektur.'],
     reviewerOnly:['A reviewer has to do this. Your role is now writer.','Esto lo debe hacer un revisor. Tu rol ahora es redactor.','Das muss ein Redakteur erledigen. Ihre Rolle ist jetzt Autor.'],
     history:['History','Historial','Verlauf'],
     earlier:['Earlier changes','Cambios anteriores','Frühere Änderungen'],

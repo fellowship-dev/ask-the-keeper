@@ -217,6 +217,19 @@ try {
     await p.reload()
     await p.locator('#lastChange',{hasText:/Draft saved by|Borrador guardado por/}).waitFor()
     assert(!/Checked by|Comprobado por/.test(await p.locator('#lastChange').innerText()))
+    // A writer whose draft was sent back reads why, and that the next step is theirs, in the editor and in the review.
+    const next = copy.writerSentBack[device === 'mobile' ? 1 : 0]
+    const refusal = await manage({action:'sendBack',id:live.id,version:pending.version,reason:'Say which pier'},owner)
+    const {article:refused} = await refusal.json()
+    assert.equal(refused.sentBack.person,'editor@example.org')
+    await p.reload()
+    await p.locator('#writerNote',{hasText:next}).waitFor()
+    assert.equal(await p.locator('#writerNote').innerText(),next)
+    assert.match(await p.locator('#answer').innerText(),/Say which pier/)
+    await shot('writer-sent-back')
+    await p.click('#preview')
+    assert.equal(await p.locator('#publicNote').innerText(),next)
+    await p.click('#back')
     // The text readers have comes back into the editor from History. Nothing is saved until the writer does it, and then nothing waits.
     await p.click('#past summary')
     await p.locator('#changes button').waitFor()
@@ -226,7 +239,7 @@ try {
     await p.click('#changes button')
     await p.locator('#message',{hasText:/The earlier text is in the editor|El texto anterior está en el editor/}).waitFor()
     assert.equal(await p.inputValue('#body'),draft.body)
-    assert.equal((await drafts())[0].version,pending.version)
+    assert.equal((await drafts())[0].version,refused.version)
     await p.click('#save')
     await p.locator('#message',{hasText:/No draft waits any more|Ya no hay ningún borrador/}).waitFor()
     const [back] = await drafts()
