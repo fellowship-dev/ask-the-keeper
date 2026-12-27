@@ -439,13 +439,34 @@ try {
     assert(await editor.locator('#sendBack').isVisible())
     // The reviewer still sees the answer the correction follows.
     assert(await editor.locator('#earlierChanges>li',{hasText:'Sent back by the editor key'}).filter({hasText:why}).isVisible())
+    // Another reviewer sends the same draft back first. The form reopens with their reason, not with the one that failed.
+    const mine = 'Name the late sailing.', theirs = 'Say what the crew charges for a board.'
+    await editor.locator('#sendBack').click()
+    await editor.locator('#correctReason').fill(mine)
+    await editor.route('**/api/manage',route => route.request().method() === 'POST' ? route.fulfill({status:503,body:''}) : route.continue())
+    await editor.locator('#correctSubmit').click()
+    await editor.locator('#correctNote',{hasText:'could not do this'}).waitFor()
+    await editor.unroute('**/api/manage')
+    await editor.locator('#correctDialog [data-close]').click()
+    await editor.locator('#back').click()
+    const {version} = (await tool('list_drafts')).find(a=>a.id===id)
+    const other = await fetch(baseURL+'/api/manage',{method:'POST',headers:{authorization:'Bearer '+keys.editor,'content-type':'application/json'},
+      body:JSON.stringify({action:'sendBack',id,version,reason:theirs})})
+    assert.equal(other.status,200)
+    await editor.locator('#reload').click()
+    await editor.locator('main:not([inert])').waitFor()
+    await editor.locator('#preview').click()
+    await editor.locator('#sendBack').click()
+    assert.equal(await editor.locator('#correctReason').inputValue(),theirs)
+    assert(!(await editor.content()).includes(mine))
+    await editor.locator('#correctDialog [data-close]').click()
     await editor.locator('#back').click()
     editor.once('dialog',dialog => dialog.accept())
     await editor.locator('#delete').click()
     await editor.locator('#message',{hasText:'Draft deleted'}).waitFor()
   }
   await editor.setViewportSize(desktop)
-  console.log('A draft sent back with a reason, kept through two failed calls, and corrected by the agent.')
+  console.log('A draft sent back with a reason, kept through failed calls, and corrected by the agent.')
   console.log('An agent draft with its reason, a guide that came due and its recorded check.')
 } finally {
   await browser.close()

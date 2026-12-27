@@ -304,6 +304,7 @@ async function showOriginal(guide) {
 
 function openArticle(article, start = null) {
   current = article
+  forget()
   taken = next = null
   pending = article ? null : start
   $('follows').checked = false
@@ -937,11 +938,13 @@ const asks = {
   match:{title:'matches',help:'matchHelp',submit:'confirmMatch',done:'matchSaved'},
   sendBack:{title:'sendBack',help:'sendBackHelp',submit:'confirmSendBack',done:'sentBackDone'}
 }
-// What was typed for a call that failed, by action and guide, until one succeeds or somebody else moved the text on.
+// What was typed for a call that failed, by action and guide, until one succeeds or the text it was about has moved on.
 const typed = new Map()
+function forget() {
+  for (const [key,{id,version}] of typed) if (articles.find(a => a.id === id)?.version !== version) typed.delete(key)
+}
 function ask(action) {
-  const {title,help,submit} = asks[action], found = typed.get(action+' '+current.id)
-  const kept = found?.version === current.version ? found : null
+  const {title,help,submit} = asks[action], kept = typed.get(action+' '+current.id)
   $('correctForm').dataset.action = action
   $('correctReason').value = kept?.reason ?? (action === 'sendBack' && current.sentBack?.reason || '')
   $('correctSources').value = kept?.sources ?? ''
@@ -965,7 +968,7 @@ $('correctForm').onsubmit = event => {
   const sources = $('correctSources').value.split('\n').map(line => line.trim()).filter(Boolean)
   const back = action === 'sendBack', before = entries(articles), guide = guideOf(current)
   const offered = back ? {before,id:guide.id} : next, key = action+' '+id
-  typed.set(key,{version,reason,sources:$('correctSources').value})
+  typed.set(key,{id,version,reason,sources:$('correctSources').value})
   $('correctNote').textContent = t('wait')
   $('correctForm').inert = true
   run(async () => {

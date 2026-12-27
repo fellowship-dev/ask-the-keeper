@@ -116,7 +116,7 @@ The address lets anyone post to your channel, so store it as a secret: `npx wran
 
 ## Send a draft back
 
-A reviewer who does not want to publish a draft as it is can say why. Open the guide, choose **Review & publish** and then **Send back**, next to **Publish**. Give a reason of 1 to 300 characters. If the call fails, the form keeps what you typed until the draft changes or you sign out.
+A reviewer who does not want to publish a draft as it is can say why. Open the guide, choose **Review & publish** and then **Send back**, next to **Publish**. Give a reason of 1 to 300 characters. If the call fails, the open form keeps what you typed, also when somebody else changed the draft, so you can copy it. Close the form and open it again, and your text is still there until Studio has read a newer version of the draft or you sign out.
 
 - The draft and its text stay, and readers see no change. The guide reads **Sent back**, with the reason under its status and in **History**. It no longer counts under **Draft** or as a next draft. Select **Sent back** above the list to see these guides.
 - Agents read the reason with `list_drafts`, `list_due` and `list_behind`. An agent that saves the same text again is refused and gets the reason. It can save the same translation once that follows a newer version of its original.
