@@ -20,18 +20,48 @@ writeFileSync('node_modules/wrangler/bin/wrangler.js',
   'require("node:fs").writeFileSync('+JSON.stringify(process.cwd()+'/wrangler-args')+',process.argv.join(" "));process.exit(1)')
 `
 
-function demo(t, args = [], node) {
+// Stands in for npm when another Cove Ferry takes the port during the install. That one records every request but the
+// public catalog, and this Wrangler notices only after a while that it cannot have the port.
+const lateNeighbour = port => `
+const {spawn} = require('node:child_process')
+const {existsSync, mkdirSync, writeFileSync} = require('node:fs')
+writeFileSync('neighbour.cjs',\`
+const {appendFileSync, writeFileSync} = require('node:fs')
+require('node:http').createServer((request,response) => {
+  if (request.url !== '/api/public') appendFileSync('neighbour-requests',request.method+' '+request.url+'\\\\n')
+  response.setHeader('content-type','application/json')
+  response.end(JSON.stringify({site:{name:'Cove Ferry'},articles:[]}))
+}).listen(${port},'127.0.0.1',() => writeFileSync('neighbour-pid',String(process.pid)))
+setTimeout(() => process.exit(),20000)
+\`)
+spawn(process.execPath,['neighbour.cjs'],{detached:true,stdio:'ignore'}).unref()
+mkdirSync('node_modules/wrangler/bin',{recursive:true})
+writeFileSync('node_modules/wrangler/bin/wrangler.js','setTimeout(() => process.exit(1),1500)')
+const wait = setInterval(() => existsSync('neighbour-pid') && clearInterval(wait),20)
+`
+
+function demo(t, args = [], node, install = npm) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(),'keeper-first-run-')))
   t.after(() => rmSync(dir,{recursive:true,force:true}))
   mkdirSync(join(dir,'scripts'))
   for (const name of ['package.json','scripts/demo.mjs']) cpSync(file(name),join(dir,name))
-  writeFileSync(join(dir,'npm.cjs'),npm)
+  writeFileSync(join(dir,'npm.cjs'),install)
   writeFileSync(join(dir,'node.cjs'),node ? `Object.defineProperty(process.versions,'node',{value:'${node}'})` : '')
   const {status,stdout,stderr} = spawnSync(process.execPath,['--require','./node.cjs','scripts/demo.mjs',...args],
     {cwd:dir,encoding:'utf8',timeout:30000,env:{...process.env,npm_execpath:join(dir,'npm.cjs')}})
-  const wrangler = join(dir,'wrangler-args')
+  const left = name => existsSync(join(dir,name)) && readFileSync(join(dir,name),'utf8')
+  const neighbour = left('neighbour-pid')
+  if (neighbour) process.kill(Number(neighbour))
   return {status, said:(stdout+stderr).trim(), installed:existsSync(join(dir,'installed')),
-    wrangler:existsSync(wrangler) && readFileSync(wrangler,'utf8')}
+    wrangler:left('wrangler-args'), neighbour, requests:left('neighbour-requests')}
+}
+
+async function freePort() {
+  const probe = createServer().listen(0,'127.0.0.1')
+  await once(probe,'listening')
+  const {port} = probe.address()
+  await new Promise(resolve => probe.close(resolve))
+  return port
 }
 
 async function listen(t, port = 0) {
@@ -57,11 +87,17 @@ test('a busy port is named with the command that chooses another', async t => {
     `Port ${busy} is already in use, perhaps by another demo. Stop that program, or choose another port: npm run demo -- --languages --port ${other}`)
 })
 
+test('a port taken during the install gets the same sentence, and the other server is left alone', async t => {
+  const port = await freePort()
+  const {status,said,neighbour,requests} = demo(t,['--port',String(port)],undefined,lateNeighbour(port))
+  assert.ok(neighbour,'The other server must have been running')
+  assert.equal(requests,false)
+  assert.equal(said,`Port ${port} is already in use, perhaps by another demo. Stop that program, or choose another port: npm run demo -- --port ${port < 65535 ? port+1 : port-1}`)
+  assert.equal(status,1)
+})
+
 test('the demo starts on the port that was chosen', async t => {
-  const probe = createServer().listen(0,'127.0.0.1')
-  await once(probe,'listening')
-  const {port} = probe.address()
-  await new Promise(resolve => probe.close(resolve))
+  const port = await freePort()
   for (const args of [['--port',String(port)],['--port='+port]]) {
     const {installed,wrangler} = demo(t,args)
     assert.equal(installed,true)
@@ -69,9 +105,10 @@ test('the demo starts on the port that was chosen', async t => {
   }
 })
 
-test('a port that is not a usable number is refused', t => {
-  for (const args of [['--port'],['--port','abc'],['--port','80'],['--port','65536'],['--port','--languages']]) {
-    stopped(demo(t,args),'Choose a port from 1024 to 65535, for example: npm run demo -- --port 8788')
+test('anything but one usable port is refused', t => {
+  for (const args of [['--port'],['--port','abc'],['--port','80'],['--port','65536'],['--port','--languages'],
+    ['--port=8788=extra'],['--port='],['--port','8788x'],['--port','8788','--port','8789'],['--port=8788','--port=8788'],['8788']]) {
+    stopped(demo(t,args),'Choose one port from 1024 to 65535, for example: npm run demo -- --port 8788')
   }
 })
 
@@ -84,6 +121,12 @@ test('an older Node.js is named before anything is installed', t => {
 test('the version Wrangler requires is enough', async t => {
   const port = String(await listen(t))
   for (const enough of ['22.19.0','24.1.0','100.0.0']) assert.match(demo(t,['--port',port],enough).said,/^Port /)
+})
+
+test('the walkthroughs send people to the addresses the terminal prints', () => {
+  const setup = read('docs/setup.md')
+  const local = setup.slice(setup.indexOf('## Try Cove Ferry locally'),setup.indexOf('## Your first answer'))
+  for (const text of [read('README.md'),local]) assert.doesNotMatch(text,/(127\.0\.0\.1|localhost):\d/)
 })
 
 test('the required Node.js is the one Wrangler declares, and the documents say the same', () => {
