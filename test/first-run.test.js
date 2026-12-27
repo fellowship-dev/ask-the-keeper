@@ -17,7 +17,7 @@ const {mkdirSync, writeFileSync} = require('node:fs')
 writeFileSync('installed','')
 mkdirSync('node_modules/wrangler/bin',{recursive:true})
 writeFileSync('node_modules/wrangler/bin/wrangler.js',
-  'require("node:fs").writeFileSync('+JSON.stringify(process.cwd()+'/wrangler-args')+',process.argv.join(" "));process.exit(1)')
+  'require("node:fs").writeFileSync('+JSON.stringify(process.cwd()+'/wrangler-args')+',process.argv.join(" "));console.error("The reason Wrangler gives");process.exitCode=1')
 `
 
 // Stands in for npm when another Cove Ferry takes the port during the install. That one records every request but the
@@ -36,7 +36,8 @@ setTimeout(() => process.exit(),20000)
 \`)
 spawn(process.execPath,['neighbour.cjs'],{detached:true,stdio:'ignore'}).unref()
 mkdirSync('node_modules/wrangler/bin',{recursive:true})
-writeFileSync('node_modules/wrangler/bin/wrangler.js','setTimeout(() => process.exit(1),1500)')
+writeFileSync('node_modules/wrangler/bin/wrangler.js',
+  'console.log("Starting local server...");setTimeout(() => {console.error("Address already in use (127.0.0.1:${port})");process.exitCode=1},1500)')
 const wait = setInterval(() => existsSync('neighbour-pid') && clearInterval(wait),20)
 `
 
@@ -99,7 +100,8 @@ test('a port taken during the install gets the same sentence, and the other serv
 test('the demo starts on the port that was chosen', async t => {
   const port = await freePort()
   for (const args of [['--port',String(port)],['--port='+port]]) {
-    const {installed,wrangler} = demo(t,args)
+    const {installed,wrangler,said} = demo(t,args)
+    assert.match(said,/The reason Wrangler gives/,'Any other failure keeps its own explanation')
     assert.equal(installed,true)
     assert.match(wrangler,new RegExp(`--port ${port}$`))
   }
