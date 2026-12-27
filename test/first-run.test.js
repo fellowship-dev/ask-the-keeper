@@ -37,6 +37,8 @@ setTimeout(() => process.exit(),20000)
 spawn(process.execPath,['neighbour.cjs'],{detached:true,stdio:'ignore'}).unref()
 mkdirSync('node_modules/wrangler/bin',{recursive:true})
 writeFileSync('node_modules/wrangler/bin/wrangler.js',
+  // Like the real one, it can leave a process behind that still holds its output.
+  'require("node:child_process").spawn(process.execPath,["-e","setTimeout(() => {},20000)"],{stdio:"inherit",detached:true}).unref();' +
   'console.log("Starting local server...");setTimeout(() => {console.error("Address already in use (127.0.0.1:${port})");process.exitCode=1},1500)')
 const wait = setInterval(() => existsSync('neighbour-pid') && clearInterval(wait),20)
 `
@@ -90,7 +92,9 @@ test('a busy port is named with the command that chooses another', async t => {
 
 test('a port taken during the install gets the same sentence, and the other server is left alone', async t => {
   const port = await freePort()
+  const started = Date.now()
   const {status,said,neighbour,requests} = demo(t,['--port',String(port)],undefined,lateNeighbour(port))
+  assert.ok(Date.now()-started < 15000,'It must give the terminal back')
   assert.ok(neighbour,'The other server must have been running')
   assert.equal(requests,false)
   assert.equal(said,`Port ${port} is already in use, perhaps by another demo. Stop that program, or choose another port: npm run demo -- --port ${port < 65535 ? port+1 : port-1}`)
