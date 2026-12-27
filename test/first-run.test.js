@@ -1,0 +1,97 @@
+// What a first-time person sees when the demo cannot start. Each test runs the script in a copy without node_modules.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {spawnSync} from 'node:child_process'
+import {once} from 'node:events'
+import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync} from 'node:fs'
+import {createServer} from 'node:net'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+
+const file = name => new URL('../'+name,import.meta.url)
+const read = name => readFileSync(file(name),'utf8')
+
+// Stands in for npm: records the install and leaves a Wrangler that records its arguments and stops.
+const npm = `
+const {mkdirSync, writeFileSync} = require('node:fs')
+writeFileSync('installed','')
+mkdirSync('node_modules/wrangler/bin',{recursive:true})
+writeFileSync('node_modules/wrangler/bin/wrangler.js',
+  'require("node:fs").writeFileSync('+JSON.stringify(process.cwd()+'/wrangler-args')+',process.argv.join(" "));process.exit(1)')
+`
+
+function demo(t, args = [], node) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(),'keeper-first-run-')))
+  t.after(() => rmSync(dir,{recursive:true,force:true}))
+  mkdirSync(join(dir,'scripts'))
+  for (const name of ['package.json','scripts/demo.mjs']) cpSync(file(name),join(dir,name))
+  writeFileSync(join(dir,'npm.cjs'),npm)
+  writeFileSync(join(dir,'node.cjs'),node ? `Object.defineProperty(process.versions,'node',{value:'${node}'})` : '')
+  const {status,stdout,stderr} = spawnSync(process.execPath,['--require','./node.cjs','scripts/demo.mjs',...args],
+    {cwd:dir,encoding:'utf8',timeout:30000,env:{...process.env,npm_execpath:join(dir,'npm.cjs')}})
+  const wrangler = join(dir,'wrangler-args')
+  return {status, said:(stdout+stderr).trim(), installed:existsSync(join(dir,'installed')),
+    wrangler:existsSync(wrangler) && readFileSync(wrangler,'utf8')}
+}
+
+async function listen(t, port = 0) {
+  const server = createServer().listen(port,'127.0.0.1')
+  await once(server,'listening')
+  t.after(() => server.close())
+  return server.address().port
+}
+
+function stopped({status,said,installed}, sentence) {
+  assert.equal(said,sentence)
+  assert.equal(status,1)
+  assert.equal(installed,false,'It must stop before the install')
+}
+
+test('a busy port is named with the command that chooses another', async t => {
+  // Something else may already hold 8787 here, which is the same situation.
+  await listen(t,8787).catch(error => assert.equal(error.code,'EADDRINUSE'))
+  stopped(demo(t),'Port 8787 is already in use, perhaps by another demo. Stop that program, or choose another port: npm run demo -- --port 8788')
+  const busy = await listen(t)
+  const other = busy < 65535 ? busy+1 : busy-1
+  stopped(demo(t,['--languages','--port',String(busy)]),
+    `Port ${busy} is already in use, perhaps by another demo. Stop that program, or choose another port: npm run demo -- --languages --port ${other}`)
+})
+
+test('the demo starts on the port that was chosen', async t => {
+  const probe = createServer().listen(0,'127.0.0.1')
+  await once(probe,'listening')
+  const {port} = probe.address()
+  await new Promise(resolve => probe.close(resolve))
+  for (const args of [['--port',String(port)],['--port='+port]]) {
+    const {installed,wrangler} = demo(t,args)
+    assert.equal(installed,true)
+    assert.match(wrangler,new RegExp(`--port ${port}$`))
+  }
+})
+
+test('a port that is not a usable number is refused', t => {
+  for (const args of [['--port'],['--port','abc'],['--port','80'],['--port','65536'],['--port','--languages']]) {
+    stopped(demo(t,args),'Choose a port from 1024 to 65535, for example: npm run demo -- --port 8788')
+  }
+})
+
+test('an older Node.js is named before anything is installed', t => {
+  for (const old of ['20.18.1','22.9.0','22.18.9']) {
+    stopped(demo(t,[],old),`The demo needs Node.js 22.19.0 or newer, and this is ${old}. Update Node.js, then run npm run demo again.`)
+  }
+})
+
+test('the version Wrangler requires is enough', async t => {
+  const port = String(await listen(t))
+  for (const enough of ['22.19.0','24.1.0','100.0.0']) assert.match(demo(t,['--port',port],enough).said,/^Port /)
+})
+
+test('the required Node.js is the one Wrangler declares, and the documents say the same', () => {
+  const {engines} = JSON.parse(read('package.json'))
+  assert.equal(engines.node,JSON.parse(read('package-lock.json')).packages['node_modules/wrangler'].engines.node)
+  for (const name of ['README.md','docs/setup.md','docs/agent-install.md','CONTRIBUTING.md']) {
+    const stated = [...read(name).matchAll(/Node\.js (\d+\.\d+) or newer/g)].map(([,version]) => version)
+    assert.ok(stated.length,name)
+    for (const version of stated) assert.equal('>='+version+'.0',engines.node,name)
+  }
+})
