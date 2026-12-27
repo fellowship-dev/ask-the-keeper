@@ -187,9 +187,19 @@ async function demo() {
   }
   writeFileSync(join(dir,'wrangler.json'), JSON.stringify(config))
   const server = spawn(process.execPath, [cli, 'dev', '--local', '--ip', base.hostname, '--port', base.port], {
-    cwd:dir, stdio:['ignore','inherit','inherit','ipc'], env:{...process.env,WRANGLER_SEND_METRICS:'false'}
+    cwd:dir, stdio:['ignore','pipe','pipe','ipc'], env:{...process.env,WRANGLER_SEND_METRICS:'false'}
   })
   const exit = once(server, 'exit')
+  const closed = once(server, 'close')
+  // Held back until it is clear whether one sentence about the port says it better.
+  let held = []
+  for (const name of ['stdout','stderr']) {
+    server[name].on('data', data => held ? held.push([name,data]) : process[name].write(data))
+  }
+  const release = () => {
+    for (const [name,data] of held) process[name].write(data)
+    held = null
+  }
   // Only the Wrangler started here can say this, so another Cove Ferry on the port is never taken for this one.
   const ready = new Promise(resolve => server.on('message', message => {
     if (JSON.parse(message).event === 'DEV_SERVER_READY') resolve(true)
@@ -201,8 +211,11 @@ async function demo() {
     if (!await Promise.race([ready, exit.then(() => false), delay(60000, false, {ref:false})])) {
       const taken = server.exitCode !== null && await busyPort(host, port, several)
       if (taken) return refuse(taken)
+      if (server.exitCode !== null) await Promise.race([closed, delay(2000, null, {ref:false})])
+      release()
       throw new Error('Could not start the local demo. Check the Wrangler output above.')
     }
+    release()
     await seedFerry(base, keys.editor)
     await seedAgentDraft(base, keys.agent)
     if (several) await seedLanguages(base, keys.editor)
