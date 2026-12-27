@@ -45,7 +45,7 @@ The screenshots use fictional test data. Each installation starts empty. This is
 | Reviewer | Yes | Yes | Yes | Yes | Yes, for drafts and checks |
 | Writer | Yes | Yes | No | No | Yes, for drafts and checks |
 
-The Worker enforces the role on every request. A writer sees no **Publish**, **Unpublish**, **Delete draft**, **Branding** or **Matches the original** control and gets a 403 for those actions. When the role changes from reviewer to writer while Studio is open, the controls follow at the first refused action and the text in the editor stays. EDITOR_TOKEN acts as a reviewer.
+The Worker enforces the role on every request. A writer sees no **Publish**, **Unpublish**, **Send back**, **Delete draft**, **Branding** or **Matches the original** control and gets a 403 for those actions. When the role changes from reviewer to writer while Studio is open, the controls follow at the first refused action and the text in the editor stays. EDITOR_TOKEN acts as a reviewer.
 
 **Team** appears only for the owner signed in with Google, and so do [the keys of jobs](#a-key-for-each-job) on an installation with Google sign-in. A key sign-in and the local demo have no **Team**, so finish [Google sign-in](#google-sign-in) first.
 
@@ -86,7 +86,7 @@ Use `"method":"tools/list"` without `params` for the tool list. A tool’s resul
 
 - **usefulness_report** accepts an optional integer days from 1 through 90 (default 7). It returns daily totals in UTC, misses by topic, result opens, views, reads, copies and helpful votes by guide. Ask your agent “Which guides received negative votes this week, and which topics had unsuccessful searches?”
 - **search** takes a query and returns up to five published answers with links.
-- **list_drafts** returns every draft including IDs, versions and the latest change under `change`.
+- **list_drafts** returns every draft including IDs, versions and the latest change to the text under `change`. A draft a reviewer [sent back](#send-a-draft-back) has `sentBack` with the `person`, the `reason` and the `time`.
 - **save_draft** takes title, body, category, keywords and a required `reason` of 1 to 300 characters. Add `sources` as up to 10 strings of at most 300 characters each, such as a decision ID or a link. For a new guide `slug` chooses its address, which never changes. Pass both id and version for a complete replacement. Read again on a conflict. Omitted category or keywords become empty. `relies` names [what the guide rests on](../openwiki/guides/sources.md), each source at the revision read.
 - **list_due** returns the published articles that are [due](#check-published-articles), those with a changed source first, then the longest wait. Each has id, slug, title, the public `url`, the `published` time and the last check under `checked` with its person, agent, reason, sources and time, or null. A changed source is listed under `sourceChanges`.
 - **record_check** takes the article id, a required `reason` of 1 to 300 characters and the same optional `sources`. It records that the published article was compared with the product and is still correct. It also accepts `relies`, and needs it when a source of the article changed. Use save_draft instead when the article is wrong.
@@ -107,12 +107,24 @@ In Studio a due article carries **Check due** in **Articles** and beside its sta
 
 Set NOTICE_URL to the address of an incoming webhook, in Slack for example, and the help center posts one message when something starts to wait for a person:
 
-- An agent or a writer saves the first draft of an article since it was created, published or unpublished. The message has the title, the agent's reason and a link to Studio. Later edits of that draft send nothing, whoever saves them, and neither do a reviewer's own drafts in Studio.
+- An agent or a writer saves the first draft of an article since it was created, published, unpublished or [sent back](#send-a-draft-back). The message has the title, the agent's reason and a link to Studio. Later edits of that draft send nothing, whoever saves them, and neither do a reviewer's own drafts in Studio.
 - [A changed source](../openwiki/guides/sources.md) makes articles due that no changed source had made due before, also when their interval had already passed. The message has their titles, the source and what changed. Several changed sources send a message each.
 
 When [the key of a job](#a-key-for-each-job) caused it, the message also has the name of the key.
 
 The address lets anyone post to your channel, so store it as a secret: `npx wrangler secret put NOTICE_URL`. It must start with `https://` and accept the JSON body of a Slack incoming webhook, `{"text":"…"}`. Everyone in that channel, and the service that runs it, can read the titles of unpublished drafts, reasons and the names of changed sources. If a message fails, the draft is saved all the same, nothing is sent again and the Worker's log has the answer's status or the kind of error. Without NOTICE_URL nothing is sent.
+
+## Send a draft back
+
+A reviewer who does not want to publish a draft as it is can say why. Open the guide, choose **Review & publish** and then **Send back**, next to **Publish**. Give a reason of 1 to 300 characters. If the call fails, the form keeps what you typed.
+
+- The draft and its text stay, and readers see no change. The guide reads **Sent back**, with the reason under its status and in **History**. It no longer counts under **Draft** or as a next draft. Select **Sent back** above the list to see these guides.
+- Agents read the reason with `list_drafts`, `list_due` and `list_behind`. An agent that saves the same text again is refused and gets the reason. It can save the same translation once that follows a newer version of its original.
+- The next save makes it an ordinary draft again. Publishing, unpublishing or going back to the published text ends it too.
+- To correct the reason, send the draft back again. The newest reason counts and **History** keeps both.
+- A text you unpublished cannot be sent back until someone saves it again.
+
+Only a reviewer in Studio can send a draft back. The request is `{"action":"sendBack","id":ID,"version":VERSION,"reason":"..."}` to `POST /api/manage`, and a draft that changed meanwhile gives a 409.
 
 ## Who changed an article and why
 
@@ -166,6 +178,7 @@ Going back changes the code and not the data. What the older version does not kn
 
 - A job with [a key of its own](#a-key-for-each-job) gets the answer 401 on a version from before those keys.
 - Pictures added in Studio are missing from the guides on a version from before them. Their addresses answer 404.
+- A draft that was sent back shows as an ordinary draft whose last change is the reviewer's, with the reason. If nobody saves it there, it is sent back again after you upgrade.
 
 Do not publish **Branding** there if you can wait: an older version drops the settings it does not know, such as the order of topics and the guides to show first. Set them again after the next upgrade.
 
@@ -339,7 +352,7 @@ The [agent tools](#bring-your-own-agent) take the language as an optional argume
 - **list_behind** returns one entry for each language of each published original where the translation is missing or behind. Each has `lang`, `save`, the live `original` (`originalId`, `version`, `url`, title, body, product, category and keywords) and `translation`: null when missing, otherwise its `id`, `version`, `basis` and `updateWaiting`, which is true when a saved draft already follows the live original. `save` holds the arguments to pass to save_draft for that translation, beside its text, `reason` and `sources`: `translates`, `lang` and `basis` for a missing one, the translation’s own `id`, `version`, `lang` and `basis` for an existing one. For a behind translation, `changed` lists the headings of the sections of the original that changed or were added since the version at `basis`, `removed` the headings that are gone and `fields` what else changed among `title`, `product`, `category`, `keywords`, `opening` (the text before the first heading) and `order` (the same sections in another sequence). `changed` is null for a missing translation, and for a behind one whose earlier original text was not kept. Then compare the whole text. A translation that was never published is in neither state and is not listed. An optional `lang` narrows the list.
 - **save_draft** creates a translation with `translates` (the `id` of the original), `lang` and `basis` (the `version` of the original it was translated from), without `id` and `version`. It is refused when the original is not published at that version, when the guide already has a translation in that language (the message names its id and version) or when `lang` is not one of the site’s other languages. To update a translation pass its `id` and `version`, `lang`, and `basis` when the text now follows the live original. A `basis` that is no longer the live version of the original is refused and the message names the live one. Without `basis` the draft keeps the one it had.
 - **The language guard.** On a site with several languages, `save_draft` and `record_check` require `lang` with `id`: the language of the text being saved or checked. A call with an `id` and no `lang` is refused, and the message names the language of that article. The message says whether the id is an original or a translation. If the `id` belongs to an article in another language than `lang`, nothing is written and the message names the id and version of the right article, or says that the translation does not exist yet. The id of an original sent with the original’s own language edits the original itself. The Worker cannot read which language a text is in, so a translation saved that way becomes a waiting draft of the original: use the `save` arguments of list_behind, where the original’s id appears only as `translates` and, under `original`, as `originalId`.
-- **list_drafts** adds `lang` to each entry. A translation also has `translates`, `basis`, `behind` and `updateWaiting`. An original also has `languages`, an object keyed by language code with the standing of each language of the guide: `status` (`published`, `behind`, `draft` or `missing`) with the `id` and `version` of that text, `updateWaiting`, `due` and `draftWaiting`, which is true when a published text has a newer saved draft. An optional `lang` narrows the list.
+- **list_drafts** adds `lang` to each entry. A translation also has `translates`, `basis`, `behind` and `updateWaiting`. An original also has `languages`, an object keyed by language code with the standing of each language of the guide: `status` (`published`, `behind`, `draft` or `missing`) with the `id` and `version` of that text, `updateWaiting`, `due`, `sentBack` when [a reviewer sent that text back](#send-a-draft-back), and `draftWaiting`, which is true when a published text has a newer saved draft that was not sent back. An optional `lang` narrows the list.
 - **search** and **list_due** take an optional `lang`. Search covers one language per call, the default without `lang`. Results carry `lang` and the address under that language as `url`.
 
 `GET /api/manage` returns the same entries as list_drafts, and `languages`, the configured list. `GET /api/manage?behind=ID` returns the list_behind entry of one behind translation under `behind`, or null. `POST /api/manage` accepts the same `translates`, `lang` and `basis` on a save, `lang` as a guard on every action, and `{"action":"match","id":ID,"version":VERSION,"reason":"..."}` from a reviewer for **Matches the original**. A refusal about a translation adds a `code` beside `error`: `originalFirst`, `originalMoved`, `translationExists` or `wrongLanguage`. The other refusals a person can cause in Studio have one too, and Studio shows them in the interface language.

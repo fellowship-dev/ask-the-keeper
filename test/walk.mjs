@@ -574,7 +574,7 @@ async function queue(editor, device) {
   const offers = async left => {
     await editor.locator('#next:focus').waitFor()
     assert.equal(await editor.locator('#next').innerText(),'Next draft · '+left+' left')
-    assert.equal(await editor.locator('#edit .primary:visible,#sharing .primary:visible').count(),1)
+    assert.equal(await editor.locator('#sheet .primary:visible').count(),1)
   }
   // Somebody else published the next draft after this page read the list, so it is neither offered nor counted.
   await elsewhere(drafts[1])

@@ -23,6 +23,10 @@ const spanish = {id:'es',slug:'cambiar-zarpe',keywords:'',updated:Date.UTC(2026,
   title:'¿Cómo cambio la fecha y la hora de mi zarpe si viajo con bicicleta, mascota y un pasaje de ida y vuelta en temporada alta?',
   body:'Puedes mover tu pasaje a otro zarpe hasta **30 minutos antes de la salida**.\n\n## Elige una nueva fecha y hora de zarpe\n- Abre **Mis viajes** y selecciona tu pasaje.\n- Elige **Cambiar zarpe** y escoge un horario.\n- Revisa la diferencia de precio y confirma.\n\n!flow Cambiar un zarpe | Abre Mis viajes | Elige una nueva salida | Descarga tu nuevo pase\n\n## Descarga tu nuevo pase de abordaje antes de viajar\nTu nuevo pase reemplaza al original. Si lo guardaste en tu teléfono, descarga el nuevo antes de viajar.'}
 const acts = '.crumbs a,article h1,article summary,article details a,.tools button,.prose h2,.vote button'
+const inView = async found => {
+  const {top,bottom,height} = await found.evaluate(el => ({...el.getBoundingClientRect().toJSON(),height:innerHeight}))
+  assert(top >= 0 && bottom <= height+1,'What comes next is out of sight: '+[top,bottom,height])
+}
 const fits = (page,width) => page.evaluate(([acts,width]) => [...document.querySelectorAll(acts)].every(el => {
   const box = el.getBoundingClientRect()
   return box.left >= 0 && box.right <= width
@@ -296,6 +300,116 @@ try {
   assert.equal(await editor.locator('#reviewChanges').evaluate(el => el.offsetHeight),0)
   assert(await editor.locator('#earlier').isHidden())
   await editor.locator('#back').click()
+  // A reviewer answers a draft with a reason instead of publishing it. A failed call keeps what was typed.
+  const board = {title:'Can I bring a surfboard?',body:'Yes, on every sailing.',category:'Travel',reason:'Asked at the pier'}
+  const why = 'Not on the late sailing. Ask the crew for the rule and name it.'
+  const surf = editor.locator('#articles button',{hasText:board.title})
+  for (const [device,size] of [['desktop',desktop],['mobile',mobile]]) {
+    await editor.setViewportSize(size)
+    const shelf = async () => { if (!await editor.locator('#library').evaluate(el => el.open)) await editor.locator('#library summary').first().click() }
+    const {id} = await tool('save_draft',board)
+    await editor.locator('#reload').click()
+    await editor.locator('main:not([inert])').waitFor()
+    await shelf()
+    await surf.click()
+    await editor.locator('#preview').click()
+    await editor.locator('#publish:enabled').waitFor()
+    assert.equal(await editor.locator('#review .primary:visible').count(),1)
+    await shot(editor,device+'-send-back')
+    await editor.locator('#sendBack').click()
+    assert.equal(await editor.locator('#correctDialog .primary:visible').count(),1)
+    assert(await editor.locator('#correctSources').isHidden())
+    await editor.locator('#correctReason').fill(why)
+    await editor.route('**/api/manage',route => route.request().method() === 'POST' ? route.fulfill({status:503,body:''}) : route.continue())
+    await editor.locator('#correctSubmit').click()
+    await editor.locator('#correctNote',{hasText:'could not do this'}).waitFor()
+    assert.equal(await editor.locator('#correctReason').inputValue(),why)
+    await shot(editor,device+'-send-back-failed')
+    // Also after the form was closed and the list read again.
+    await editor.locator('#correctDialog [data-close]').click()
+    await editor.locator('#back').click()
+    await editor.unroute('**/api/manage')
+    await editor.locator('#reload').click()
+    await editor.locator('main:not([inert])').waitFor()
+    await editor.locator('#preview').click()
+    await editor.locator('#sendBack').click()
+    assert.equal(await editor.locator('#correctReason').inputValue(),why)
+    // A draft that was saved meanwhile is not the one the reviewer read.
+    const meanwhile = await tool('save_draft',{...board,id,version:1,body:'Yes, on most sailings.'})
+    await editor.locator('#correctSubmit').click()
+    await editor.locator('#correctNote',{hasText:'Another edit was saved'}).waitFor()
+    assert.equal((await tool('list_drafts')).find(a=>a.id===id).sentBack,undefined)
+    await editor.locator('#correctDialog [data-close]').click()
+    await editor.locator('#back').click()
+    await editor.locator('#reload').click()
+    await editor.locator('main:not([inert])').waitFor()
+    await editor.locator('#preview').click()
+    await editor.locator('#sendBack').click()
+    await shot(editor,device+'-send-back-reason')
+    await editor.locator('#correctSubmit').click()
+    await editor.locator('#message',{hasText:'Draft sent back'}).waitFor()
+    // The next draft is offered as after a publish, for a guide no reader ever saw too.
+    await editor.locator('#next:focus').waitFor()
+    await inView(editor.locator('#next'))
+    assert.equal(await editor.locator('#sheet .primary:visible').count(),1)
+    assert.equal(await editor.locator('#state').innerText(),'Sent back')
+    assert.equal(await editor.locator('#answer').innerText(),'Reason · '+why)
+    await editor.locator('#lastChange',{hasText:'Sent back by the editor key'}).waitFor()
+    assert(await editor.evaluate(() => document.documentElement.scrollWidth <= innerWidth),'A draft sent back leaves the screen on '+device)
+    await shot(editor,device+'-sent-back')
+    // The list says so in words and finds it again.
+    await shelf()
+    await editor.locator('#waiting [data-need=sentBack]').click()
+    assert.equal(await editor.locator('#articles button').count(),1)
+    assert.match(await surf.innerText(),/Sent back/)
+    await editor.locator('#library').scrollIntoViewIfNeeded()
+    await shot(editor,device+'-sent-back-list')
+    // It can still be read and published, or get a better reason.
+    await surf.click()
+    await editor.locator('#preview').click()
+    await editor.locator('#publish:enabled').waitFor()
+    // The refusal first, then why the text was written.
+    assert.deepEqual((await editor.locator('#reviewChanges>li strong').allInnerTexts()),['Sent back by the editor key','Draft saved by the agent key'])
+    await editor.locator('#sendBack').click()
+    assert.equal(await editor.locator('#correctReason').inputValue(),why)
+    await editor.locator('#correctDialog [data-close]').click()
+    await editor.locator('#back').click()
+    // The refusal is there without the history, also for a guide older than its history.
+    await editor.route('**/api/manage?history=*',route => route.abort())
+    await editor.route('**/api/manage',async route => {
+      const response = await route.fetch(), json = await response.json()
+      for (const article of json.articles) if (article.id === id) article.change = null
+      await route.fulfill({response,json})
+    })
+    await editor.locator('#reload').click()
+    await editor.locator('main:not([inert])').waitFor()
+    await editor.locator('#lastChange',{hasText:'Sent back by the editor key'}).waitFor()
+    await editor.locator('#preview').click()
+    await editor.locator('#publish:enabled').waitFor()
+    await inSight(editor.locator('#reviewChanges>li',{hasText:why}))
+    await editor.locator('#back').click()
+    await editor.unroute('**/api/manage?history=*')
+    await editor.unroute('**/api/manage')
+    // The agent reads the reason and answers it. The draft waits again.
+    const back = (await tool('list_drafts')).find(a=>a.id===id)
+    assert.deepEqual([back.sentBack.reason,back.version],[why,meanwhile.version+1])
+    await tool('save_draft',{...board,id,version:back.version,body:'Yes, but not on the late sailing.',reason:'The crew named the rule'})
+    await editor.locator('#reload').click()
+    await editor.locator('main:not([inert])').waitFor()
+    assert.equal(await editor.locator('#state').innerText(),'Draft')
+    assert(await editor.locator('#answer').isHidden())
+    await editor.locator('#preview').click()
+    await editor.locator('#publish:enabled').waitFor()
+    assert(await editor.locator('#sendBack').isVisible())
+    // The reviewer still sees the answer the correction follows.
+    assert(await editor.locator('#earlierChanges>li',{hasText:'Sent back by the editor key'}).filter({hasText:why}).isVisible())
+    await editor.locator('#back').click()
+    editor.once('dialog',dialog => dialog.accept())
+    await editor.locator('#delete').click()
+    await editor.locator('#message',{hasText:'Draft deleted'}).waitFor()
+  }
+  await editor.setViewportSize(desktop)
+  console.log('A draft sent back with a reason, kept through two failed calls, and corrected by the agent.')
   console.log('An agent draft with its reason, a guide that came due and its recorded check.')
 } finally {
   await browser.close()

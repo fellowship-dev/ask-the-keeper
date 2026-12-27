@@ -69,6 +69,19 @@ test('after a publish the next waiting draft down the list is offered, then roun
   assert.equal(following(before,entries([guide('new',1,1),guide('later'),guide('next')]),undefined).article.id,'later')
 })
 
+test('a draft sent back is not offered again, and its guide keeps its place',()=>{
+  const sentBack = {person:'ana@example.org',reason:'Say which sailing.',time:1}
+  const before = entries([guide('later'),guide('now'),guide('next')])
+  const after = entries([guide('later'),{...guide('now',2),sentBack},guide('next')])
+  const offered = following(before,after,'now')
+  assert.deepEqual([offered.article.id,offered.count],['next',2])
+  assert.equal(following(before,after.slice(1,2),'now'),null)
+  // A translation of the same guide that still waits comes first.
+  const languages = {en:{id:'dogs'},es:{id:'perros'}}
+  const pair = entries([guide('bikes'),{...guide('dogs',2,null,{languages}),sentBack},guide('perros')])
+  assert.equal(following(pair,pair,'dogs').article.id,'perros')
+})
+
 test('a waiting translation of the published guide comes before other guides, and an original before its translation',()=>{
   const languages = {en:{id:'dogs'},es:{id:'perros'}}
   const list = version => entries([guide('bikes'),guide('perros'),guide('dogs',1,version,{languages})])
