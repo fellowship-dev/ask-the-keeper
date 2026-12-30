@@ -224,8 +224,8 @@ content.addEventListener('click', event => {
   if (event.target.closest('a')) settle()
 })
 
-// Compare with the original markup, before the reader can change the live DOM.
-let renderedHTML = content.innerHTML
+// Compare with the original markup. The reader may have opened the contents before this script ran.
+let renderedHTML = content.innerHTML.replaceAll('<details open="">','<details>')
 let renderedPath
 const homePath = () => (catalog.site.base ?? '') + '/'
 function page() {
