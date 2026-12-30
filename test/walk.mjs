@@ -42,8 +42,9 @@ async function guideWhileCatalogLoads(page) {
   const slug = 'whats-on-board'
   const {article:draft} = await manage({action:'save',article:{slug,category:'On board',title:"What's on board?",
     body:'Every ferry has a "quiet" deck.\n\n## Where\'s the café?\n\nOn the upper deck.',keywords:''}})
-  await manage({action:'publish',id:draft.id,version:draft.version})
+  const {article:live} = await manage({action:'publish',id:draft.id,version:draft.version})
   await openWhile(page,'**/api/public',slug)
+  await manage({action:'unpublish',id:live.id,version:live.version})
 
   const url = '**/api/public'
   const {promise: ready, resolve: release} = Promise.withResolvers()
@@ -874,7 +875,7 @@ try {
     await visitor.close()
     console.log(device+' reader and editor walkthrough passed')
   }
-  // Last, because it publishes a guide of its own.
+  // Last, because it leaves a draft of its own.
   const mobile = await browser.newPage({baseURL:base.origin,viewport:{width:390,height:844},isMobile:true,hasTouch:true})
   mobile.setDefaultTimeout(12000)
   await guideWhileCatalogLoads(mobile)
