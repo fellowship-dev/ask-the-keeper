@@ -14,11 +14,13 @@ Clone this repository and run the following command from its root with Node.js 2
 npm run demo
 ```
 
-When the terminal says **Cove Ferry is ready**, open the [reader](http://127.0.0.1:8787/) in a private window. Try typing `sailng`, typo included. Open **How do I change my sailing?** A passenger can change their ticket up to **30 minutes** before departure.
+The demo uses port 8787. If something else is using it, choose another with `npm run demo -- --port 8788` and the terminal prints the addresses to open.
+
+When the terminal says **Cove Ferry is ready**, open the **Reader** address it prints in a private window. Try typing `sailng`, typo included. Open **How do I change my sailing?** A passenger can change their ticket up to **30 minutes** before departure.
 
 ### Change the cutoff
 
-Cove Ferry now needs **45 minutes**. Open [Studio](http://127.0.0.1:8787/studio) in another window and paste the editor key printed in the terminal into **Editor key**. In **Articles**, open the same guide, edit it and choose **Save draft**. Reload the passenger’s page. It still says 30 minutes.
+Cove Ferry now needs **45 minutes**. Open the **Studio** address in another window and paste the editor key printed in the terminal into **Editor key**. In **Articles**, open the same guide, edit it and choose **Save draft**. Reload the passenger’s page. It still says 30 minutes.
 
 Choose **Review & publish** to check the revised answer before anyone else sees it.
 
@@ -44,9 +46,15 @@ Press Ctrl+C to stop. The next run starts with the original nine fictional guide
 
 ## Host your own help center
 
-[Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/fellowship-dev/ask-the-keeper) · [Set up by hand](docs/setup.md#your-first-answer) · [Install with a coding agent](docs/agent-install.md)
+Every route needs a Cloudflare account and an editor key you generate, at least 32 random characters. Each one creates a Worker with its static files, a D1 database and a KV namespace there. This default setup can start on Workers Free, which Cloudflare offers [without a payment card](https://workers.cloudflare.com/), within its [free-plan limits](https://developers.cloudflare.com/workers/platform/pricing/). [Measure your own usage](docs/setup.md#public-discovery) before you rely on it. Your own domain is optional.
 
-Run a Worker, a D1 database and a KV namespace in your Cloudflare account. Each installation starts empty. Choose English, Spanish or German, or [publish guides in several of them](docs/setup.md#offer-more-than-one-language), [add your logo and colors](docs/setup.md#brand-your-help-center), and decide whether to show the footer credit. Published guides and their search terms are public. Nothing updates by itself: [get a new version](docs/setup.md#get-a-new-version) when you want one.
+| Route | What else it asks of you |
+| --- | --- |
+| [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/fellowship-dev/ask-the-keeper) | A GitHub or GitLab account, where Cloudflare puts your copy of the code. You enter the keys in a form in the browser, then set the site name and language in that copy. |
+| [Set up by hand](docs/setup.md#run-it-by-hand) | A terminal with git, npm and Node.js 22.19 or newer. You sign in to Cloudflare from the terminal, deploy, and store each key with one command. |
+| [Install with a coding agent](docs/agent-install.md) | The same terminal, and a coding agent you trust to run commands in it. You sign in to Cloudflare, keep the keys and publish the first answer yourself. |
+
+Each installation starts empty. Choose English, Spanish or German, or [publish guides in several of them](docs/setup.md#offer-more-than-one-language), [add your logo and colors](docs/setup.md#brand-your-help-center), and decide whether to show the footer credit. Published guides and their search terms are public. Nothing updates by itself: [get a new version](docs/setup.md#get-a-new-version) when you want one.
 
 Write in Studio or [connect an agent over MCP](docs/setup.md#bring-your-own-agent). An agent can search guides, read feedback reports and save drafts. Each agent draft records its reason and its sources. An agent connected through Google sign-in is also recorded with the address of the person who approved it and the name the agent gave. An unattended job uses [a key of its own](docs/setup.md#a-key-for-each-job) and is recorded with that key’s name. Publishing takes a reviewer in Studio. Published guides come [due for a check](docs/setup.md#check-published-articles) against your product, by a person or by your agent. Name the files a guide rests on, and it comes due [when one of them changes](openwiki/guides/sources.md). The same agent can [propose drafts when a change ships](openwiki/guides/keep-current.md). You can also [invite writers and reviewers with Google](docs/setup.md#invite-your-team) or [suggest guides before someone opens a ticket](openwiki/reference/suggestions.md).
 

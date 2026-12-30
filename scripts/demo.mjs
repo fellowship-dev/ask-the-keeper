@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import {execFileSync, spawn} from 'node:child_process'
 import {once} from 'node:events'
-import {existsSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs'
+import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {createServer} from 'node:net'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
-import {pathToFileURL} from 'node:url'
+import {fileURLToPath, pathToFileURL} from 'node:url'
+import util from 'node:util'
 
 const toGuide = ([slug,category,title,body,keywords = '']) => ({slug,category,title,body,keywords})
 export const guides = [
@@ -124,18 +125,58 @@ export async function seedFerry(base, token) {
   }
 }
 
+// Each of these gives one sentence to a person who cannot start yet.
+function olderNode(root) {
+  const needed = JSON.parse(readFileSync(join(root,'package.json'),'utf8')).engines.node.replace('>=','')
+  const found = process.versions.node
+  return found.localeCompare(needed,'en',{numeric:true}) < 0 &&
+    `The demo needs Node.js ${needed} or newer, and this is ${found}. Update Node.js, then run npm run demo again.`
+}
+
+function options() {
+  const {values,positionals} = util.parseArgs({strict:false,options:{
+    languages:{type:'boolean'}, port:{type:'string',multiple:true,default:['8787']}
+  }})
+  const [port] = values.port
+  const usable = values.port.length === 1 && !positionals.length && /^\d+$/.test(port) && port >= 1024 && port <= 65535
+  return {several:Boolean(values.languages), port:usable && Number(port)}
+}
+
+function busyPortSentence(port, several) {
+  return `Port ${port} is already in use, perhaps by another demo. Stop that program, or choose another port: ` +
+    `npm run demo -- ${several ? '--languages ' : ''}--port ${port < 65535 ? port+1 : port-1}`
+}
+
+async function busyPort(host, port) {
+  const probe = createServer().listen(port, host)
+  try {
+    await once(probe, 'listening')
+  } catch (error) {
+    if (error.code !== 'EADDRINUSE') throw error
+    return true
+  }
+  await new Promise(resolve => probe.close(resolve))
+}
+
+function refuse(sentence) {
+  console.error(sentence)
+  process.exitCode = 1
+}
+
 async function demo() {
-  const several = process.argv.includes('--languages')
-  const base = new URL('http://127.0.0.1:8787')
-  const root = join(import.meta.dirname, '..')
+  const host = '127.0.0.1'
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  const older = olderNode(root)
+  if (older) return refuse(older)
+  const {several,port} = options()
+  if (!port) return refuse('Choose one port from 1024 to 65535, for example: npm run demo -- --port 8788')
+  // Before the install, to save the wait. The port can still be taken while it runs.
+  if (await busyPort(host, port)) return refuse(busyPortSentence(port, several))
+  const base = new URL(`http://${host}:${port}`)
   const cli = join(root, 'node_modules/wrangler/bin/wrangler.js')
   if (!existsSync(cli)) {
     execFileSync(process.execPath, [process.env.npm_execpath, 'ci', '--include=dev', '--no-audit', '--no-fund'], {stdio:'inherit'})
   }
-  // Refuse to seed an existing development server.
-  const probe = createServer().listen(Number(base.port), base.hostname)
-  await once(probe, 'listening')
-  await new Promise(resolve => probe.close(resolve))
 
   // Keep Wrangler away from the checkout's deployment bindings, .dev.vars and local D1.
   const dir = mkdtempSync(join(tmpdir(), 'keeper-demo-'))
@@ -149,20 +190,40 @@ async function demo() {
   }
   writeFileSync(join(dir,'wrangler.json'), JSON.stringify(config))
   const server = spawn(process.execPath, [cli, 'dev', '--local', '--ip', base.hostname, '--port', base.port], {
-    cwd:dir, stdio:['ignore','inherit','inherit'], env:{...process.env,WRANGLER_SEND_METRICS:'false'}
+    cwd:dir, stdio:['ignore','pipe','pipe','ipc'], env:{...process.env,WRANGLER_SEND_METRICS:'false'}
   })
   const exit = once(server, 'exit')
+  const closed = once(server, 'close')
+  // Held back until it is clear whether one sentence about the port says it better.
+  let held = []
+  for (const name of ['stdout','stderr']) {
+    server[name].on('data', data => held ? held.push([name,data]) : process[name].write(data))
+  }
+  const release = () => {
+    for (const [name,data] of held) process[name].write(data)
+    held = null
+  }
+  // Only the Wrangler started here can say this, so another Cove Ferry on the port is never taken for this one.
+  const ready = new Promise(resolve => server.on('message', message => {
+    if (JSON.parse(message).event === 'DEV_SERVER_READY') resolve(true)
+  }))
   const stop = () => server.kill('SIGTERM')
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
   try {
-    for (let attempt = 0; ; attempt++) {
-      if (server.exitCode !== null || server.signalCode) throw new Error('Wrangler stopped before startup.')
-      const response = await fetch(new URL('/api/public',base), {redirect:'error',signal:AbortSignal.timeout(2000)}).catch(()=>null)
-      if (response?.ok && (await response.json()).site?.name === 'Cove Ferry') break
-      if (attempt >= 120) throw new Error('Could not start the local demo. Check the Wrangler output above.')
-      await delay(250)
+    if (!await Promise.race([ready, exit.then(() => false), delay(60000, false, {ref:false})])) {
+      if (server.exitCode !== null || server.signalCode !== null) {
+        await Promise.race([closed, delay(2000, null, {ref:false})])
+        // Wrangler's startup diagnostic includes the address it could not bind.
+        const bindError = `✘ [ERROR] Address already in use (${host}:${port}). Please check that you are not already running a server on this address or specify a different port with --port.`
+        const stderr = Buffer.concat(held.filter(([name]) => name === 'stderr').map(([,data]) => data))
+        const lines = util.stripVTControlCharacters(stderr.toString()).split('\n')
+        if (lines.some(line => line.trim() === bindError)) return refuse(busyPortSentence(port, several))
+      }
+      release()
+      throw new Error('Could not start the local demo. Check the Wrangler output above.')
     }
+    release()
     await seedFerry(base, keys.editor)
     await seedAgentDraft(base, keys.agent)
     if (several) await seedLanguages(base, keys.editor)
@@ -188,6 +249,9 @@ Press Ctrl+C to stop and discard this session.
   } finally {
     stop()
     await exit
+    // A process Wrangler leaves behind would otherwise keep this one waiting for its output.
+    server.stdout.destroy()
+    server.stderr.destroy()
     rmSync(dir, {recursive:true,force:true})
   }
 }
