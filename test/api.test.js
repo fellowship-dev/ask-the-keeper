@@ -301,6 +301,44 @@ test('ticket suggestions use only published versions, scoped and bounded', async
   assert.equal((await ask(question)).articles.length,3)
 })
 
+test('a lone suggestion for one word needs evidence in the title, search terms or address', async t => {
+  const {env, call, json, save, publish} = fixture(t)
+  const fixtures = [
+    ['es', 'Cambiar mi contraseña', 'clave', 'Guarda los códigos de verificación.', ['código', 'códigos', 'código sms'], 'clave'],
+    ['en', 'Change your password', 'passphrase', 'Keep your verification codes safe.', ['code', 'codes', 'code sms'], 'passphrase'],
+    ['de', 'Passwort ändern', 'Kennwort', 'Bewahren Sie Ihre Prüfcodes sicher auf.', ['Prüfcode', 'Prüfcodes', 'Prüfcode SMS'], 'Kennwort']
+  ]
+  for (const [lang,title,keywords,body,misses,hit] of fixtures) {
+    env.LOCALE = lang
+    const article = await publish(await save({title,keywords,body}))
+    const ask = async query => (await json(call('/api/suggest',{query}))).articles
+    for (const query of misses) assert.deepEqual(await ask(query), [], query)
+    assert.deepEqual(await ask(hit), [{title,url:'https://guides.example/a/'+article.slug}], hit)
+  }
+})
+
+test('a definition question with no named subject finds the site introduction', async t => {
+  const {env, call, json, save, publish, translate} = bilingual(t)
+  env.LANGUAGES = 'es,en,de'
+  env.SITE_NAME = 'Cove Ferry'
+  const original = await publish(await save({title:'¿Qué es Cove Ferry y cómo funciona?', body:'Un servicio entre islas.', product:'Ferry'}))
+  const fixtures = [
+    ['es', original, ['¿Qué es esto?', '¿Qué es eso?'], '¿Qué es una tarjeta?'],
+    ['en', await publish((await json(translate(original,{title:'What is Cove Ferry, and what is it not?',body:'We connect islands.'}))).article),
+      ['what is this', "what's this?", 'What’s that?'], 'What is this card?'],
+    ['de', await publish((await json(translate(original,{title:'Was ist Cove Ferry und wie funktioniert es?',body:'Wir verbinden Inseln.'},'de'))).article),
+      ['Was ist das?', 'Was ist dies?'], 'Was ist diese Karte?']
+  ]
+  await publish(await save({title:'¿Qué es Cove Ferry Plus?',body:'Un abono mensual.',product:'Extras'}))
+  for (const [lang,article,questions,other] of fixtures) {
+    const ask = async (query,product) => (await json(call('/api/suggest',{query,product,lang}))).articles
+    const base = lang === 'es' ? '' : '/'+lang
+    for (const query of questions) assert.deepEqual(await ask(query), [{title:article.title,url:'https://guides.example'+base+'/a/'+article.slug}], query)
+    assert.deepEqual(await ask(other), [], other)
+    assert.deepEqual(await ask(questions[0],'Extras'), [])
+  }
+})
+
 test('conversation filler cannot turn one shared name into a recommendation', async t=>{
   const {call,json,save,publish} = fixture(t)
   await publish(await save({title:'La página de Puerto no carga',body:'Si te pide otra clave, busca el correo.'}))

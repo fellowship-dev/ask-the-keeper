@@ -146,9 +146,10 @@ function clearSearch() {
 // The header's own link, last in the list so the arrow keys reach it. Without a support address there is none.
 function offerSupport() {
   const link = document.querySelector('header .contact')?.cloneNode(true)
-  if (!link) return
+  if (!link) return false
   link.addEventListener('click', settle)
   results.append(link)
+  return true
 }
 
 function suggest(restored = null) {
@@ -162,12 +163,13 @@ function suggest(restored = null) {
   if (!query) return
   const scope = selectedProduct(catalog.articles,location.hash)
   const articles = scope===null ? catalog.articles : catalog.articles.filter(a=>(a.product || '')===scope)
-  const {signals, site:{locale}} = catalog
-  const exact = rank(articles, query, signals, locale)
+  const {signals, site} = catalog
+  const scopedCatalog = {articles, signals, site}
+  const exact = rank(articles, query, signals, site.locale, {publicQuery:true,siteName:site.name})
   // A question with a word no guide uses still gets the guides a support form would suggest.
-  const near = exact.length ? exact : closest({articles, signals}, query, undefined, locale)
-  // "No matches" leaves no next step, so here one word in a title or the search terms is enough. The line above calls it a guess.
-  const matches = near.length ? near : closest({articles, signals}, query, undefined, locale, {oneWord:true})
+  const near = exact.length ? exact : closest(scopedCatalog, query)
+  // A guide named by just one word can still appear as a partial match.
+  const matches = near.length ? near : closest(scopedCatalog, query, undefined, site.locale, {oneWord:true})
   // The topics, or the guide being read, stay in view below a guess and when nothing matches.
   if (!near.length) content.hidden = false
   if (!interaction) {
@@ -178,7 +180,11 @@ function suggest(restored = null) {
   if (!matches.length) {
     status.textContent = t.noMatches
     add(results, 'button', t.clearSearch).onclick = clearSearch
-    offerSupport()
+    if (!offerSupport() && location.pathname !== homePath()) {
+      const browse = add(results, 'a', t.allTopics, 'browse-guides')
+      browse.href = homePath()
+      browse.addEventListener('click', settle)
+    }
     return
   }
   status.textContent = !exact.length ? t.closest : matches.length === 1 ? t.oneResult : matches.length + t.results

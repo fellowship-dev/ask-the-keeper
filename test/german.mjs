@@ -72,7 +72,7 @@ async function walk(page, plain, device) {
   assert.equal(await input.getAttribute('placeholder'), 'Anleitungen durchsuchen')
   await input.fill('salida')
   await page.locator('#results button').waitFor()
-  assert.equal(await page.locator('#status').innerText(), 'Keine Treffer. Versuchen Sie es mit weniger Wörtern oder stöbern Sie in den Anleitungen.')
+  assert.equal(await page.locator('#status').innerText(), 'Keine Anleitung gefunden. Suchen Sie nach dem Namen des gesuchten Elements oder nach der gewünschten Aktion.')
   assert.equal(await page.locator('#results button').innerText(), 'Suche löschen')
   // Without a full match the support link stands last, within reach of the arrow keys. Following it counts the search at once.
   const support = page.locator('#results .contact')

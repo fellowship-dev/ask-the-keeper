@@ -263,7 +263,7 @@ test('every reader string exists in each shipped language and every string a mod
   assert.deepEqual(strings,{
     en: {
       language:'English', en:'English', es:'Spanish', de:'German', helpCenter:'Help center', question:'How can we help?', contact:'Contact support',
-      searchGuides:'Search the guides', searchIn:'Search in ', noMatches:'No matches. Try fewer words or browse the guides.',
+      searchGuides:'Search the guides', searchIn:'Search in ', noMatches:'No guide matched. Try the name of the item or action you need.',
       closest:'No full match. Closest guides:',
       clearSearch:'Clear search', oneResult:'1 result', results:' results',
       noGuides:'No guides have been published yet.', loadFailed:'Couldn’t load the guides.', retry:'Try again',
@@ -278,7 +278,7 @@ test('every reader string exists in each shipped language and every string a mod
     },
     es: {
       language:'Español', en:'inglés', es:'español', de:'alemán', helpCenter:'Centro de ayuda', question:'¿En qué te ayudamos?', contact:'Contactar a soporte',
-      searchGuides:'Buscar en las guías', searchIn:'Buscar en ', noMatches:'Sin resultados. Prueba con menos palabras o explora las guías.',
+      searchGuides:'Buscar en las guías', searchIn:'Buscar en ', noMatches:'Ninguna guía coincide. Prueba con el nombre de lo que buscas o la acción que quieres realizar.',
       closest:'Ninguna coincide del todo. Las guías más cercanas:',
       clearSearch:'Borrar búsqueda', oneResult:'1 resultado', results:' resultados',
       noGuides:'Aún no hay guías publicadas.', loadFailed:'No se pudieron cargar las guías.', retry:'Reintentar',
@@ -293,7 +293,7 @@ test('every reader string exists in each shipped language and every string a mod
     },
     de: {
       language:'Deutsch', en:'Englisch', es:'Spanisch', de:'Deutsch', helpCenter:'Hilfecenter', question:'Wie können wir Ihnen helfen?', contact:'Support kontaktieren',
-      searchGuides:'Anleitungen durchsuchen', searchIn:'Suche in ', noMatches:'Keine Treffer. Versuchen Sie es mit weniger Wörtern oder stöbern Sie in den Anleitungen.',
+      searchGuides:'Anleitungen durchsuchen', searchIn:'Suche in ', noMatches:'Keine Anleitung gefunden. Suchen Sie nach dem Namen des gesuchten Elements oder nach der gewünschten Aktion.',
       closest:'Kein vollständiger Treffer. Am ehesten passen:',
       clearSearch:'Suche löschen', oneResult:'1 Treffer', results:' Treffer',
       noGuides:'Es wurden noch keine Anleitungen veröffentlicht.', loadFailed:'Die Anleitungen konnten nicht geladen werden.', retry:'Erneut versuchen',

@@ -25,7 +25,7 @@ stateDiagram-v2
 | --- | --- | --- |
 | `find.home` | Search and topics | Directory |
 | `find.results` | Matching titles and snippets, or the closest guides when none has every word | Results with links |
-| `find.miss` | No matches, a way back and the topics | Clear button above the directory |
+| `find.miss` | No guide matched, a way back and the topics | Clear button above the directory |
 | `find.guide` | Article and related guides | Article heading |
 
 ## Transitions

@@ -2,7 +2,7 @@
 import {chromium} from 'playwright'
 import {mkdir} from 'node:fs/promises'
 import assert from 'node:assert/strict'
-import {guides, translations, welcomes, revision, keys, agent} from '../scripts/demo.mjs'
+import {guides, translations, welcomes, revision, keys, agent, editor} from '../scripts/demo.mjs'
 import {devices, capture, ready} from './ferry.mjs'
 
 const baseURL = 'http://127.0.0.1:8787'
@@ -24,6 +24,18 @@ assert.equal(tasks.filter(task => task.translation).length, 1)
 
 await mkdir('test-results',{recursive:true})
 const browser = await chromium.launch()
+const manage = editor(new URL(baseURL),keys.editor)
+const setSupport = async support => {
+  const {site} = await manage()
+  await manage({action:'branding',site:{...site,support}})
+}
+const missCopy = {
+  en:'No guide matched. Try the name of the item or action you need.',
+  es:'Ninguna guía coincide. Prueba con el nombre de lo que buscas o la acción que quieres realizar.',
+  de:'Keine Anleitung gefunden. Suchen Sie nach dem Namen des gesuchten Elements oder nach der gewünschten Aktion.'
+}
+const support = 'https://example.org/ferry-support'
+const misses = []
 try {
   for (const [device,width,height] of devices) {
     const page = await browser.newPage({baseURL,viewport:{width,height},isMobile:device==='mobile',hasTouch:device==='mobile'})
@@ -39,6 +51,33 @@ try {
     await page.goto('/es/')
     await ready(page)
     assert.equal(await page.locator('.elsewhere').innerText(), '5 guías más en inglés.')
+    for (const [lang,prefix] of [['en','/'],['es','/es/'],['de','/de/']]) {
+      const article = (await catalog(lang)).articles[0]
+      for (const hasSupport of [false,true]) {
+        await setSupport(hasSupport ? support : '')
+        await page.goto(prefix+'a/'+article.slug)
+        await ready(page)
+        await page.locator('#query').fill('zeppelin')
+        const result = page.locator('#results')
+        const contact = result.locator('a[href="'+support+'"]')
+        assert.equal(await contact.count(),Number(hasSupport))
+        if (hasSupport) assert(await contact.isVisible())
+        else {
+          const browse = result.locator('a[href="'+prefix+'"]')
+          await capture(page,device+'-demo-miss-'+lang)
+          misses.push({name:device+' '+lang, copy:await page.locator('#status').innerText(),
+            expected:missCopy[lang], browse:await browse.isVisible()})
+          assert.equal(await result.locator('a').count(),await browse.count())
+          if (await browse.isVisible()) {
+            await browse.click()
+            await page.locator('#content .group').first().waitFor()
+            assert.equal(new URL(page.url()).pathname,prefix)
+          }
+        }
+        if (hasSupport) await capture(page,device+'-demo-miss-support-'+lang)
+      }
+    }
+    await setSupport('')
     // Studio shows where each language of a guide stands, a waiting draft of an original included.
     await page.goto('/studio')
     await page.locator('#key').fill(keys.editor)
@@ -50,8 +89,13 @@ try {
     assert.deepEqual(await chips('bikes'), ['EN · Draft · previous version live','ES · Published','DE · Published'])
     await capture(page, device+'-demo-studio-languages')
     await page.close()
-    console.log(device+' three-language demo walkthrough passed')
+    console.log(device+' three-language demo walk captured')
   }
 } finally {
   await browser.close()
 }
+for (const {name,copy,expected,browse} of misses) {
+  assert.equal(copy,expected,name)
+  assert(browse,name+' can browse the guides in the same language')
+}
+console.log('No-result actions passed for all three languages at both widths')
