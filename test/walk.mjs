@@ -1,4 +1,4 @@
-import {guides, seedFerry} from '../scripts/demo.mjs'
+import {editor as editorOf, guides, seedFerry} from '../scripts/demo.mjs'
 import {capture as screenshot} from '../scripts/capture.mjs'
 import {strings} from '../public/strings.js'
 import {copy} from '../public/copy.js'
@@ -16,6 +16,69 @@ await mkdir('test-results', {recursive:true})
 await seedFerry(base, token)
 
 const capture = (page,name)=>screenshot(page,'test-results/'+name+'.jpg')
+
+// A slow file must not close contents that a reader has already opened.
+async function openWhile(page, held, slug) {
+  const {promise: ready, resolve: release} = Promise.withResolvers()
+  const pause = async route => {
+    await ready
+    await route.continue()
+  }
+  await page.route(held,pause)
+  await Promise.all([page.waitForRequest(held),page.goto('/a/'+slug,{waitUntil:'commit'})])
+  await page.locator('article summary').click()
+  const article = await page.locator('article').elementHandle()
+  release()
+  await page.locator('.vote').waitFor()
+  assert(await page.locator('article details').evaluate(node => node.open), 'The contents of '+slug+' stay open when '+held+' arrives late')
+  assert(await article.evaluate(node => node === document.querySelector('article')))
+  await page.unroute(held,pause)
+}
+
+async function guideWhileCatalogLoads(page) {
+  await openWhile(page,'**/reader.js','change-sailing')
+  // The browser writes quotes and apostrophes back differently from the markup the Worker sent.
+  const manage = editorOf(base,token)
+  const slug = 'whats-on-board'
+  const {article:draft} = await manage({action:'save',article:{slug,category:'On board',title:"What's on board?",
+    body:'Every ferry has a "quiet" deck.\n\n## Where\'s the café?\n\nOn the upper deck.',keywords:''}})
+  const {article:live} = await manage({action:'publish',id:draft.id,version:draft.version})
+  await openWhile(page,'**/api/public',slug)
+  await manage({action:'unpublish',id:live.id,version:live.version})
+
+  const url = '**/api/public'
+  const {promise: ready, resolve: release} = Promise.withResolvers()
+  const pause = async route => {
+    await ready
+    await route.continue()
+  }
+  await page.route(url,pause)
+  await Promise.all([page.waitForRequest(url),page.goto('/a/change-sailing')])
+  const article = await page.locator('article').elementHandle()
+  const summary = page.locator('article summary')
+  const link = page.locator('article details a').first()
+  await summary.click()
+  await link.focus()
+  release()
+  await page.locator('.vote').waitFor()
+  assert(await page.locator('article details').evaluate(node => node.open), 'The contents stay open when the catalog arrives')
+  assert(await article.evaluate(node => node === document.querySelector('article')))
+  assert(await link.evaluate(node => node === document.activeElement))
+  await link.click()
+  await page.waitForURL('**#section-1')
+  await page.unroute(url,pause)
+
+  const title = 'How do I move my sailing to another day?'
+  await page.route(url, async route => {
+    const response = await route.fetch()
+    const json = await response.json()
+    json.articles.find(guide => guide.slug === 'change-sailing').title = title
+    await route.fulfill({response,json})
+  })
+  await page.goto('/a/change-sailing')
+  await page.locator('article h1',{hasText:title}).waitFor()
+  console.log('mobile: a delayed script or catalog preserves open contents, guide and focus, and a changed guide is redrawn')
+}
 
 async function reader(page, device) {
   await page.goto('/')
@@ -812,6 +875,11 @@ try {
     await visitor.close()
     console.log(device+' reader and editor walkthrough passed')
   }
+  // Last, because it leaves a draft of its own.
+  const mobile = await browser.newPage({baseURL:base.origin,viewport:{width:390,height:844},isMobile:true,hasTouch:true})
+  mobile.setDefaultTimeout(12000)
+  await guideWhileCatalogLoads(mobile)
+  await mobile.close()
 } finally {
   await browser.close()
 }
