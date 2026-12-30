@@ -4,8 +4,10 @@ import {connected,connections,ended,membership,owner,pendingInvite,team} from '.
 import {betterAuth} from 'better-auth/minimal'
 import {OAuthProvider,getOAuthApi} from '@cloudflare/workers-oauth-provider'
 import {page} from './consent.js'
-import {agentToken, namedKey} from './keys.js'
+import {configuredKey, keyFault, namedKey} from './keys.js'
 import app from './app.js'
+import {failed} from './log.js'
+import {siteOrigin} from './origin.js'
 
 function google(env) {
   return betterAuth({
@@ -104,6 +106,11 @@ function approvals(origin,identify) {
 export function worker(identify) {
   return {async fetch(req,env,ctx) {
     const {origin,pathname:path} = new URL(req.url)
+    try {
+      // Everything below compares with the origin as a browser sends it.
+      const own = siteOrigin(env)
+      if (own && own!==env.PUBLIC_ORIGIN) env = {...env,PUBLIC_ORIGIN:own}
+    } catch { return app.fetch(req,env,undefined,ctx) } // It answers every address with what is wrong, and logs it.
     const enabled = !!(origin===env.PUBLIC_ORIGIN && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET &&
       env.BETTER_AUTH_SECRET?.length>=32 && env.EDITOR_EMAILS && env.OAUTH_KV)
     try {
@@ -132,15 +139,22 @@ export function worker(identify) {
         if (!member) return error(401)
         return app.fetch(req,env,{mcp:false,person:email,role:member.role,owner:owner(env,email)},ctx)
       }
-      if (path==='/mcp' && agentToken(env,authorization)) return app.fetch(req,env,undefined,ctx)
+      if (path==='/mcp' && configuredKey(env,authorization,true)) return app.fetch(req,env,undefined,ctx)
       // Any other bearer token, an ended key among them, is for the OAuth provider to refuse.
       const named = path==='/mcp' && await namedKey(env,authorization)
       if (named) return app.fetch(req,env,named,ctx)
       if (path==='/mcp' || path==='/authorize' || path.startsWith('/oauth/') || path.startsWith('/.well-known/')) {
-        return await new OAuthProvider(approvals(origin,identify)).fetch(req,env,ctx)
+        const response = await new OAuthProvider(approvals(origin,identify)).fetch(req,env,ctx)
+        // Nobody's token was accepted, so the owner's log says if the agent key set on the Worker never can be.
+        const fault = path==='/mcp' && authorization && response.status===401 && keyFault(env,true)
+        if (fault) console.warn(fault)
+        return response
       }
       return app.fetch(req,env,undefined,ctx)
-    } catch { return error(400) }
+    } catch (e) {
+      failed(e)
+      return error(400)
+    }
   }}
 }
 

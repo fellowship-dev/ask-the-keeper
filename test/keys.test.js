@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
 import {createHash} from 'node:crypto'
 import worker from '../src/app.js'
+import {copy} from '../public/copy.js'
 import {agentOf, fixture, rpc} from './fixture.js'
 
 const reason = 'Refunds now take 14 days (#9)'
@@ -183,4 +185,25 @@ test('a database from before named keys gets its new column and keeps its pictur
   await before.bind('b'.repeat(32)+'.png','','agent-key',2).run()
   const {pictures} = await json(call('/api/pictures',undefined,env.EDITOR_TOKEN))
   assert.deepEqual(pictures.map(one => one.agent),['Screenshots',undefined,undefined])
+})
+
+test('Studio and the API share one count and one limit for the name of a key', async t => {
+  const {ask} = site(t)
+  const read = file => readFile(new URL('../'+file,import.meta.url),'utf8')
+  // Neither has a rule or a number of its own.
+  for (const file of ['src/keys.js','public/studio.js']) {
+    const source = await read(file)
+    assert.match(source,/import \{jobName, longestJobName\} from '[./a-z]*\/job\.js'/,file)
+    assert.doesNotMatch(source,/\.normalize\(\)/,file)
+  }
+  const {jobName,longestJobName} = await import('../public/job.js')
+  assert.doesNotMatch((await read('public/studio.html')).match(/<input id="jobName"[^>]*>/)[0],/\d/)
+  assert.doesNotMatch(await read('src/keys.js'),/length ?> ?\d/)
+  for (const said of copy.badKeyName) assert(said.includes(' '+longestJobName+' '),said)
+  // Padded and with each accent apart, a name of the longest length is taken and one letter more is not.
+  for (const [length,status] of [[longestJobName,200],[longestJobName+1,400]]) {
+    const name = '  '+'e\u0301'.repeat(length)+' '
+    assert.equal(jobName(name).length,length)
+    assert.equal((await ask({action:'create',name,power:'all'})).status,status)
+  }
 })

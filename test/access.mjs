@@ -30,6 +30,20 @@ try {
   const google = new URL((await signIn.json()).url)
   assert.equal(google.hostname,'accounts.google.com')
   assert.equal(google.searchParams.get('redirect_uri'),base+'/api/auth/callback/google')
+  // A slash after the address changes nothing. A value that is no web address says so everywhere and repeats nothing.
+  const slash = {'x-test-origin':base+'/'}
+  assert.equal((await api.get('/studio',{headers:slash,maxRedirects:0})).status(),200)
+  assert.equal((await (await api.get('/api/access',{headers:slash})).json()).google,true)
+  const again = await api.post('/api/auth/sign-in/social',{headers:{origin:base,...slash},data:{provider:'google'}})
+  assert.equal(new URL((await again.json()).url).searchParams.get('redirect_uri'),base+'/api/auth/callback/google')
+  assert.equal((await api.get('/api/team',{headers:{...user,...slash}})).status(),200)
+  assert.equal((await api.post('/api/team',{headers:{...user,...slash,origin:base},data:{action:'none'}})).status(),400)
+  for (const path of ['/','/studio','/api/access','/api/public','/mcp']) {
+    const wrong = await api.get(path,{headers:{'x-test-origin':'help.example.com'}}), said = await wrong.text()
+    assert.equal(wrong.status(),500,path)
+    assert.match(said,/PUBLIC_ORIGIN is not a web address/)
+    assert(!said.includes('help.example.com"') && !said.includes('fixture'),said)
+  }
   assert.equal((await api.get('/api/manage',{headers:guest})).status(),401)
   assert.equal((await api.get('/api/manage',{headers:user})).status(),200)
   assert.equal((await api.post('/api/manage',{headers:user,data:{}})).status(),403)
@@ -44,6 +58,7 @@ try {
   const url = '/authorize?'+new URLSearchParams({client_id,redirect_uri,response_type:'code',resource,
     code_challenge,code_challenge_method:'S256',state:'ferry',scope:'mcp'})
   assert.match((await api.get(url,{maxRedirects:0})).headers().location,/studio\?connect=/)
+  assert.equal((await api.get(url,{headers:slash,maxRedirects:0})).headers().location,(await api.get(url,{maxRedirects:0})).headers().location)
   const denied = await api.get(url,{headers:guest,maxRedirects:0})
   const retry = new URL(denied.headers().location)
   assert.equal(retry.searchParams.get('connect'),new URL(url,base).search)
@@ -74,6 +89,30 @@ try {
   assert.deepEqual([await count(made.key,made.key),await count('a'.repeat(32),'a'.repeat(32))],[2,9])
   for (const path of ['/api/keys','/api/manage','/api/pictures']) {
     assert.equal((await api.get(path,{headers:{...user,authorization:'Bearer '+made.key}})).status(),path==='/api/pictures' ? 403 : 401)
+  }
+  // An AGENT_TOKEN that can never work is named in the owner's log when a call is refused, and not in the answer.
+  // The OAuth provider writes a line of its own for each refusal.
+  const warned = async ()=>{
+    const lines = await (await api.get('/test/warned')).json()
+    assert.doesNotMatch(lines.join('\n'),/tried-this|harbour|kkkk/)
+    return lines.filter(line=>line.includes('_TOKEN'))
+  }
+  await warned()
+  const plain = await job('tried-this-one')
+  const answer = async r=>[r.status(),r.headers()['www-authenticate'],await r.text()], refusal = await answer(plain)
+  assert.equal(refusal[0],401)
+  assert.deepEqual(await warned(),[])
+  for (const [set,fault] of [['keeper_'+'k'.repeat(32),/^AGENT_TOKEN is refused because it starts with keeper_/],['harbour-key',/^AGENT_TOKEN is refused because it has fewer/]]) {
+    for (const tried of ['tried-this-one',set]) {
+      assert.deepEqual(await answer(await job(tried,{'x-test-agent-token':set})),refusal)
+      const lines = await warned()
+      assert.equal(lines.length,1)
+      assert.match(lines[0],fault)
+    }
+    // A key that works goes on working, without a word.
+    assert.equal(await count(made.key,set),2)
+    assert.equal((await api.post('/mcp',{headers:{'x-test-agent-token':set}})).status(),401)
+    assert.deepEqual(await warned(),[])
   }
   assert.equal((await keys(guest,{action:'end',id:made.id})).status(),403)
   assert.deepEqual((await (await keys(user,{action:'end',id:made.id})).json()).keys,[])
@@ -254,6 +293,10 @@ try {
     }
     const works = ({headers})=>api.post('/mcp',{headers,data:{jsonrpc:'2.0',id:4,method:'tools/list'}}).then(r=>r.status())
     assert.deepEqual([await works(approved[0]),await works(approved[1])],[200,200])
+    // Also where the agent key set on the Worker is one that never works.
+    await warned()
+    assert.equal(await works({headers:{...approved[0].headers,'x-test-agent-token':'keeper_'+'k'.repeat(32)}}),200)
+    assert.deepEqual(await warned(),[])
     const own = await connections(guest), one = own.find(c=>c.agent==='Ferry'), two = own.find(c=>c.agent==='Timetable')
     assert.deepEqual([own.length,one.person,one.until-one.since],[2,guest['x-test-user'],30*86400000])
     // The owner sees a member's connections. Another member sees and ends only their own.
