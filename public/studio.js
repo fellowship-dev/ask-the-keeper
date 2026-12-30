@@ -26,6 +26,7 @@ let checking
 let reviewing
 const t = key => copy[key][language]
 const fields = { title:160, body:24000, product:64, category:64, keywords:300 }
+const invalidPicture = file => file.size > 5000000 || !['image/png','image/jpeg','image/webp'].includes(file.type)
 for (const [id, limit] of Object.entries(fields)) $(id).dataset.limit = limit
 $('jobName').dataset.limit = longestJobName
 // A browser that limits a field cuts a long paste without a word. So no field has a limit of its own: the text stays
@@ -1034,7 +1035,7 @@ for (const button of document.querySelectorAll('[data-format]')) {
 // The picture is drawn again before it leaves the browser. That fits its size and drops the place and device a camera
 // writes into a file. A tall screenshot keeps its width, up to the 16 million pixels every browser can draw.
 async function fitted(file) {
-  if (file.size > 5000000 || !['image/png','image/jpeg','image/webp'].includes(file.type)) throw Error(t('badImage'))
+  if (invalidPicture(file)) throw Error(t('badImage'))
   const bitmap = await createImageBitmap(file).catch(() => { throw Error(t('badImage')) })
   const canvas = document.createElement('canvas'), pen = canvas.getContext('2d')
   const encoded = type => new Promise(resolve => canvas.toBlob(resolve,type,.88))
@@ -1266,7 +1267,7 @@ for (const key of imageKeys) {
     $('brandError').textContent = ''
     let bitmap
     try {
-      if (file.size>5000000 || !['image/png','image/jpeg','image/webp'].includes(file.type)) throw Error()
+      if (invalidPicture(file)) throw Error()
       bitmap = await createImageBitmap(file)
       const canvas = $('new'+key)
       const ctx = canvas.getContext('2d')

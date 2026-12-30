@@ -4,9 +4,7 @@ import {consent as asking,column} from '../public/copy.js'
 
 // The page that asks a signed-in member whether an app may connect. `app` is what the OAuth provider describes of the request.
 export function page(env,site,email,app,handle) {
-  // The page follows the site's default language. German comes only from LANGUAGES, as LOCALE knows English and Spanish.
-  const [first,...others] = languages(env)
-  const lang = first==='de' ? first : (env.LANGUAGES ? first : env.LOCALE)?.startsWith('es') ? 'es' : 'en'
+  const [lang,...others] = languages(env)
   const t = key=>asking[key][column(lang)]
   const can = [t('search'),t('reports'),others.length ? t('draftsLanguages') : t('drafts'),others.length ? t('dueLanguages') : t('due'),t('checks')]
   return `<!doctype html><html lang="${lang}"><meta charset="utf-8">
