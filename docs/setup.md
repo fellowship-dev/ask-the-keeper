@@ -146,7 +146,17 @@ npm run dev
 
 Wait for **Ready on** in the terminal. Open `/studio` at the address it shows, usually http://localhost:8787/studio, and sign in with the EDITOR_TOKEN from the file `.dev.vars`. Readers see the published guides at `/`. If the port is taken, run `npm run dev -- --port 8790`. Your guides stay on your computer, in `.wrangler`.
 
-For CLI deployment, authenticate with Wrangler, check your selected account, run `npm run deploy` and follow D1 and KV provisioning prompts. Set separate production secrets using `npx wrangler secret put EDITOR_TOKEN` and optionally `npx wrangler secret put AGENT_TOKEN`. Local data and secrets stay local. Keep the resulting database ID in your deployment configuration. See [D1 setup](https://developers.cloudflare.com/d1/get-started/) and [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
+`npm test` is optional if you only want to host. npm may say that install scripts did not run, and the local server may warn that CIMD is disabled. The help center works with both messages.
+
+To put it on Cloudflare from the same folder:
+
+1. Sign in with `npx wrangler login`, then run `npx wrangler whoami` and check that it names the account you want.
+2. Run `npm run deploy`. It creates the Worker, a D1 database and a KV namespace, and prints the address. Answer the questions about D1 and KV if it asks any.
+3. Run `npx wrangler secret put EDITOR_TOKEN` and paste a new key, for example from `openssl rand -hex 32`. Keep it in your password manager. Until this step nobody can sign in to Studio.
+4. Open `/studio` at the address from step 2, sign in with that key and publish [your first answer](#your-first-answer).
+5. If an agent will draft guides, run `npx wrangler secret put AGENT_TOKEN` with a different key.
+
+The keys and guides on your computer stay there. If the deployment shows a database ID, keep it in your configuration. See [D1 setup](https://developers.cloudflare.com/d1/get-started/) and [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
 
 An installation made before December 23, 2026 has a Worker and a database named `fellowship-help`. Keep those names in your own configuration when you upgrade; deploying with the new defaults would create a second, empty Worker and database.
 
