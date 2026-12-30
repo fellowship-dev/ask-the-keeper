@@ -20,18 +20,18 @@ writeFileSync('node_modules/wrangler/bin/wrangler.js',
   'require("node:fs").writeFileSync('+JSON.stringify(process.cwd()+'/wrangler-args')+',process.argv.join(" "));console.error("The reason Wrangler gives");process.exitCode=1')
 `
 
-// Stands in for npm when another Cove Ferry takes the port during the install. That one records every request but the
-// public catalog, and this Wrangler notices only after a while that it cannot have the port.
-const lateNeighbour = port => `
+// Stands in for npm when another Cove Ferry takes the port during the install.
+const lateNeighbour = (port, failure, releasePort = false) => `
 const {spawn} = require('node:child_process')
 const {existsSync, mkdirSync, writeFileSync} = require('node:fs')
 writeFileSync('neighbour.cjs',\`
 const {appendFileSync, writeFileSync} = require('node:fs')
-require('node:http').createServer((request,response) => {
-  if (request.url !== '/api/public') appendFileSync('neighbour-requests',request.method+' '+request.url+'\\\\n')
+const server = require('node:http').createServer((request,response) => {
+  appendFileSync('neighbour-requests',request.method+' '+request.url+'\\\\n')
   response.setHeader('content-type','application/json')
   response.end(JSON.stringify({site:{name:'Cove Ferry'},articles:[]}))
 }).listen(${port},'127.0.0.1',() => writeFileSync('neighbour-pid',String(process.pid)))
+process.on('SIGUSR2', () => server.close(() => writeFileSync('neighbour-released','')))
 setTimeout(() => process.exit(),20000)
 \`)
 spawn(process.execPath,['neighbour.cjs'],{detached:true,stdio:'ignore'}).unref()
@@ -39,7 +39,19 @@ mkdirSync('node_modules/wrangler/bin',{recursive:true})
 writeFileSync('node_modules/wrangler/bin/wrangler.js',
   // Like the real one, it can leave a process behind that still holds its output.
   'require("node:child_process").spawn(process.execPath,["-e","setTimeout(() => {},20000)"],{stdio:"inherit",detached:true}).unref();' +
-  'console.log("Starting local server...");setTimeout(() => {console.error("Address already in use (127.0.0.1:${port})");process.exitCode=1},1500)')
+  ${JSON.stringify(`
+    const {existsSync,readFileSync} = require('node:fs')
+    console.log('Starting local server...')
+    console.error(${JSON.stringify(failure)})
+    process.exitCode = 1
+    if (${releasePort}) {
+      const root = require('node:path').resolve(__dirname,'../../..')
+      process.kill(Number(readFileSync(root+'/neighbour-pid')), 'SIGUSR2')
+      const wait = setInterval(() => {
+        if (existsSync(root+'/neighbour-released')) clearInterval(wait)
+      },20)
+    }
+  `)})
 const wait = setInterval(() => existsSync('neighbour-pid') && clearInterval(wait),20)
 `
 
@@ -55,7 +67,7 @@ function demo(t, args = [], node, install = npm) {
   const left = name => existsSync(join(dir,name)) && readFileSync(join(dir,name),'utf8')
   const neighbour = left('neighbour-pid')
   if (neighbour) process.kill(Number(neighbour))
-  return {status, said:(stdout+stderr).trim(), installed:existsSync(join(dir,'installed')),
+  return {status, stdout, stderr:stderr.replaceAll(dir,'<fixture>'), released:left('neighbour-released') !== false, said:(stdout+stderr).trim(), installed:existsSync(join(dir,'installed')),
     wrangler:left('wrangler-args'), neighbour, requests:left('neighbour-requests')}
 }
 
@@ -90,15 +102,37 @@ test('a busy port is named with the command that chooses another', async t => {
     `Port ${busy} is already in use, perhaps by another demo. Stop that program, or choose another port: npm run demo -- --languages --port ${other}`)
 })
 
-test('a port taken during the install gets the same sentence, and the other server is left alone', async t => {
+const bindFailure = port => `\x1b[31m✘ [ERROR]\x1b[0m \x1b[1mAddress already in use (127.0.0.1:${port}). Please check that you are not already running a server on this address or specify a different port with --port.\x1b[0m`
+
+for (const release of [false,true]) {
+  test(release ? 'a bind failure is reported after the neighbour releases the port' :
+    'a bind failure is reported while the neighbour still holds the port', async t => {
+    const port = await freePort()
+    const started = Date.now()
+    const result = demo(t,['--port',String(port)],undefined,lateNeighbour(port,bindFailure(port),release))
+    assert.ok(Date.now()-started < 15000,'It must give the terminal back')
+    assert.ok(result.neighbour,'The other server must have been running')
+    assert.equal(result.released,release)
+    assert.equal(result.requests,false)
+    assert.equal(result.status,1)
+    assert.equal(result.stdout,'')
+    assert.equal(result.stderr,`Port ${port} is already in use, perhaps by another demo. Stop that program, or choose another port: npm run demo -- --port ${port < 65535 ? port+1 : port-1}\n`)
+  })
+}
+
+test('an unrelated startup failure is reported while the neighbour holds the port', async t => {
   const port = await freePort()
-  const started = Date.now()
-  const {status,said,neighbour,requests} = demo(t,['--port',String(port)],undefined,lateNeighbour(port))
-  assert.ok(Date.now()-started < 15000,'It must give the terminal back')
-  assert.ok(neighbour,'The other server must have been running')
-  assert.equal(requests,false)
-  assert.equal(said,`Port ${port} is already in use, perhaps by another demo. Stop that program, or choose another port: npm run demo -- --port ${port < 65535 ? port+1 : port-1}`)
-  assert.equal(status,1)
+  const args = ['--port',String(port)]
+  const failure = 'The reason Wrangler gives'
+  const control = demo(t,args,undefined,lateNeighbour(port,failure,true))
+  assert.ok(control.released)
+  assert.match(control.stderr,/^The reason Wrangler gives\n/)
+  const result = demo(t,args,undefined,lateNeighbour(port,failure))
+  assert.ok(result.neighbour,'The other server must have been running')
+  assert.equal(result.requests,false)
+  assert.equal(result.status,1)
+  assert.equal(result.stdout,'Starting local server...\n')
+  assert.equal(result.stderr,control.stderr)
 })
 
 test('the demo starts on the port that was chosen', async t => {

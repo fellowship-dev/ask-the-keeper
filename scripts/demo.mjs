@@ -142,14 +142,18 @@ function options() {
   return {several:Boolean(values.languages), port:usable && Number(port)}
 }
 
-async function busyPort(host, port, several) {
+function busyPortSentence(port, several) {
+  return `Port ${port} is already in use, perhaps by another demo. Stop that program, or choose another port: ` +
+    `npm run demo -- ${several ? '--languages ' : ''}--port ${port < 65535 ? port+1 : port-1}`
+}
+
+async function busyPort(host, port) {
   const probe = createServer().listen(port, host)
   try {
     await once(probe, 'listening')
   } catch (error) {
     if (error.code !== 'EADDRINUSE') throw error
-    return `Port ${port} is already in use, perhaps by another demo. Stop that program, or choose another port: ` +
-      `npm run demo -- ${several ? '--languages ' : ''}--port ${port < 65535 ? port+1 : port-1}`
+    return true
   }
   await new Promise(resolve => probe.close(resolve))
 }
@@ -167,8 +171,7 @@ async function demo() {
   const {several,port} = options()
   if (!port) return refuse('Choose one port from 1024 to 65535, for example: npm run demo -- --port 8788')
   // Before the install, to save the wait. The port can still be taken while it runs.
-  const busy = await busyPort(host, port, several)
-  if (busy) return refuse(busy)
+  if (await busyPort(host, port)) return refuse(busyPortSentence(port, several))
   const base = new URL(`http://${host}:${port}`)
   const cli = join(root, 'node_modules/wrangler/bin/wrangler.js')
   if (!existsSync(cli)) {
@@ -209,9 +212,14 @@ async function demo() {
   process.once('SIGTERM', stop)
   try {
     if (!await Promise.race([ready, exit.then(() => false), delay(60000, false, {ref:false})])) {
-      const taken = server.exitCode !== null && await busyPort(host, port, several)
-      if (taken) return refuse(taken)
-      if (server.exitCode !== null) await Promise.race([closed, delay(2000, null, {ref:false})])
+      if (server.exitCode !== null || server.signalCode !== null) {
+        await Promise.race([closed, delay(2000, null, {ref:false})])
+        // Wrangler's startup diagnostic includes the address it could not bind.
+        const bindError = `✘ [ERROR] Address already in use (${host}:${port}). Please check that you are not already running a server on this address or specify a different port with --port.`
+        const stderr = Buffer.concat(held.filter(([name]) => name === 'stderr').map(([,data]) => data))
+        const lines = util.stripVTControlCharacters(stderr.toString()).split('\n')
+        if (lines.some(line => line.trim() === bindError)) return refuse(busyPortSentence(port, several))
+      }
       release()
       throw new Error('Could not start the local demo. Check the Wrangler output above.')
     }

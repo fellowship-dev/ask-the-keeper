@@ -14,7 +14,7 @@ From a checkout with Node.js 22.19 or newer and npm, run `npm run demo`. The fir
 6. Wait a minute and select **Reload** above the question in Studio, not the browser’s reload, which signs you out. The demo sets REVIEW_DAYS to one minute, so each guide shows **Check due** a minute after its last publish or check. Open one, choose **Still correct**, enter a reason and select **Record check**. The mark returns a minute later.
 7. Copy the `curl` line from the terminal into a second terminal. It calls the `search` tool at `/mcp` on the same address with the agent key `cove-ferry-agent-demo-never-use-live`. [Bring your own agent](#bring-your-own-agent) explains the request.
 
-The demo has no Google sign-in. **Team**, writers and **Connect an agent** do not appear in it. They need [Google sign-in](#google-sign-in) on your own installation.
+The demo has no Google sign-in. **Team**, writers and agents connected by sign-in do not appear in it. They need [Google sign-in](#google-sign-in) on your own installation. **Settings → Connect an agent** offers [keys for jobs](#a-key-for-each-job) there.
 
 To see [several languages](#offer-more-than-one-language), run `npm run demo -- --languages` instead. The same nine English guides are there, four of them also in Spanish and two in German, at the addresses the terminal prints. In Studio, **Can my dog travel with me?** has a Spanish translation that is **Behind** and no German one, and the agent’s `list_behind` tool lists both. Studio follows your browser’s language there. Change it under **Settings**.
 
