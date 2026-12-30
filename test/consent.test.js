@@ -55,7 +55,7 @@ test('a redirect to another host names the host before the choices and has no wo
 })
 
 test('the consent page speaks the default language of the site, and none of another', () => {
-  const sites = [[{LOCALE:'en'},'en'],[{LOCALE:'es'},'es'],[{LOCALE:'en',LANGUAGES:'de'},'de'],[{LOCALE:'en',LANGUAGES:'es,en,de'},'es'],[{LOCALE:'es',LANGUAGES:'de,es'},'de']]
+  const sites = [[{LOCALE:'en'},'en'],[{LOCALE:'es-CL'},'en'],[{LOCALE:'es'},'es'],[{LOCALE:'en',LANGUAGES:'de'},'de'],[{LOCALE:'en',LANGUAGES:'es,en,de'},'es'],[{LOCALE:'es',LANGUAGES:'de,es'},'de']]
   for (const [env,lang] of sites) for (const app of [local,hosted]) {
     const html = page(env,site,email,app,'h')
     const several = env.LANGUAGES?.includes(',')

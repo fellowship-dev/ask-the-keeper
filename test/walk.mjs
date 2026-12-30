@@ -182,6 +182,21 @@ async function searchHistory(page, device) {
   assert.equal(views.length,1)
 }
 
+async function rejectsPictures(editor, selector, message, picture) {
+  const png = Buffer.from(picture,'base64')
+  // Both files contain a decodable PNG. Only the declared type or the size should keep it out.
+  const files = [
+    {name:'ticket.gif',mimeType:'image/gif',buffer:png},
+    {name:'ticket.png',mimeType:'image/png',buffer:Buffer.concat([png],5000001)}
+  ]
+  const input = editor.locator(selector)
+  for (const file of files) {
+    await input.setInputFiles(file)
+    await editor.waitForFunction(selector => !document.querySelector(selector).value,selector,{timeout:3000})
+    assert.equal(await editor.locator(message).innerText(),'Select a PNG, JPEG or WebP up to 5 MB.',selector+' '+file.name)
+  }
+}
+
 async function studio(editor, visitor, device) {
   await editor.goto('/studio')
   await editor.locator('#login p',{hasText:'Studio does not store this key.'}).waitFor()
@@ -211,6 +226,7 @@ async function studio(editor, visitor, device) {
     return canvas.toDataURL().split(',')[1]
   },text)
   const picture = await drawn('Ticket · Cove Ferry · 14:00')
+  await rejectsPictures(editor,'#pictureFile','#message',picture)
   // The cursor is inside the last step, which stays whole.
   await editor.locator('#body').evaluate(area => { area.focus(); area.setSelectionRange(area.value.length-4,area.value.length-4) })
   editor.once('dialog',dialog => dialog.accept('A ticket for the 14:00 [ferry]'))
@@ -378,6 +394,7 @@ async function studio(editor, visitor, device) {
     pen.fill(new Path2D('M20 60L46 16V60Z M52 60V32L76 60Z M17 66H79L65 78H31Z'))
     return canvas.toDataURL().split(',')[1]
   })
+  await rejectsPictures(editor,'#logo','#brandError',logo)
   await editor.locator('#logo').setInputFiles({name:'ferry.png',mimeType:'image/png',buffer:Buffer.from(logo,'base64')})
   await editor.locator('#newlogo').waitFor()
   await editor.locator('#support').fill('https://example.org/support')
