@@ -248,6 +248,11 @@ async function studio(page, device, ui) {
   if (device === 'mobile') await shot('follows','#body')
   // What the server refuses reads in the interface language.
   await page.locator('#match').click()
+  // A reason that is too long is named in the form and stays whole.
+  await page.locator('#correctReason').fill('r'.repeat(301))
+  await page.locator('#correctSubmit').click()
+  await page.locator('#correctNote',{hasText:/301.*300/}).waitFor()
+  assert.equal((await page.locator('#correctReason').inputValue()).length,301)
   await page.locator('#correctReason').fill('Too many sources')
   await page.locator('#correctSources').fill(Array.from({length:11},(_,i) => 'Harbour notice '+i).join('\n'))
   await page.locator('#correctSubmit').click()
