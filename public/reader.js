@@ -224,11 +224,15 @@ content.addEventListener('click', event => {
   if (event.target.closest('a')) settle()
 })
 
+// Compare with the original markup, before the reader can change the live DOM.
+let renderedHTML = content.innerHTML
 let renderedPath
 const homePath = () => (catalog.site.base ?? '') + '/'
 function page() {
   // Links to other languages in the head describe the guide the Worker rendered.
-  if (renderedPath && renderedPath !== location.pathname) document.querySelectorAll('link[hreflang]').forEach(link => link.remove())
+  const first = renderedPath === undefined
+  const moved = !first && renderedPath !== location.pathname
+  if (moved) document.querySelectorAll('link[hreflang]').forEach(link => link.remove())
   renderedPath = location.pathname
   const {site, articles, signals} = catalog
   const items = rank(articles, '', signals, site.locale)
@@ -246,11 +250,19 @@ function page() {
   input.placeholder = product ? t.searchIn+product : t.searchGuides
   input.setAttribute('aria-label', input.placeholder)
   const html = home ? directory(items,site,location.hash) : articleHTML(current, articles, site, new URL(canonical?.href ?? location.href).origin)
-  if (content.innerHTML !== html) content.innerHTML = html
+  if (first) {
+    // The Worker markup has already been parsed, so compare the browser's serialization.
+    const template = document.createElement('template')
+    template.innerHTML = html
+    if (renderedHTML === template.innerHTML) renderedHTML = html
+  }
+  const changed = moved || renderedHTML !== html
+  if (changed) content.innerHTML = html
+  renderedHTML = html
   const switcher = document.querySelector('.languages')
   const links = languageLinks(site, current?.alternates)
   if (switcher && switcher.outerHTML !== links) switcher.outerHTML = links
-  if (current) enhanceArticle(current)
+  if (current && (first || changed)) enhanceArticle(current)
   suggest(restored)
   if (current && !restored) beginReading(current.id)
   if (!items.length && home) status.textContent = t.noGuides

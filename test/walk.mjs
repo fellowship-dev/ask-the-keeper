@@ -17,6 +17,41 @@ await seedFerry(base, token)
 
 const capture = (page,name)=>screenshot(page,'test-results/'+name+'.jpg')
 
+async function guideWhileCatalogLoads(page) {
+  const url = '**/api/public'
+  const {promise: ready, resolve: release} = Promise.withResolvers()
+  const pause = async route => {
+    await ready
+    await route.continue()
+  }
+  await page.route(url,pause)
+  await Promise.all([page.waitForRequest(url),page.goto('/a/change-sailing')])
+  const article = await page.locator('article').elementHandle()
+  const summary = page.locator('article summary')
+  const link = page.locator('article details a').first()
+  await summary.click()
+  await link.focus()
+  release()
+  await page.locator('.vote').waitFor()
+  assert(await page.locator('article details').evaluate(node => node.open), 'The contents stay open when the catalog arrives')
+  assert(await article.evaluate(node => node === document.querySelector('article')))
+  assert(await link.evaluate(node => node === document.activeElement))
+  await link.click()
+  await page.waitForURL('**#section-1')
+  await page.unroute(url,pause)
+
+  const title = 'How do I move my sailing to another day?'
+  await page.route(url, async route => {
+    const response = await route.fetch()
+    const json = await response.json()
+    json.articles.find(guide => guide.slug === 'change-sailing').title = title
+    await route.fulfill({response,json})
+  })
+  await page.goto('/a/change-sailing')
+  await page.locator('article h1',{hasText:title}).waitFor()
+  console.log('mobile: the delayed catalog preserves open contents, guide and focus, and a changed guide is redrawn')
+}
+
 async function reader(page, device) {
   await page.goto('/')
   await page.locator('.group').first().waitFor()
@@ -796,6 +831,10 @@ async function queue(editor, device) {
 
 const browser = await chromium.launch()
 try {
+  const mobile = await browser.newPage({baseURL:base.origin,viewport:{width:390,height:844},isMobile:true,hasTouch:true})
+  mobile.setDefaultTimeout(12000)
+  await guideWhileCatalogLoads(mobile)
+  await mobile.close()
   for (const [device,width,height] of [['desktop',1280,800],['mobile',390,844]]) {
     const options = {baseURL:base.origin,viewport:{width,height},isMobile:device==='mobile',hasTouch:device==='mobile'}
     const errors = []
