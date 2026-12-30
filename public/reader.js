@@ -168,12 +168,12 @@ function suggest(restored = null) {
   const exact = rank(articles, query, signals, site.locale, {publicQuery:true,siteName:site.name})
   // A question with a word no guide uses still gets the guides a support form would suggest.
   const near = exact.length ? exact : closest(scopedCatalog, query)
-  // A guide named by just one word can still appear as a partial match.
+  // The reader also shows weaker matches, including a lone guide with the search word in its text.
   const matches = near.length ? near : closest(scopedCatalog, query, undefined, site.locale, {oneWord:true})
   // The topics, or the guide being read, stay in view below a guess and when nothing matches.
   if (!near.length) content.hidden = false
   if (!interaction) {
-    // Closest guides stay a miss in the report: no guide has the reader's words.
+    // Closest guides stay a miss in the report because there was no full match.
     interaction = {query,found:exact.length>0}
     settleTimer = setTimeout(settle,1500)
   }

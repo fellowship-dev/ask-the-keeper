@@ -192,7 +192,7 @@ const isPlural = (word, term, lang) => word===term+'s' || (word===term+'es' && (
 const names = (article, term, lang) => !listed(grammar,lang).has(term) && fields(article,lang).headings.slice(0,2).flat()
   .some(word => word===term || (term.length>=4 ? word.startsWith(term) : term.length===3 && isPlural(word,term,lang)))
 
-// `oneWord` also offers, when no guide has two clues, the guides whose title or search terms hold one.
+// `oneWord` keeps weak one-word matches and also offers guides named by one clue in a longer question.
 // The reader asks for it, where the page calls them a guess. A ticket form never does.
 export function suggest({articles,signals,site}, query, product, lang = site?.locale, {oneWord = false} = {}) {
   const scope = product===undefined ? articles : articles.filter(a=>a.product===product)
@@ -201,7 +201,8 @@ export function suggest({articles,signals,site}, query, product, lang = site?.lo
   const isDefinition = definitionQuestion(tokens.join(' '),lang)
   if (!terms.length && !isDefinition) return []
   const strict = rank(scope,query,signals,lang,{publicQuery:true,siteName:site?.name})
-  if (strict.length || terms.length<2 || isDefinition) return strict.slice(0,3)
+  if (strict.length || isDefinition) return strict.slice(0,3)
+  if (terms.length<2) return oneWord ? rank(scope,query,signals,lang).slice(0,3) : []
   const typed = umlautsKept(query,tokens,lang)
   const clues = terms.filter(term=>!listed(conversational,lang).has(term)).slice(0,16)
   const scores = new Map()

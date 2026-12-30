@@ -310,9 +310,9 @@ test('a lone suggestion for one word needs evidence in the title, search terms o
   ]
   for (const [lang,title,keywords,body,misses,hit] of fixtures) {
     env.LOCALE = lang
-    const article = await publish(await save({title,keywords,body}))
+    const article = await publish(await save({title,keywords,body,category:'Borealis',product:'Sirocco'}))
     const ask = async query => (await json(call('/api/suggest',{query}))).articles
-    for (const query of misses) assert.deepEqual(await ask(query), [], query)
+    for (const query of [...misses, 'Borealis', 'Sirocco']) assert.deepEqual(await ask(query), [], query)
     assert.deepEqual(await ask(hit), [{title,url:'https://guides.example/a/'+article.slug}], hit)
   }
 })
