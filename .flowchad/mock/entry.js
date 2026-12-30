@@ -6,8 +6,8 @@ const mock = installMock({
   requests:{'/api/public':catalog, '/api/events':{}},
   regions:{find:{
     'find.home':s=>s.sees('search') && !document.querySelector('#query').value && !s.sees('article'),
-    'find.results':s=>s.sees('#results a'),
-    'find.miss':s=>s.sees('#results button') && !s.sees('#results a'),
+    'find.results':s=>s.sees('#results .entry'),
+    'find.miss':s=>s.sees('#results button') && !s.sees('#results .entry'),
     'find.guide':s=>s.sees('article h1')
   }}
 })

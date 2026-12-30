@@ -12,7 +12,13 @@ The response shape is `{"articles":[{"title":"Where is my boarding pass?","url":
 
 Return up to three links. Show titles as text and keep the original form and send action available if suggestions fail, time out or miss the task. Debounce, cancel older requests and ignore late results. Apply rate limits at your integration boundary. To keep the question inside your network, cache GET /api/public server-side and call `suggest(catalog, query, product)` from public/search.js instead. For another language cache `GET /api/public?lang=en` and build each link from `site.base`, `/a/` and the slug. It returns article objects. Expose only their title and canonical article URL.
 
-Ranking uses the existing lexical search, then tries combinations of at least two matching terms from the first 16 distinct substantive words. In a question of several such words one match is not enough here: a form must not offer a guess. The help center's own search page also offers guides that have one of the words in the title, search terms or address, under a line that says there is no full match. No LLM, embeddings or guaranteed meaning match. Test actual phrasing, misspellings, similar questions requiring different actions and questions with no answer before enabling a form. A click alone cannot establish a prevented ticket.
+When a one-word search finds just one guide, the ticket form suggests it only if its title, search terms or article address support the match. If the word is found only in the article text, topic or product name, the help center shows the guide as a partial match. For a longer question, search first requires every meaningful word, then tries combinations of at least two of the first 16 distinct substantive words. The help center can also show close guides with just one word in the title, search terms or address, labelled as partial matches.
+
+A question that asks what this site is can find a definition title that names the help center, such as “What is Cove Ferry?” or “¿Qué es Cove Ferry?”. The name comes from the help center's branding in the requested language. If there is no such guide, search leaves the question unanswered.
+
+When the reader finds no guide, the search offers the configured support link. A help center without a support link prompts the reader to refine the search. Its directory stays available below the search on the home page, and a guide page links back to it.
+
+Search matches words. Test real phrasing, misspellings, similar questions that need different answers and questions with no answer before enabling a form. A click alone cannot establish a prevented ticket.
 
 ## Check a question set before enabling a form
 

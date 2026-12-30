@@ -109,9 +109,9 @@ async function route(req,env,access,ctx) {
     check(typeof query==='string' && query.trim() && query.length<=160,400,'Enter a question of 1–160 characters.')
     check(product===undefined || (typeof product==='string' && product.length<=64),400,'Invalid product.')
     check(lang===undefined || typeof lang==='string',400,'Invalid language.')
-    const {site,...found} = await catalog(await database(env.DB),lang)
-    const matches = suggest(found,query,product,site.locale)
-    return Response.json({articles:matches.map(({title,slug})=>({title,url:publicOrigin+articlePath(slug,site.base)}))})
+    const found = await catalog(await database(env.DB),lang)
+    const matches = suggest(found,query,product)
+    return Response.json({articles:matches.map(({title,slug})=>({title,url:publicOrigin+articlePath(slug,found.site.base)}))})
   }
   const by = named ?? (access?.mcp===agent ? access : {person:agent ? 'agent-key' : 'editor-key',role:'reviewer',owner:!agent})
   const allowed = by===named || by===access || configuredKey(env,authorization,agent)

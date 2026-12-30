@@ -73,11 +73,12 @@ function startsLaterPart(word, term) {
 
 const sameFirstLetter = (a, b) => a[0] === b[0]
 
-function match(term, entry, typed) {
+function match(term, entry, typed, topicOnly) {
   // Keep misspellings out of short codes and numeric identifiers.
   const fuzzy = term.length >= 5 && !/\d/.test(term)
   let best = 0
-  for (let i = 0; i < entry.headings.length; i++) {
+  const limit = topicOnly ? 2 : entry.headings.length
+  for (let i = 0; i < limit; i++) {
     for (const word of entry.headings[i]) {
       if (word === term) return 9 - i
       if (word.startsWith(term)) best = Math.max(best, 5 - i)
@@ -86,6 +87,7 @@ function match(term, entry, typed) {
       else if (!best && fuzzy && !/\d/.test(word) && near(term, word) && (!entry.german || sameFirstLetter(term, word))) best = 1
     }
   }
+  if (topicOnly) return best
   if (entry.body.has(term)) return 6
   if (best < 2 && term.length >= 3) {
     for (const word of entry.body) if (word.startsWith(term)) return 2
@@ -98,14 +100,43 @@ function helpful({yes = 0, no = 0} = {}) {
   return (yes - no) / (yes + no + 4)
 }
 
+// A bare definition question points to the site itself. Use the configured
+// name in a definition title so another topic or a similarly named product cannot answer it.
+const definition = {
+  en: {lead:/^what (?:is|s) /, subject:/^(?:this|that|it)$/, continuation:/ and (?:what|how) /},
+  es: {lead:/^que es /, subject:/^(?:esto|eso|aquello)$/, continuation:/ y (?:que|como) /},
+  de: {lead:/^was ist /, subject:/^(?:das|dies|es)$/, continuation:/ und (?:was|wie) /}
+}
+
+function definitionQuestion(phrase, lang) {
+  const rule = listed(definition,lang)
+  return rule.lead.test(phrase) && rule.subject.test(phrase.replace(rule.lead,'')) ? rule : null
+}
+
+function introduction(articles, siteName, lang, rule) {
+  const name = words(siteName, lang).join(' ')
+  if (!name) return []
+  return articles.filter(article => {
+    // A title may continue with a second question or a subtitle.
+    const first = article.title.replace(/^[¿¡]+/, '').split(/[?!,:;–—]/,1)[0]
+    const title = words(first,lang).join(' ')
+    return rule.lead.test(title) && title.replace(rule.lead,'').split(rule.continuation,1)[0] === name
+  })
+}
+
 /**
  * Pass published articles of one language only. Signals map article ids to {yes, no} counts.
  * Every meaningful query term must match. Empty searches suggest popular articles.
+ * A lone public result for one term needs a match in its title, search terms or address.
  */
-export function rank(articles, query = '', signals = {}, lang) {
+export function rank(articles, query = '', signals = {}, lang, {publicQuery = false, siteName} = {}) {
   const tokens = words(query, lang)
   if (!tokens.length && String(query).trim()) return []
   const phrase = tokens.join(' ')
+  const rule = publicQuery && definitionQuestion(phrase, lang)
+  if (rule) {
+    return introduction(articles, siteName, lang, rule)
+  }
   const terms = [...new Set(tokens.filter(word => !listed(noise,lang).has(word)))]
   if (!terms.length && tokens.length) terms.push(...new Set(tokens))
   const typed = umlautsKept(query, tokens, lang)
@@ -132,6 +163,11 @@ export function rank(articles, query = '', signals = {}, lang) {
     }
     results.push({article, tier, score})
   }
+  if (publicQuery && terms.length === 1 && results.length === 1) {
+    const [term] = terms
+    const entry = fields(results[0].article,lang)
+    if (entry.title !== phrase && !match(term,entry,typed[tokens.indexOf(term)],true)) return []
+  }
   return results.sort((a, b) => b.tier - a.tier || b.score - a.score ||
     b.article.updated - a.article.updated || String(a.article.id).localeCompare(String(b.article.id)))
     .map(result => result.article)
@@ -156,15 +192,17 @@ const isPlural = (word, term, lang) => word===term+'s' || (word===term+'es' && (
 const names = (article, term, lang) => !listed(grammar,lang).has(term) && fields(article,lang).headings.slice(0,2).flat()
   .some(word => word===term || (term.length>=4 ? word.startsWith(term) : term.length===3 && isPlural(word,term,lang)))
 
-// `oneWord` also offers, when no guide has two clues, the guides whose title or search terms hold one.
+// `oneWord` keeps weak one-word matches and also offers guides named by one clue in a longer question.
 // The reader asks for it, where the page calls them a guess. A ticket form never does.
-export function suggest({articles,signals}, query, product, lang, {oneWord = false} = {}) {
+export function suggest({articles,signals,site}, query, product, lang = site?.locale, {oneWord = false} = {}) {
   const scope = product===undefined ? articles : articles.filter(a=>a.product===product)
   const tokens = words(query,lang)
   const terms = [...new Set(tokens.filter(t=>!listed(noise,lang).has(t)))]
-  if (!terms.length) return []
-  const strict = rank(scope,query,signals,lang)
-  if (strict.length || terms.length<2) return strict.slice(0,3)
+  const isDefinition = definitionQuestion(tokens.join(' '),lang)
+  if (!terms.length && !isDefinition) return []
+  const strict = rank(scope,query,signals,lang,{publicQuery:true,siteName:site?.name})
+  if (strict.length || isDefinition) return strict.slice(0,3)
+  if (terms.length<2) return oneWord ? rank(scope,query,signals,lang).slice(0,3) : []
   const typed = umlautsKept(query,tokens,lang)
   const clues = terms.filter(term=>!listed(conversational,lang).has(term)).slice(0,16)
   const scores = new Map()
